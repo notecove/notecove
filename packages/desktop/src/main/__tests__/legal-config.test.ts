@@ -1,0 +1,54 @@
+/**
+ * Tests for legal configuration
+ */
+
+import { getLegalUrls, logLegal } from '../legal-config';
+
+describe('getLegalUrls', () => {
+  it('should always return production URLs', () => {
+    const urls = getLegalUrls();
+
+    expect(urls.termsOfService).toBe('https://notecove.io/terms-of-service');
+    expect(urls.privacyPolicy).toBe('https://notecove.io/privacy-policy');
+  });
+});
+
+describe('logLegal', () => {
+  let consoleLogSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+  });
+
+  afterEach(() => {
+    consoleLogSpy.mockRestore();
+  });
+
+  it('should log message without data', () => {
+    logLegal('Test message');
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('[Legal'));
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('] Test message'));
+  });
+
+  it('should log message with data', () => {
+    const testData = { version: '1.0.0' };
+    logLegal('Test message with data', testData);
+
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('[Legal'), testData);
+    expect(consoleLogSpy).toHaveBeenCalledWith(
+      expect.stringContaining('] Test message with data'),
+      testData
+    );
+  });
+
+  it('should include timestamp in log', () => {
+    logLegal('Timestamped message');
+
+    const callArgs = consoleLogSpy.mock.calls[0];
+    const logMessage = callArgs[0];
+
+    // Check for ISO timestamp pattern
+    expect(logMessage).toMatch(/\[Legal \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+  });
+});

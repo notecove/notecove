@@ -1,0 +1,24 @@
+{
+  "name": "@notecove/mac-tabs",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "Native macOS addon to switch browser-style window tabs by index",
+  "main": "build/Release/mac_tabs.node",
+  "types": "src/index.d.ts",
+  "scripts": {
+    "install": "node -e \"if (process.platform !== 'darwin') process.exit(0); require('child_process').execSync('node-gyp rebuild', {stdio: 'inherit'});\"",
+    "build": "node-gyp rebuild",
+    "clean": "node-gyp clean",
+    "rebuild:electron": "electron-rebuild -f -w @notecove/mac-tabs",
+    "rebuild:node": "node-gyp rebuild"
+  },
+  "dependencies": {
+    "node-addon-api": "^8.3.1"
+  },
+  "devDependencies": {
+    "node-gyp": "^13.0.2"
+  },
+  "os": [
+    "darwin"
+  ]
+}

@@ -1,0 +1,30 @@
+# NoteCove
+> Local-first notes, tasks, and projects with AI agent integration. Keep your data private and available everywhere.
+
+## Product
+- [Home](https://notecove.io/): Product homepage — features, use cases, and comparison
+- [Download](https://notecove.io/download): Download NoteCove for macOS, Linux, or Windows
+
+## Docs
+- [Getting Started](https://notecove.io/docs/tutorials/getting-started/): Quickstart guide for new users
+- [Features Overview](https://notecove.io/docs/features/overview/): Complete feature catalog
+- [How-to Guides](https://notecove.io/docs/howto/install/): Task-focused guides — install, sync, search, tasks, import/export, and more
+- [Reference](https://notecove.io/docs/reference/cli/): CLI commands, MCP server, formatting, keyboard shortcuts, settings
+- [Explanation](https://notecove.io/docs/explanation/offline-first/): Architecture deep-dives — offline-first, sync, editor, tasks model
+
+## MCP Server
+- [MCP Server Reference](https://notecove.io/docs/reference/mcp-server/): MCP server modes, authentication, and configuration for AI agent integration
+- [Agent Setup Tutorial](https://notecove.io/docs/tutorials/agent-setup/): Connect any AI agent to NoteCove
+- [Agent Workflows](https://notecove.io/docs/howto/agent-workflows/): Practical agent workflow patterns
+
+## Blog
+- [Blog](https://notecove.io/blog/): Product updates and technical writing
+- [NoteCove as an AI Workspace](https://notecove.io/blog/notecove-as-ai-surface/): Structured by Design (2026-03-19)
+- [Why I Built NoteCove](https://notecove.io/blog/why-i-built-notecove/): Local-First in 2026 (2026-03-07)
+
+## Changelog
+- [Changelog](https://notecove.io/changelog/): Release history from v0.3.7 through v1.0.5
+
+## Legal
+- [Privacy Policy](https://notecove.io/privacy-policy/): How NoteCove handles your data
+- [Terms of Service](https://notecove.io/terms-of-service/): Terms of use for NoteCove services

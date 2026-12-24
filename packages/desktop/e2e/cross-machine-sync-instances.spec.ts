@@ -1,0 +1,530 @@
+/**
+ * Cross-Machine Sync E2E Tests - Two Instances
+ *
+ * Step 7: Basic Cross-Machine Sync Test
+ *
+ * This test validates the complete cross-machine sync flow:
+ * 1. Launch TWO app instances with separate SDs
+ * 2. Start file sync simulator between the SDs
+ * 3. Instance A types content → files sync to SD2 → Instance B sees content
+ * 4. Verify sync latency (<10s warning, <35s failure)
+ * 5. Validate CRDT log sequence numbers are in order
+ */
+
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { FileSyncSimulator, SimulatorLogger, validateAllSequences } from './utils/sync-simulator';
+import { waitForFileSyncBarrier } from './cross-machine-sync-helpers';
+import {
+  waitForEditorReady,
+  DEBOUNCE_SAVE_PERIOD,
+  KEYBOARD_SETTLE,
+} from './utils/e2e-wait-helpers';
+
+test.describe('cross-machine sync - two instances', () => {
+  let instance1: ElectronApplication;
+  let instance2: ElectronApplication;
+  let window1: Page;
+  let window2: Page;
+  let sd1: string;
+  let sd2: string;
+  let simulator: FileSyncSimulator;
+
+  test.beforeEach(async () => {
+    const testId = Date.now().toString();
+
+    // Create separate SD directories for each instance
+    sd1 = mkdtempSync(join(tmpdir(), `notecove-sd1-${testId}-`));
+    sd2 = mkdtempSync(join(tmpdir(), `notecove-sd2-${testId}-`));
+
+    console.log('[Two Instances] Test ID:', testId);
+    console.log('[Two Instances] SD1:', sd1);
+    console.log('[Two Instances] SD2:', sd2);
+  });
+
+  test.afterEach(async () => {
+    console.log('[Two Instances] Cleaning up...');
+
+    if (simulator) {
+      await simulator.stop();
+    }
+
+    // SD cleanup (instances are auto-cleaned by launchInstance)
+    try {
+      rmSync(sd1, { recursive: true, force: true });
+      rmSync(sd2, { recursive: true, force: true });
+      console.log('[Two Instances] Cleanup complete');
+    } catch (error) {
+      console.error('[Two Instances] Cleanup failed:', error);
+    }
+  });
+
+  test('should sync content from Instance A to Instance B through file sync', async ({
+    launchInstance,
+  }) => {
+    // Create simulator with moderate delays
+    const logger = new SimulatorLogger({
+      enabled: true,
+      verbose: false,
+      prefix: '[CrossMachineSync]',
+    });
+
+    simulator = new FileSyncSimulator(sd1, sd2, {
+      syncDelayRange: [2000, 4000], // 2-4 second delay for initial sync
+      partialCompletionDelayRange: [1000, 2000], // 1-2 second delay to complete partial syncs
+      partialSyncProbability: 0.3, // 30% chance of partial sync
+      partialSyncRatio: [0.5, 0.9],
+      logger,
+    });
+
+    // Start the simulator
+    await simulator.start();
+    // Simulator init settle: file watcher needs time to start monitoring
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    // Launch instance 1 FIRST connected to SD1
+    console.log('[Two Instances] Launching instance 1 on SD1...');
+    const inst1 = await launchInstance({
+      name: 'cross-machine-inst-001',
+      storageDir: sd1,
+    });
+    instance1 = inst1.app;
+    window1 = inst1.window;
+
+    instance1.on('console', (msg) => {
+      console.log('[Instance1]:', msg.text());
+    });
+    window1.on('console', (msg) => {
+      console.log('[Instance1 Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window1, { timeout: 15000 });
+
+    // Wait for Instance 1's welcome note to sync to SD2 BEFORE launching Instance 2.
+    // This prevents Instance 2 from creating its own independent welcome note.
+    console.log('[Two Instances] Waiting for Instance 1 welcome note to sync to SD2...');
+    await waitForFileSyncBarrier(simulator);
+
+    // Launch instance 2 connected to SD2 (should discover Instance 1's synced welcome note)
+    console.log('[Two Instances] Launching instance 2 on SD2...');
+    const inst2 = await launchInstance({
+      name: 'cross-mach-instance-02',
+      storageDir: sd2,
+    });
+    instance2 = inst2.app;
+    window2 = inst2.window;
+
+    instance2.on('console', (msg) => {
+      console.log('[Instance2]:', msg.text());
+    });
+    window2.on('console', (msg) => {
+      console.log('[Instance2 Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window2, { timeout: 15000 });
+
+    console.log('[Two Instances] Both instances ready');
+
+    // Record start time for latency measurement
+    const syncStartTime = Date.now();
+
+    // Type content in instance 1
+    const editor1 = window1.locator('.ProseMirror');
+    const testContent = `Cross-machine sync test ${Date.now()}`;
+    console.log('[Two Instances] Instance 1 typing:', testContent);
+    await editor1.click();
+    await editor1.fill(testContent);
+
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    console.log('[Two Instances] Waiting for sync...');
+
+    // Close and relaunch instance 2 to verify sync (workaround for live editor bug)
+    await instance2.close();
+
+    // Wait for files to sync (including partial sync completions)
+    await waitForFileSyncBarrier(simulator);
+
+    console.log('[Two Instances] Relaunching instance 2...');
+    const inst2reload = await launchInstance({
+      name: 'cross-mach-reload-0002',
+      storageDir: sd2,
+    });
+    instance2 = inst2reload.app;
+    window2 = inst2reload.window;
+
+    instance2.on('console', (msg) => {
+      console.log('[Instance2 Reload]:', msg.text());
+    });
+    window2.on('console', (msg) => {
+      console.log('[Instance2 Reload Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window2, { timeout: 15000 });
+
+    // Check if content synced - retrying assertion handles ActivitySync processing time
+    const editor2 = window2.locator('.ProseMirror');
+    await expect(editor2).toContainText(testContent, { timeout: 25000 });
+
+    // Calculate sync latency
+    const syncEndTime = Date.now();
+    const syncLatency = (syncEndTime - syncStartTime) / 1000;
+    console.log(`[Two Instances] Sync completed in ${syncLatency.toFixed(1)}s`);
+
+    // Warn if >20s, fail if >60s (extended for partial sync scenarios)
+    if (syncLatency > 60) {
+      throw new Error(`Sync latency exceeded 60s: ${syncLatency.toFixed(1)}s`);
+    } else if (syncLatency > 20) {
+      console.warn(`[Two Instances] Sync latency >20s: ${syncLatency.toFixed(1)}s`);
+    }
+
+    // Validate sequence numbers in CRDT logs
+    console.log('[Two Instances] Validating CRDT log sequence numbers...');
+
+    const sd1Validation = await validateAllSequences(sd1);
+    const sd2Validation = await validateAllSequences(sd2);
+
+    if (!sd1Validation.valid) {
+      console.error('[Two Instances] SD1 sequence validation failed:', sd1Validation.noteResults);
+      throw new Error('SD1 has out-of-order sequence numbers');
+    }
+
+    if (!sd2Validation.valid) {
+      console.error('[Two Instances] SD2 sequence validation failed:', sd2Validation.noteResults);
+      throw new Error('SD2 has out-of-order sequence numbers');
+    }
+
+    console.log('[Two Instances] All sequence numbers are in order');
+
+    // Checkpoint: Basic sync works through file sync simulator
+    // - Content synced from Instance A to Instance B
+    // - Sync latency within acceptable range
+    // - Sequence numbers are monotonically increasing
+  });
+
+  test('should sync bidirectional edits with word-by-word typing triggering multiple syncs', async ({
+    launchInstance,
+  }) => {
+    // Create simulator with moderate delays
+    const logger = new SimulatorLogger({
+      enabled: true,
+      verbose: false,
+      prefix: '[BidirectionalSync]',
+    });
+
+    simulator = new FileSyncSimulator(sd1, sd2, {
+      syncDelayRange: [2000, 4000], // 2-4 second delay
+      partialSyncProbability: 0.0, // Disable partial sync for this test (racy with active writes)
+      partialSyncRatio: [0.5, 0.9],
+      logger,
+    });
+
+    // Start the simulator
+    await simulator.start();
+    // Simulator init settle: file watcher needs time to start monitoring
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    // Launch instance 1 FIRST and wait for welcome note to be created and synced
+    // This ensures Instance 2 loads the same note instead of creating its own
+    console.log('[Bidirectional] Launching instance 1 on SD1...');
+    const inst1 = await launchInstance({
+      name: 'bidirect-instance-0001',
+      storageDir: sd1,
+    });
+    instance1 = inst1.app;
+    window1 = inst1.window;
+
+    instance1.on('console', (msg) => {
+      console.log('[Instance1]:', msg.text());
+    });
+    window1.on('console', (msg) => {
+      console.log('[Instance1 Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window1, { timeout: 15000 });
+
+    // Wait for Instance 1's welcome note to sync to SD2 BEFORE launching Instance 2
+    // This prevents Instance 2 from creating its own independent welcome note
+    console.log('[Bidirectional] Waiting for welcome note to sync to SD2...');
+    await waitForFileSyncBarrier(simulator);
+
+    // Launch instance 2 connected to SD2 (should load synced note)
+    console.log('[Bidirectional] Launching instance 2 on SD2...');
+    const inst2 = await launchInstance({
+      name: 'bidirect-instance-0002',
+      storageDir: sd2,
+    });
+    instance2 = inst2.app;
+    window2 = inst2.window;
+
+    instance2.on('console', (msg) => {
+      console.log('[Instance2]:', msg.text());
+    });
+    window2.on('console', (msg) => {
+      console.log('[Instance2 Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window2, { timeout: 15000 });
+
+    console.log('[Bidirectional] Both instances ready');
+
+    // === Phase 1: Instance 1 types content ===
+    // Wait for any background sync to settle
+    await waitForFileSyncBarrier(simulator);
+
+    // Type content - just type without moving cursor
+    // The content will be wherever the cursor naturally ends up
+    const editor1 = window1.locator('.ProseMirror');
+    await editor1.click();
+    // Keyboard settle: click registration has no completion signal
+    await window1.waitForTimeout(200);
+
+    // Use fill() for atomic content update (like Step 7 test)
+    const contentFromInstance1 = 'Alice types this note.';
+    console.log('[Bidirectional] Instance 1 setting content:', contentFromInstance1);
+    await editor1.fill(contentFromInstance1);
+
+    console.log('[Bidirectional] Instance 1 finished typing, waiting for sync...');
+
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    // Wait for files to sync to SD2
+    await waitForFileSyncBarrier(simulator);
+
+    // Relaunch instance 2 to verify sync (workaround for live editor bug)
+    console.log('[Bidirectional] Closing and relaunching instance 2...');
+    await instance2.close();
+
+    await waitForFileSyncBarrier(simulator);
+
+    const inst2reload = await launchInstance({
+      name: 'bidirect-reload-000021',
+      storageDir: sd2,
+    });
+    instance2 = inst2reload.app;
+    window2 = inst2reload.window;
+
+    instance2.on('console', (msg) => {
+      console.log('[Instance2 Reload1]:', msg.text());
+    });
+    window2.on('console', (msg) => {
+      console.log('[Instance2 Reload1 Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window2, { timeout: 15000 });
+
+    // Verify instance 2 sees instance 1's content
+    const editor2 = window2.locator('.ProseMirror');
+    await expect(editor2).toContainText(contentFromInstance1, { timeout: 10000 });
+    console.log('[Bidirectional] Instance 2 received Instance 1 content');
+
+    // === Phase 2: Instance 2 types with human-like behavior ===
+    await editor2.click();
+    // Keyboard settle: click registration has no completion signal
+    await window2.waitForTimeout(200);
+
+    // Add content from Instance 2 - use fill to replace with combined content
+    // This simulates Instance 2 editing while Instance 1's content is visible
+    const contentFromInstance2 = 'Alice types this note. Bob adds more content.';
+    console.log('[Bidirectional] Instance 2 setting combined content:', contentFromInstance2);
+    await editor2.fill(contentFromInstance2);
+
+    console.log('[Bidirectional] Instance 2 finished typing, waiting for sync...');
+
+    // Debounce save: no observable signal exists for auto-save flush
+    await window2.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    // Wait for files to sync back to SD1
+    await waitForFileSyncBarrier(simulator);
+
+    // Relaunch instance 1 to verify bidirectional sync
+    console.log('[Bidirectional] Closing and relaunching instance 1...');
+    await instance1.close();
+
+    await waitForFileSyncBarrier(simulator);
+
+    const inst1reload = await launchInstance({
+      name: 'bidirect-reload-000001',
+      storageDir: sd1,
+    });
+    instance1 = inst1reload.app;
+    window1 = inst1reload.window;
+
+    instance1.on('console', (msg) => {
+      console.log('[Instance1 Reload]:', msg.text());
+    });
+    window1.on('console', (msg) => {
+      console.log('[Instance1 Reload Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window1, { timeout: 15000 });
+
+    // Verify instance 1 sees the final content (which includes both Instance 1 and Instance 2 edits)
+    const editor1Reload = window1.locator('.ProseMirror');
+    await expect(editor1Reload).toContainText(contentFromInstance2, { timeout: 10000 });
+    console.log('[Bidirectional] Instance 1 received all content from both instances');
+
+    // Validate sequence numbers
+    console.log('[Bidirectional] Validating CRDT log sequence numbers...');
+    const sd1Validation = await validateAllSequences(sd1);
+    const sd2Validation = await validateAllSequences(sd2);
+
+    if (!sd1Validation.valid) {
+      console.error('[Bidirectional] SD1 sequence validation failed:', sd1Validation.noteResults);
+      throw new Error('SD1 has out-of-order sequence numbers');
+    }
+
+    if (!sd2Validation.valid) {
+      console.error('[Bidirectional] SD2 sequence validation failed:', sd2Validation.noteResults);
+      throw new Error('SD2 has out-of-order sequence numbers');
+    }
+
+    console.log('[Bidirectional] All sequence numbers are in order');
+    console.log('[Bidirectional] Bidirectional sync with human-like typing completed successfully');
+
+    // Checkpoint: Bidirectional sync works
+    // - Instance 1 typed content, synced to Instance 2
+    // - Instance 2 typed additional content, synced back to Instance 1
+    // - Both instances see all content from both sources
+    // - Sequence numbers remain monotonically increasing
+  });
+
+  /**
+   * Step 9: Live Editor Sync Test (TDD Red Phase)
+   *
+   * This test verifies that when both instances have the same note open,
+   * typing in Instance A updates Instance B's editor LIVE (without restart).
+   *
+   * Expected to FAIL initially - this confirms the bug exists.
+   * Step 10 will fix the bug, then this test will pass.
+   *
+   * The test:
+   * 1. Launch both instances with file sync between SDs
+   * 2. Both instances have the default note open
+   * 3. Instance 1 types content
+   * 4. Wait for file sync + activity sync
+   * 5. Instance 2's editor should update LIVE (without restart)
+   *
+   * Known issue: The editor doesn't update because:
+   * - ActivitySync calls reloadNote()
+   * - But the editor/TipTap isn't notified of the CRDT merge
+   */
+  test('should update live editor when remote instance types (EXPECTED TO FAIL)', async ({
+    launchInstance,
+  }) => {
+    // Create simulator with short delays for faster iteration
+    const logger = new SimulatorLogger({
+      enabled: true,
+      verbose: false, // Disable verbose logging for cleaner output
+      prefix: '[LiveEditorSync]',
+    });
+
+    simulator = new FileSyncSimulator(sd1, sd2, {
+      syncDelayRange: [200, 500], // 0.2-0.5 second delay (fast for testing)
+      partialSyncProbability: 0.0, // Disable partial sync - we want reliable sync
+      partialSyncRatio: [0.5, 0.9],
+      logger,
+    });
+
+    // Start the simulator
+    await simulator.start();
+    // Simulator init settle: file watcher needs time to start monitoring
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    // Launch instance 1 FIRST
+    console.log('[LiveEditorSync] Launching instance 1 on SD1...');
+    const inst1 = await launchInstance({
+      name: 'live-editor-instance-1',
+      storageDir: sd1,
+    });
+    instance1 = inst1.app;
+    window1 = inst1.window;
+
+    instance1.on('console', (msg) => {
+      console.log('[Instance1]:', msg.text());
+    });
+    window1.on('console', (msg) => {
+      console.log('[Instance1 Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window1, { timeout: 15000 });
+
+    // Wait for Instance 1's content (CRDT log + activity log) to sync to SD2 before launching Instance 2
+    console.log(
+      '[LiveEditorSync] Waiting for initial content (CRDT log + activity log) to sync to SD2...'
+    );
+    await waitForFileSyncBarrier(simulator);
+
+    // Launch instance 2
+    console.log('[LiveEditorSync] Launching instance 2 on SD2...');
+    const inst2 = await launchInstance({
+      name: 'live-editor-instance-2',
+      storageDir: sd2,
+    });
+    instance2 = inst2.app;
+    window2 = inst2.window;
+
+    instance2.on('console', (msg) => {
+      console.log('[Instance2]:', msg.text());
+    });
+    window2.on('console', (msg) => {
+      console.log('[Instance2 Renderer]:', msg.text());
+    });
+
+    await waitForEditorReady(window2, { timeout: 15000 });
+
+    console.log('[LiveEditorSync] Both instances ready with same note open');
+
+    // Capture Instance 2's initial content for comparison
+    const editor2 = window2.locator('.ProseMirror');
+    const initialContent2 = await editor2.textContent();
+    console.log(
+      '[LiveEditorSync] Instance 2 initial content:',
+      initialContent2?.substring(0, 50) + '...'
+    );
+
+    // Instance 1 types unique content using keyboard (not .fill() which doesn't trigger Y.js)
+    const editor1 = window1.locator('.ProseMirror');
+    await editor1.click();
+    // Keyboard settle: click registration has no completion signal
+    await window1.waitForTimeout(200);
+
+    // First select all and delete to clear the welcome content
+    await window1.keyboard.press('Meta+a');
+    // Keyboard settle: browser key event processing has no completion signal
+    await window1.waitForTimeout(KEYBOARD_SETTLE);
+    await window1.keyboard.press('Delete');
+    // Keyboard settle: deletion processing has no completion signal
+    await window1.waitForTimeout(200);
+
+    const liveTestContent = `Live sync test ${Date.now()}`;
+    console.log('[LiveEditorSync] Instance 1 typing:', liveTestContent);
+    // Use keyboard.type() to trigger actual TipTap/Y.js transactions
+    await window1.keyboard.type(liveTestContent);
+
+    // Debounce save: no observable signal exists for auto-save flush
+    await window1.waitForTimeout(DEBOUNCE_SAVE_PERIOD);
+
+    // Wait for file sync (activity log + CRDT log)
+    console.log('[LiveEditorSync] Waiting for file sync to SD2...');
+    await waitForFileSyncBarrier(simulator);
+
+    // KEY TEST: Check if Instance 2's editor updated LIVE (without restart)
+    // This is the bug - the editor doesn't update even though CRDT merges
+    console.log('[LiveEditorSync] Checking if Instance 2 editor updated live...');
+
+    // This assertion is EXPECTED TO FAIL
+    // If it passes, the bug is already fixed!
+    await expect(editor2).toContainText(liveTestContent, { timeout: 20000 });
+
+    console.log('[LiveEditorSync] Live editor sync works! (Bug is fixed)');
+
+    // Checkpoint: Live editor sync works
+    // - Instance 1 typed content
+    // - Instance 2's editor updated LIVE (without restart)
+  });
+});

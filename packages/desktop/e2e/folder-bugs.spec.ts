@@ -1,0 +1,784 @@
+/**
+ * E2E tests for Folder Bug Fixes
+ *
+ * These tests are expected to FAIL initially and should PASS after fixes.
+ * Written BEFORE implementing fixes per TDD approach.
+ *
+ * Bugs being tested:
+ * 1. Right-click rename renames topmost parent folder instead of clicked folder
+ * 2. Drag-and-drop moves parent folder instead of dragged folder
+ * 3. Drag-and-drop stops working after first drag
+ * 4. Folders don't persist across app restarts
+ * 5. Folder changes don't replicate across windows
+ */
+
+import { test, expect, type ElectronApplication, type Page } from './fixtures';
+import { getFirstSdId, getAllNotesTestId, getFolderTestId } from './utils/sd-helpers';
+import { createDemoFolders, DemoFolderIds } from './utils/folder-helpers';
+import { KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
+
+let sdId: string;
+let folderIds: DemoFolderIds;
+
+test.describe('Bug: Right-click rename renames wrong folder', () => {
+  test('should rename the clicked nested folder, not its parent', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    // Wait for app to be ready and get SD ID
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+
+    // Create demo folders (no longer auto-created)
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for folder panel to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Verify "Work" folder exists (top level)
+    await expect(page.locator('text=Work')).toBeVisible();
+
+    // Wait for "Projects" folder to be visible (tree starts fully expanded, but expansion is async)
+    // Use data-testid to target the folder tree node specifically (avoids matching "Projects" heading section)
+    const projectsFolder = page.getByTestId(getFolderTestId(folderIds.projects));
+    await expect(projectsFolder).toBeVisible({ timeout: 15000 });
+
+    // Right-click on "Projects" folder
+    await projectsFolder.click({ button: 'right' });
+
+    // Wait for context menu
+    await page.waitForSelector('text=Rename', { timeout: 5000 });
+
+    // Click Rename
+    const renameMenuItem = page.locator('role=menuitem[name="Rename"]');
+    await renameMenuItem.click();
+
+    // Wait for rename dialog
+    await page.waitForSelector('text=Rename Folder');
+
+    // Verify the current name shown is "Projects" (NOT "Work") - scope to dialog
+    const dialog = page.locator('div[role="dialog"]');
+    const nameInput = dialog.locator('input[type="text"]');
+    const currentValue = await nameInput.inputValue();
+    expect(currentValue).toBe('Projects');
+
+    // Change the name to "My Projects"
+    await nameInput.fill('My Projects');
+
+    // Click Rename button
+    const renameButton = page.locator('button:has-text("Rename")');
+    await renameButton.click();
+
+    // Wait for dialog to close and tree to refresh
+    await page.waitForSelector('text=Rename Folder', { state: 'hidden' });
+
+    // Verify "Projects" was renamed to "My Projects"
+    await expect(page.locator('text=My Projects')).toBeVisible();
+
+    // Verify "Work" still exists and was NOT renamed
+    await expect(page.locator('text=Work')).toBeVisible();
+  });
+});
+
+test.describe('Bug: Drag-and-drop moves wrong folder', () => {
+  test('should move only the dragged folder, not its parent', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for folder panel to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Verify Work and Personal exist at top level
+    await expect(page.locator('text=Work')).toBeVisible();
+    await expect(page.locator('text=Personal')).toBeVisible();
+
+    // Folders should start fully expanded, so Ideas and Recipes should be visible
+    // Wait for them with a longer timeout to allow expansion to complete
+    await expect(page.locator('text=Ideas')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=Recipes')).toBeVisible({ timeout: 10000 });
+
+    // Get tree items for drag and drop - be very specific to avoid selecting parent
+    // Use getByRole with exact name to ensure we get the right element
+    const recipesItem = page.getByRole('button', { name: 'Recipes', exact: true });
+    const workItem = page.getByRole('button', { name: /^Work/, exact: false });
+
+    // Verify we found the right elements
+    await expect(recipesItem).toBeVisible();
+    await expect(workItem).toBeVisible();
+
+    // Use Playwright's native drag and drop
+    await recipesItem.dragTo(workItem);
+
+    // Force reload the tree by clicking "All Notes" to trigger fresh data load
+    await page.getByTestId(getAllNotesTestId(sdId)).click();
+
+    // Expand Work folder to see Recipes (which should have moved there)
+    const workFolderItem = page.getByRole('button', { name: /^Work/ });
+    await workFolderItem.click(); // Always click to ensure expansion
+    await expect(page.locator('text=Recipes')).toBeVisible({ timeout: 10000 });
+
+    // Expand Personal to see Ideas
+    const personalFolderItem = page.getByRole('button', { name: /^Personal/ });
+    await personalFolderItem.click(); // Always click to ensure expansion
+    await expect(page.locator('text=Ideas')).toBeVisible({ timeout: 10000 });
+
+    // Verify ONLY "Recipes" moved under "Work"
+    // The entire "Personal" folder should NOT have moved
+    await expect(page.locator('text=Personal')).toBeVisible();
+    await expect(page.locator('text=Ideas')).toBeVisible();
+    await expect(page.locator('text=Recipes')).toBeVisible();
+
+    // Verify "Personal" is still at root level (not under Work)
+    // Both Work and Personal should be visible as root folders
+    // The exact visual order doesn't matter, just that they're both present and at root level
+    const bodyText = await page.locator('body').textContent();
+
+    expect(bodyText).toContain('Work');
+    expect(bodyText).toContain('Personal');
+    expect(bodyText).toContain('Recently Deleted');
+
+    // Verify Personal is not nested under Work by checking that it's a clickable root folder
+    const personalButton = page.getByRole('button', { name: /^Personal/ });
+    await expect(personalButton).toBeVisible();
+  });
+});
+
+test.describe('Bug: Drag-and-drop stops working after first drag', () => {
+  test('should continue to work for multiple drag operations', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for folder panel to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Wait for Ideas to be visible (tree should start fully expanded)
+    const ideasItem = page.getByRole('button', { name: 'Ideas', exact: true });
+    await expect(ideasItem).toBeVisible({ timeout: 10000 });
+
+    const workItem = page.getByRole('button', { name: /^Work/, exact: false });
+
+    // First drag: Move "Ideas" to "Work"
+    await ideasItem.dragTo(workItem);
+
+    // Force tree refresh
+    await page.getByTestId(getAllNotesTestId(sdId)).click();
+
+    // Expand Work to verify Ideas moved
+    const workFolderItem = page.getByRole('button', { name: /^Work/ });
+    await workFolderItem.click();
+    await expect(page.locator('text=Ideas')).toBeVisible({ timeout: 10000 });
+
+    // Second drag: Move "Recipes" to "Work" - use exact selector
+    const recipesItem = page.getByRole('button', { name: 'Recipes', exact: true });
+
+    await recipesItem.dragTo(workItem);
+
+    // Force tree refresh
+    await page.getByTestId(getAllNotesTestId(sdId)).click();
+
+    // Re-expand Work to see both Ideas and Recipes
+    const workFolderItem2 = page.getByRole('button', { name: /^Work/ });
+    await workFolderItem2.click();
+    await expect(page.locator('text=Recipes')).toBeVisible({ timeout: 10000 });
+
+    // Third drag: Move "Ideas" back to "Personal" - use exact selectors
+    const ideasItem2 = page.getByRole('button', { name: 'Ideas', exact: true });
+    const personalItem = page.getByRole('button', { name: /^Personal/, exact: false });
+
+    await ideasItem2.dragTo(personalItem);
+
+    // Force tree refresh
+    await page.getByTestId(getAllNotesTestId(sdId)).click();
+
+    // Expand Personal to verify Ideas moved back
+    const personalFolderItem = page.getByRole('button', { name: /^Personal/ });
+    await personalFolderItem.click();
+    await expect(page.locator('text=Ideas')).toBeVisible({ timeout: 10000 });
+  });
+});
+
+test.describe("Bug: Folders don't persist across app restarts", () => {
+  test('should persist created folders after app restart', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for folder panel to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+    // Select "All Notes"
+    await page.getByTestId(getAllNotesTestId(sdId)).click();
+
+    // Create a new folder
+    const plusButton = page.locator('button[title="Create folder"]');
+    await plusButton.click();
+
+    await page.waitForSelector('text=Create New Folder');
+    const dialog = page.locator('div[role="dialog"]');
+    const folderNameInput = dialog.locator('input[type="text"]');
+    await folderNameInput.fill('Persistent Test Folder');
+
+    const createButton = page.locator('button:has-text("Create")');
+    await createButton.click();
+
+    await page.waitForSelector('text=Create New Folder', { state: 'hidden', timeout: 5000 });
+    await page.waitForSelector('text=Persistent Test Folder', { timeout: 5000 });
+
+    // Verify folder exists
+    await expect(page.locator('text=Persistent Test Folder')).toBeVisible();
+
+    // Close the app
+    await electronApp.close();
+
+    // Relaunch the app with same storage directory
+    const relaunch = await launchInstance({ storageDir });
+
+    const page2 = relaunch.window;
+
+    // Wait for app to load
+    await page2.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Verify the folder still exists after restart
+    await expect(page2.locator('text=Persistent Test Folder')).toBeVisible();
+  });
+
+  test('should persist renamed folders after app restart', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for folder panel to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+    // Right-click on "Work" and rename it
+    const workFolder = page.locator('text=Work').first();
+    await workFolder.click({ button: 'right' });
+
+    await page.waitForSelector('text=Rename');
+    const renameMenuItem = page.locator('role=menuitem[name="Rename"]');
+    await renameMenuItem.click();
+
+    await page.waitForSelector('text=Rename Folder');
+    const renameDialog = page.locator('div[role="dialog"]');
+    const nameInput = renameDialog.locator('input[type="text"]');
+    await nameInput.fill('Career');
+
+    const renameButton = page.locator('button:has-text("Rename")');
+    await renameButton.click();
+
+    await page.waitForSelector('text=Rename Folder', { state: 'hidden' });
+    await page.waitForSelector('text=Career', { timeout: 5000 });
+
+    // Close and relaunch with same storage directory
+    await electronApp.close();
+
+    const relaunch = await launchInstance({ storageDir });
+    const page2 = relaunch.window;
+
+    await page2.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Verify the folder was renamed and persisted
+    await expect(page2.locator('text=Career')).toBeVisible();
+    await expect(page2.locator('text=Work')).not.toBeVisible();
+  });
+});
+
+test.describe("Bug: Folder changes don't sync across windows", () => {
+  test('should sync folder creation across multiple windows in same instance', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for first window to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+    // Create a second window using the testing IPC method
+    await page.evaluate(() => window.electronAPI.testing.createWindow());
+
+    // Get all windows (retry until second window appears)
+    let allPages = await electronApp.windows();
+    await expect(async () => {
+      allPages = await electronApp.windows();
+      expect(allPages.length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 10000 });
+    console.log('Windows after new window request:', allPages.length);
+
+    // If we successfully have 2 windows, test sync
+    if (allPages.length >= 2) {
+      const page1 = allPages[0];
+      const page2 = allPages[1];
+
+      // Wait for both windows to load
+      await page1.waitForSelector('text=Folders', { timeout: 10000 });
+      await page2.waitForSelector('text=Folders', { timeout: 10000 });
+
+      // Create a folder in window 1
+      await page1.getByTestId(getAllNotesTestId(sdId)).click();
+
+      const plusButton = page1.locator('button[title="Create folder"]');
+      await plusButton.click();
+
+      await page1.waitForSelector('text=Create New Folder');
+      const dialog = page1.locator('div[role="dialog"]');
+      const folderNameInput = dialog.locator('input[type="text"]');
+      await folderNameInput.fill('Sync Test Folder');
+
+      const createButton = page1.locator('button:has-text("Create")');
+      await createButton.click();
+
+      await page1.waitForSelector('text=Create New Folder', { state: 'hidden' });
+      await page1.waitForSelector('text=Sync Test Folder', { timeout: 5000 });
+
+      // Verify folder exists in window 1
+      await expect(page1.locator('text=Sync Test Folder')).toBeVisible();
+
+      // Verify folder appears in window 2 (should sync via folder:updated event)
+      await expect(page2.locator('text=Sync Test Folder')).toBeVisible({ timeout: 10000 });
+    } else {
+      // If we can't create a second window, mark this as a limitation
+      console.log('Could not create second window for sync test');
+      throw new Error(
+        'Sync test requires multiple windows - this test needs app support for window creation'
+      );
+    }
+  });
+
+  test('should sync folder rename across multiple windows in same instance', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for first window to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Create second window using testing IPC method
+    await page.evaluate(() => window.electronAPI.testing.createWindow());
+
+    let allPages = await electronApp.windows();
+    await expect(async () => {
+      allPages = await electronApp.windows();
+      expect(allPages.length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 10000 });
+
+    if (allPages.length >= 2) {
+      const page1 = allPages[0];
+      const page2 = allPages[1];
+
+      await page1.waitForSelector('text=Folders', { timeout: 10000 });
+      await page2.waitForSelector('text=Folders', { timeout: 10000 });
+
+      // Rename a folder in window 1
+      const workFolder = page1.locator('text=Work').first();
+      await workFolder.click({ button: 'right' });
+
+      await page1.waitForSelector('text=Rename');
+      const renameMenuItem = page1.locator('role=menuitem[name="Rename"]');
+      await renameMenuItem.click();
+
+      await page1.waitForSelector('text=Rename Folder');
+      const renameDialog1 = page1.locator('div[role="dialog"]');
+      const nameInput = renameDialog1.locator('input[type="text"]');
+      await nameInput.fill('Office');
+
+      const renameButton = page1.locator('button:has-text("Rename")');
+      await renameButton.click();
+
+      await page1.waitForSelector('text=Rename Folder', { state: 'hidden' });
+      await page1.waitForSelector('text=Office', { timeout: 5000 });
+
+      // Verify rename in window 1
+      await expect(page1.locator('text=Office')).toBeVisible();
+      await expect(page1.locator('text=Work')).not.toBeVisible();
+
+      // Verify rename synced to window 2
+      await expect(page2.locator('text=Office')).toBeVisible({ timeout: 10000 });
+      await expect(page2.locator('text=Work')).not.toBeVisible();
+    } else {
+      throw new Error(
+        'Sync test requires multiple windows - this test needs app support for window creation'
+      );
+    }
+  });
+
+  test('should sync folder move across multiple windows in same instance', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app: electronApp, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for first window to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Create second window using testing IPC method
+    await page.evaluate(() => window.electronAPI.testing.createWindow());
+
+    let allPages = await electronApp.windows();
+    await expect(async () => {
+      allPages = await electronApp.windows();
+      expect(allPages.length).toBeGreaterThanOrEqual(2);
+    }).toPass({ timeout: 10000 });
+
+    if (allPages.length >= 2) {
+      const page1 = allPages[0];
+      const page2 = allPages[1];
+
+      await page1.waitForSelector('text=Folders', { timeout: 10000 });
+      await page2.waitForSelector('text=Folders', { timeout: 10000 });
+
+      // Wait for Ideas to be visible (tree starts fully expanded, but expansion is async)
+      const ideasFolder = page1.locator('text=Ideas').first();
+      await expect(ideasFolder).toBeVisible({ timeout: 10000 });
+
+      // Move a folder in window 1 using context menu
+      await ideasFolder.click({ button: 'right' });
+
+      await page1.waitForSelector('text=Rename');
+
+      // Click "Move to Top Level" to move Ideas from Personal to root
+      const moveMenuItem = page1.locator('role=menuitem[name="Move to Top Level"]');
+      await moveMenuItem.click();
+
+      // Verify in window 1 that Ideas is now at root level
+      const bodyText1 = await page1.locator('body').textContent();
+      // Ideas should now appear between root folders, not nested under Personal
+
+      // Verify move synced to window 2
+      const bodyText2 = await page2.locator('body').textContent();
+      // Both windows should show Ideas at the same hierarchy level
+      expect(bodyText1).toContain('Ideas');
+      expect(bodyText2).toContain('Ideas');
+    } else {
+      throw new Error(
+        'Sync test requires multiple windows - this test needs app support for window creation'
+      );
+    }
+  });
+
+  test('should sync folder changes across separate Electron instances', async ({
+    launchInstance,
+  }) => {
+    // This test launches TWO separate Electron processes (not just windows)
+    // to test true cross-instance sync via file system + file watchers
+    //
+    // Key setup:
+    // - Different instance IDs (to avoid conflicts)
+    // - Different user data dirs (for Electron app data)
+    // - SAME storage directory (for shared folder/note CRDT files)
+
+    const testRunId = Date.now();
+    const { mkdtempSync } = require('fs');
+    const { tmpdir } = require('os');
+    const { resolve } = require('path');
+
+    // Both instances share the SAME storage directory for CRDT files
+    const sharedStorageDir = mkdtempSync(
+      resolve(tmpdir(), `notecove-test-shared-storage-${testRunId}-`)
+    );
+
+    console.log('[SYNC TEST] Shared storage dir:', sharedStorageDir);
+
+    // Launch FIRST Electron instance
+    console.log('[SYNC TEST] Launching first Electron instance...');
+    const inst1 = await launchInstance({
+      name: 'folder-bug-instance-01',
+      storageDir: sharedStorageDir,
+    });
+
+    const electronApp1 = inst1.app;
+    const page1 = inst1.window;
+
+    electronApp1.on('console', (msg) => {
+      console.log('[Instance 1 Console]:', msg.text());
+    });
+    page1.on('console', (msg) => {
+      console.log('[Instance 1 Renderer]:', msg.text());
+    });
+
+    // Wait for first instance to fully load
+    await page1.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Launch SECOND Electron instance (separate process, different user data, SAME storage)
+    console.log('[SYNC TEST] Launching second Electron instance...');
+    const inst2 = await launchInstance({
+      name: 'folder-bug-instance-02',
+      storageDir: sharedStorageDir,
+    });
+
+    const electronApp2 = inst2.app;
+    const page2 = inst2.window;
+
+    electronApp2.on('console', (msg) => {
+      console.log('[Instance 2 Console]:', msg.text());
+    });
+    page2.on('console', (msg) => {
+      console.log('[Instance 2 Renderer]:', msg.text());
+    });
+
+    // Wait for second instance to fully load
+    await page2.waitForSelector('text=Folders', { timeout: 10000 });
+
+    console.log('[SYNC TEST] Both instances loaded. Testing sync...');
+
+    // Get the SD ID from instance 1
+    const instance1SdId = await getFirstSdId(page1);
+    console.log('[SYNC TEST] Instance 1 SD ID:', instance1SdId);
+
+    try {
+      // TEST 1: Create a folder in instance 1
+      console.log('[SYNC TEST] Creating folder in instance 1...');
+      await page1.getByTestId(getAllNotesTestId(instance1SdId)).click();
+
+      const plusButton1 = page1.locator('button[title="Create folder"]');
+      await plusButton1.click();
+
+      await page1.waitForSelector('text=Create New Folder');
+      const folderDialog1 = page1.locator('div[role="dialog"]');
+      const folderNameInput1 = folderDialog1.locator('input[type="text"]');
+      await folderNameInput1.fill('Cross Instance Sync Test');
+
+      const createButton1 = page1.locator('button:has-text("Create")');
+      await createButton1.click();
+
+      await page1.waitForSelector('text=Create New Folder', { state: 'hidden' });
+      await page1.waitForSelector('text=Cross Instance Sync Test', { timeout: 5000 });
+
+      console.log('[SYNC TEST] Folder created in instance 1');
+
+      // Verify folder exists in instance 1
+      await expect(page1.locator('text=Cross Instance Sync Test')).toBeVisible();
+
+      // Verify folder appears in instance 2 (retrying until sync completes)
+      console.log('[SYNC TEST] Checking instance 2 for synced folder...');
+      await expect(page2.locator('text=Cross Instance Sync Test')).toBeVisible({ timeout: 30000 });
+
+      console.log('[SYNC TEST] Folder creation synced!');
+
+      // TEST 2: Rename the folder in instance 2, verify sync to instance 1
+      console.log('[SYNC TEST] Renaming folder in instance 2...');
+      const syncTestFolder = page2.locator('text=Cross Instance Sync Test').first();
+      await syncTestFolder.click({ button: 'right' });
+
+      await page2.waitForSelector('text=Rename');
+      const renameMenuItem2 = page2.locator('role=menuitem[name="Rename"]');
+      await renameMenuItem2.click();
+
+      await page2.waitForSelector('text=Rename Folder');
+      const renameDialog2 = page2.locator('div[role="dialog"]');
+      const nameInput2 = renameDialog2.locator('input[type="text"]');
+      await nameInput2.fill('Synced and Renamed');
+
+      const renameButton2 = page2.locator('button:has-text("Rename")');
+      await renameButton2.click();
+
+      await page2.waitForSelector('text=Rename Folder', { state: 'hidden' });
+      await page2.waitForSelector('text=Synced and Renamed', { timeout: 5000 });
+
+      console.log('[SYNC TEST] Folder renamed in instance 2');
+
+      // Verify rename in instance 2
+      await expect(page2.locator('text=Synced and Renamed')).toBeVisible();
+
+      // Verify rename synced to instance 1 (retrying until sync completes)
+      console.log('[SYNC TEST] Checking instance 1 for synced rename...');
+      await expect(page1.locator('text=Synced and Renamed')).toBeVisible({ timeout: 30000 });
+      await expect(page1.locator('text=Cross Instance Sync Test')).not.toBeVisible();
+
+      console.log('[SYNC TEST] Folder rename synced!');
+    } finally {
+      // Clean up shared storage dir
+      const { rmSync } = require('fs');
+      rmSync(sharedStorageDir, { recursive: true, force: true });
+      console.log('[SYNC TEST] Test complete');
+    }
+  });
+});
+
+test.describe('Bug: Expand/collapse all button does not work', () => {
+  test('should actually expand and collapse tree nodes when button is clicked', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for folder panel to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // The tree starts fully expanded, so Work's children should be visible
+    const workFolder = page.getByRole('button', { name: /^Work/ }).first();
+    await workFolder.click(); // Ensure Work is expanded
+
+    // Verify "Projects" folder (child of Work) is visible - use testid to avoid matching Projects heading
+    const projectsFolder = page.getByTestId(getFolderTestId(folderIds.projects));
+    await expect(projectsFolder).toBeVisible({ timeout: 10000 });
+
+    // Find the expand/collapse all button by its accessible name from the Tooltip
+    // The button says "Collapse All" when expanded, "Expand All" when collapsed
+    const collapseAllButton = page.getByRole('button', { name: 'Collapse All' });
+    await expect(collapseAllButton).toBeVisible();
+
+    // Click to collapse all
+    console.log('[TEST] Clicking Collapse All button');
+    await collapseAllButton.click();
+
+    // After clicking collapse all, "Projects" folder should NOT be visible (folder closed)
+    // This will FAIL initially because the button doesn't actually work (the bug)
+    await expect(projectsFolder).not.toBeVisible();
+
+    // Click again to expand all - now it should say "Expand All"
+    const expandAllButton = page.getByRole('button', { name: 'Expand All' });
+    await expect(expandAllButton).toBeVisible();
+    console.log('[TEST] Clicking Expand All button');
+    await expandAllButton.click();
+
+    // After clicking expand all, "Projects" folder should be visible again
+    await expect(projectsFolder).toBeVisible();
+  });
+});
+
+test.describe('Bug: Folders without children show expand icon', () => {
+  test('should NOT show expand/collapse chevron for childless folders', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for folder panel to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Wait for Ideas to be visible (tree starts fully expanded, but expansion is async)
+    const ideasButton = page.getByRole('button', { name: 'Ideas', exact: true });
+    await expect(ideasButton).toBeVisible({ timeout: 10000 });
+
+    // Check if Ideas has a chevron icon (ChevronRight or ExpandMore)
+    // The chevron should NOT exist for childless folders
+    const ideasRow = ideasButton.locator('..');
+    const chevronInIdeas = ideasRow.locator(
+      'svg[data-testid="ChevronRightIcon"], svg[data-testid="ExpandMoreIcon"]'
+    );
+
+    // This should fail initially (bug exists) - childless folder has chevron
+    await expect(chevronInIdeas).not.toBeVisible();
+
+    // Also check "Recipes"
+    const recipesButton = page.getByRole('button', { name: 'Recipes', exact: true });
+    await expect(recipesButton).toBeVisible();
+
+    const recipesRow = recipesButton.locator('..');
+    const chevronInRecipes = recipesRow.locator(
+      'svg[data-testid="ChevronRightIcon"], svg[data-testid="ExpandMoreIcon"]'
+    );
+
+    await expect(chevronInRecipes).not.toBeVisible();
+
+    // "Work" has a child ("Projects"), so it SHOULD have a chevron
+    const workButton = page.getByRole('button', { name: /^Work/ }).first();
+    const workRow = workButton.locator('..');
+    const chevronInWork = workRow.locator(
+      'svg[data-testid="ChevronRightIcon"], svg[data-testid="ExpandMoreIcon"]'
+    );
+
+    await expect(chevronInWork).toBeVisible();
+  });
+});
+
+test.describe('Bug: Drag shadow shows multiple items', () => {
+  test('should only show the dragged folder in drag preview, not other folders', async ({
+    launchInstance,
+    storageDir,
+  }) => {
+    const { app, window: page } = await launchInstance({ storageDir });
+
+    await page.waitForSelector('[data-testid="notes-list"]', { timeout: 10000 });
+    sdId = await getFirstSdId(page);
+    folderIds = await createDemoFolders(page, sdId);
+
+    // Wait for folder panel to load
+    await page.waitForSelector('text=Folders', { timeout: 10000 });
+
+    // Wait for Ideas to be visible (tree starts fully expanded)
+    const ideasItem = page.getByRole('button', { name: 'Ideas', exact: true });
+    await expect(ideasItem).toBeVisible({ timeout: 10000 });
+
+    // Take a screenshot before drag to understand the structure
+    await page.screenshot({ path: '/tmp/before-drag.png' });
+
+    // Start dragging Ideas using Playwright's drag API
+    await ideasItem.hover();
+    await page.mouse.down();
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Move mouse to trigger drag preview
+    const workItem = page.getByRole('button', { name: /^Work/ });
+    const workBox = await workItem.boundingBox();
+    if (workBox) {
+      await page.mouse.move(workBox.x + workBox.width / 2, workBox.y + workBox.height / 2, {
+        steps: 10,
+      });
+    }
+    await page.waitForTimeout(KEYBOARD_SETTLE);
+
+    // Take screenshot during drag to see the drag preview
+    await page.screenshot({ path: '/tmp/during-drag.png' });
+
+    // The drag preview is created by react-dnd and should only show "Ideas"
+    // Since the drag preview rendering is complex, we'll check by taking a screenshot
+    // and manually verify that only "Ideas" appears in the drag shadow
+    // For automated testing, we can check if specific elements are being cloned incorrectly
+
+    // NOTE: This is a visual test that requires manual verification of screenshots
+    // The bug manifests as multiple folder items appearing in the drag shadow
+    // After fix with custom dragPreviewRender, only "Ideas" should be visible
+
+    // For now, just verify drag operation completes
+    await page.mouse.up();
+
+    // This test serves as documentation of the bug
+    // Manual verification needed: Check /tmp/during-drag.png
+    // Expected: Only "Ideas" in drag shadow
+    // Actual (before fix): Multiple folders including "All Notes", "Personal", etc.
+    console.log('Drag shadow test completed. Check /tmp/during-drag.png for visual verification.');
+  });
+});

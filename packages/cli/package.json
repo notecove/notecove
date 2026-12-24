@@ -1,0 +1,58 @@
+{
+  "name": "@notecove/cli",
+  "version": "1.5.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Notecove CLI for task and note management",
+  "bin": {
+    "notecove": "./bin/notecove"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./lib": {
+      "types": "./dist/lib-api.d.ts",
+      "default": "./dist/lib-api.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "build:bundle": "node scripts/bundle.mjs",
+    "build:sea": "tsx scripts/build-sea.ts",
+    "dev": "tsc --watch",
+    "test": "jest --runInBand",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "rebuild:node": "node -e \"const p=require.resolve('better-sqlite3/package.json'),d=require('path').dirname(p);require('child_process').execSync('npm run build-release',{cwd:d,stdio:'inherit'})\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@notecove/shared": "workspace:*",
+    "better-sqlite3": "^13.0.3",
+    "chalk": "^6.0.0",
+    "commander": "^15.0.0",
+    "diff": "^9.0.0",
+    "jszip": "^3.10.1",
+    "turndown": "^7.2.4",
+    "turndown-plugin-gfm": "^1.0.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.2",
+    "@types/turndown": "^5.0.6",
+    "esbuild": "^0.28.0",
+    "eslint": "^10.4.0",
+    "jest": "^30.4.2",
+    "postject": "1.0.0-alpha.6",
+    "ts-jest": "^29.4.10",
+    "tsx": "^4.20.6",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- logo-boat-3 scaled 25% bigger, flag pointing left -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#0a2647"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.6"/>
+      <stop offset="50%" stop-color="#1abc9c" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.6"/>
+    </linearGradient>
+    <linearGradient id="sail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085"/>
+    </linearGradient>
+    <clipPath id="icon-clip">
+      <rect width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+
+  <!-- Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- Mast -->
+  <rect x="244" y="71" width="24" height="300" rx="12" fill="#e8e0d0"/>
+
+  <!-- Flag pointing left -->
+  <path d="M 256,71 L 218,85 L 256,99 Z" fill="#1abc9c" opacity="0.9"/>
+
+  <!-- Main sail: lowered 5px for visual balance -->
+  <path d="M 293,86 L 410,334 Q 414,343 404,343 L 309,343 Q 293,343 293,327 Z" fill="url(#sail)" opacity="0.95"/>
+
+  <!-- Jib: lowered 5px -->
+  <path d="M 220,145 L 103,335 Q 98,343 108,343 L 204,343 Q 220,343 220,327 Z" fill="#16a085" opacity="0.68"/>
+
+  <!-- Rudder (behind hull) -->
+  <path d="M 115,385 C 100,400 95,432 102,462 C 107,478 148,478 152,462 C 158,432 152,400 140,385 Z" fill="#d4cbb8"/>
+
+  <!-- Hull -->
+  <path d="M 108,371
+           C 98,396 103,424 141,439
+           C 181,454 221,461 256,461
+           C 294,461 339,449 384,426
+           C 404,414 419,389 411,371
+           C 359,360 256,357 108,371 Z"
+    fill="#f5f0e8"/>
+  <!-- Hull underside shadow -->
+  <path d="M 141,439 Q 256,471 384,426 L 366,439 Q 256,481 156,451 Z"
+    fill="#d4cbb8" opacity="0.72"/>
+
+  <!-- Waves (clipped to rounded background) -->
+  <g clip-path="url(#icon-clip)">
+    <path d="M0 436 C64 404, 128 468, 204 436 S344 404, 444 436 S490 468, 512 436 V512 H0 Z" fill="url(#wave)" opacity="0.48"/>
+    <path d="M0 462 C56 438, 112 488, 184 462 S316 438, 408 462 S484 488, 512 462 V512 H0 Z" fill="url(#wave)" opacity="0.32"/>
+  </g>
+</svg>

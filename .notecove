@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "profileId": "g78prbtfhyn1crjtpdz21905wc",
+  "scope": {
+    "projects": {
+      "mode": "all",
+      "allowedSlugs": []
+    },
+    "storage": {
+      "mode": "all"
+    }
+  },
+  "sharedSecret": "07b1c26856f99a2b9f677f7397769a63c3db75a5f5ead293fd31a370d571073c"
+}

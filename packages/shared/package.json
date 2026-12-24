@@ -1,0 +1,201 @@
+{
+  "name": "@notecove/shared",
+  "version": "1.5.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Shared TypeScript code for NoteCove (CRDT logic, types)",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "require": "./dist/cjs/index.js",
+      "import": "./dist/esm/index.js"
+    },
+    "./storage/versioning/sd-version": {
+      "types": "./dist/esm/storage/versioning/sd-version.d.ts",
+      "require": "./dist/cjs/storage/versioning/sd-version.js",
+      "import": "./dist/esm/storage/versioning/sd-version.js"
+    },
+    "./storage/versioning/types": {
+      "types": "./dist/esm/storage/versioning/types.d.ts",
+      "require": "./dist/cjs/storage/versioning/types.js",
+      "import": "./dist/esm/storage/versioning/types.js"
+    },
+    "./storage/update-manager": {
+      "types": "./dist/esm/storage/update-manager.d.ts",
+      "require": "./dist/cjs/storage/update-manager.js",
+      "import": "./dist/esm/storage/update-manager.js"
+    },
+    "./history": {
+      "types": "./dist/esm/history/index.d.ts",
+      "require": "./dist/cjs/history/index.js",
+      "import": "./dist/esm/history/index.js"
+    },
+    "./extensions/heading-id-plugin": {
+      "types": "./dist/esm/extensions/heading-id-plugin.d.ts",
+      "require": "./dist/cjs/extensions/heading-id-plugin.js",
+      "import": "./dist/esm/extensions/heading-id-plugin.js"
+    },
+    "./comments": {
+      "types": "./dist/esm/comments/index.d.ts",
+      "require": "./dist/cjs/comments/index.js",
+      "import": "./dist/esm/comments/index.js"
+    },
+    "./constants/legal": {
+      "types": "./dist/esm/constants/legal.d.ts",
+      "require": "./dist/cjs/constants/legal.js",
+      "import": "./dist/esm/constants/legal.js"
+    },
+    "./constants/paths": {
+      "types": "./dist/esm/constants/paths.d.ts",
+      "require": "./dist/cjs/constants/paths.js",
+      "import": "./dist/esm/constants/paths.js"
+    },
+    "./types/instance-types": {
+      "types": "./dist/esm/types/instance-types.d.ts",
+      "require": "./dist/cjs/types/instance-types.js",
+      "import": "./dist/esm/types/instance-types.js"
+    },
+    "./constants/instance-registry": {
+      "types": "./dist/esm/constants/instance-registry.d.ts",
+      "require": "./dist/cjs/constants/instance-registry.js",
+      "import": "./dist/esm/constants/instance-registry.js"
+    },
+    "./oembed/providers": {
+      "default": "./src/oembed/providers.json"
+    },
+    "./mention-utils": {
+      "types": "./dist/esm/mention-utils.d.ts",
+      "require": "./dist/cjs/mention-utils.js",
+      "import": "./dist/esm/mention-utils.js"
+    },
+    "./emojis": {
+      "types": "./dist/esm/emojis/index.d.ts",
+      "require": "./dist/cjs/emojis/index.js",
+      "import": "./dist/esm/emojis/index.js"
+    },
+    "./emojis/blob-emoji-manifest": {
+      "default": "./src/emojis/data/blob-emoji/manifest.json"
+    },
+    "./crypto": {
+      "types": "./dist/esm/crypto/crypto-provider.d.ts",
+      "require": "./dist/cjs/crypto/crypto-provider.js",
+      "import": "./dist/esm/crypto/crypto-provider.js"
+    },
+    "./crypto/node": {
+      "types": "./dist/esm/crypto/node-crypto-provider.d.ts",
+      "require": "./dist/cjs/crypto/node-crypto-provider.js",
+      "import": "./dist/esm/crypto/node-crypto-provider.js"
+    },
+    "./crypto/sd-key-material": {
+      "types": "./dist/esm/crypto/sd-key-material.d.ts",
+      "require": "./dist/cjs/crypto/sd-key-material.js",
+      "import": "./dist/esm/crypto/sd-key-material.js"
+    },
+    "./crypto/sd-key-registry": {
+      "types": "./dist/esm/crypto/sd-key-registry.d.ts",
+      "require": "./dist/cjs/crypto/sd-key-registry.js",
+      "import": "./dist/esm/crypto/sd-key-registry.js"
+    },
+    "./crypto/sd-transcoder": {
+      "types": "./dist/esm/crypto/sd-transcoder.d.ts",
+      "require": "./dist/cjs/crypto/sd-transcoder.js",
+      "import": "./dist/esm/crypto/sd-transcoder.js"
+    },
+    "./crypto/sd-plaintext-scan": {
+      "types": "./dist/esm/crypto/sd-plaintext-scan.d.ts",
+      "require": "./dist/cjs/crypto/sd-plaintext-scan.js",
+      "import": "./dist/esm/crypto/sd-plaintext-scan.js"
+    },
+    "./crypto/encrypting-fs-adapter": {
+      "types": "./dist/esm/crypto/encrypting-fs-adapter.d.ts",
+      "require": "./dist/cjs/crypto/encrypting-fs-adapter.js",
+      "import": "./dist/esm/crypto/encrypting-fs-adapter.js"
+    },
+    "./schemas": {
+      "types": "./dist/esm/schemas/index.d.ts",
+      "require": "./dist/cjs/schemas/index.js",
+      "import": "./dist/esm/schemas/index.js"
+    }
+  },
+  "scripts": {
+    "prebuild": "node scripts/generate-legal-version.mjs",
+    "build": "pnpm build:esm && pnpm build:cjs",
+    "build:esm": "tsc -p tsconfig.json",
+    "build:cjs": "tsc -p tsconfig.cjs.json && node -e \"require('fs').writeFileSync('dist/cjs/package.json', '{\\\"type\\\": \\\"commonjs\\\"}')\" && node scripts/bundle-markdown-cjs.mjs",
+    "build:ios": "node scripts/build-ios-bridge.mjs",
+    "build:ios-editor": "node scripts/build-ios-editor.mjs",
+    "copy:emoji-data-ios": "node scripts/copy-emoji-data-to-ios.mjs",
+    "copy:emoji-data-desktop": "node scripts/copy-emoji-data-to-desktop.mjs",
+    "copy:emoji-data-all": "pnpm copy:emoji-data-ios && pnpm copy:emoji-data-desktop",
+    "export:unicode-emojis": "node scripts/export-unicode-emojis.mjs",
+    "dev": "node scripts/generate-legal-version.mjs && tsc --watch",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "pretest": "node scripts/generate-legal-version.mjs",
+    "test": "jest",
+    "test:coverage": "jest --coverage",
+    "test:e2e": "pnpm build:ios-editor && cp dist/ios/ios-editor-bundle.js src/__tests__/ios-editor-bundle.js && playwright test",
+    "test:e2e:ui": "pnpm build:ios-editor && cp dist/ios/ios-editor-bundle.js src/__tests__/ios-editor-bundle.js && playwright test --ui",
+    "test:e2e:debug": "pnpm build:ios-editor && cp dist/ios/ios-editor-bundle.js src/__tests__/ios-editor-bundle.js && playwright test --debug",
+    "clean": "rm -rf dist",
+    "dump:log": "npx tsx tools/dump-crdtlog.ts",
+    "dump:snapshot": "npx tsx tools/dump-snapshot.ts",
+    "dump:activity": "npx tsx tools/dump-activity.ts",
+    "fetch:oembed-registry": "node scripts/fetch-oembed-registry.mjs"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.31.3",
+    "@tiptap/extension-collaboration": "3.31.3",
+    "@tiptap/extension-heading": "3.31.3",
+    "@tiptap/extension-link": "3.31.3",
+    "@tiptap/extension-list": "3.31.3",
+    "@tiptap/extension-mathematics": "3.31.3",
+    "@tiptap/extension-placeholder": "3.31.3",
+    "@tiptap/extension-table": "3.31.3",
+    "@tiptap/extension-table-cell": "3.31.3",
+    "@tiptap/extension-table-header": "3.31.3",
+    "@tiptap/extension-table-row": "3.31.3",
+    "@tiptap/extension-underline": "3.31.3",
+    "@tiptap/pm": "3.31.3",
+    "@tiptap/starter-kit": "3.31.3",
+    "@tiptap/suggestion": "3.31.3",
+    "@tiptap/y-tiptap": "3.0.9",
+    "date-fns": "^4.2.1",
+    "diff": "^9.0.0",
+    "emojibase": "^17.0.0",
+    "fractional-indexing": "^4.0.0",
+    "fzstd": "^0.1.1",
+    "hash-wasm": "^4.12.0",
+    "js-yaml": "4.3.2",
+    "katex": "^0.19.0",
+    "lib0": "^0.2.117",
+    "markdown-it": "^15.0.2",
+    "markdown-it-texmath": "^1.0.0",
+    "y-prosemirror": "^1.3.7",
+    "yjs": "^13.6.30",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@jest/globals": "^30.4.1",
+    "@playwright/test": "^1.60.0",
+    "@types/jest": "^30.0.0",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^26.6.2",
+    "esbuild": "^0.28.0",
+    "eslint": "^10.4.0",
+    "fast-check": "^4.8.0",
+    "globals": "^17.6.0",
+    "jest": "^30.4.2",
+    "jest-environment-jsdom": "^30.4.1",
+    "playwright": "^1.60.0",
+    "ts-jest": "^29.4.10",
+    "tsx": "^4.20.6",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.59.4"
+  }
+}

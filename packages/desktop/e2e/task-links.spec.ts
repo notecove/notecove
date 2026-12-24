@@ -1,0 +1,403 @@
+/**
+ * E2E Tests for Task Links
+ *
+ * Tests task link syntax [[T:taskId|Title]], rendering, autocomplete,
+ * preview popup, and navigation.
+ */
+
+import { test, expect } from './fixtures';
+import { getFirstSdId } from './utils/sd-helpers';
+import { waitForEditorReady, KEYBOARD_SETTLE } from './utils/e2e-wait-helpers';
+
+// Keep serial mode for port/resource safety
+test.describe.configure({ mode: 'serial' });
+
+// Each test creates its own project and cleans up notes/tasks
+test.beforeEach(async ({ page }) => {
+  await waitForEditorReady(page);
+});
+
+/**
+ * Helper to set up a project for task link tests.
+ * Returns sdId, projectId, and projectSlugPrefix.
+ */
+async function setupProject(page: import('playwright').Page) {
+  const sdId = await getFirstSdId(page);
+
+  // Create a project for testing
+  const project = await page.evaluate(async (id) => {
+    const newProject = await window.electronAPI.project.create({
+      sdId: id,
+      name: 'Test Project',
+      slugPrefix: 'TEST',
+    });
+    return newProject;
+  }, sdId);
+
+  return { sdId, projectId: project.id, projectSlugPrefix: project.slugPrefix };
+}
+
+/**
+ * Helper to clean up notes and tasks for a given sdId and projectId.
+ */
+async function cleanupNotesAndTasks(
+  page: import('playwright').Page,
+  sdId: string,
+  projectId: string
+) {
+  await page.evaluate(
+    async ({ sdId: id, projectId: pid }) => {
+      // Clean up notes
+      const notes = await window.electronAPI.note.list(id);
+      for (const note of notes) {
+        await window.electronAPI.note.delete(note.id);
+      }
+      // Clean up tasks (must soft-delete before permanent delete)
+      const tasks = await window.electronAPI.task.listByProject(pid);
+      for (const task of tasks) {
+        await window.electronAPI.task.delete(task.id);
+        await window.electronAPI.task.permanentDelete(task.id);
+      }
+    },
+    { sdId, projectId }
+  );
+  // Brief settle for UI to process cleanup (no observable signal)
+  await page.waitForTimeout(300);
+}
+
+test.describe('Task Links - Basic Rendering', () => {
+  test('should render task link as styled chip', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
+    // Create a task first
+    const task = await page.evaluate(
+      async ({ projectId: pid }) => {
+        const newTask = await window.electronAPI.task.create({
+          projectId: pid,
+          title: 'Test Task for Rendering',
+        });
+        return newTask;
+      },
+      { projectId }
+    );
+
+    const taskSlug = `${projectSlugPrefix}-${task.id.substring(0, 3)}`;
+
+    // Create a note with a task link
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+    await page.keyboard.type(`Link to task: [[T:${task.id}|Test Task for Rendering]]`);
+
+    // Check that link has the 'task-link' class (waits for decoration to apply)
+    const linkElement = page.locator('.ProseMirror .task-link');
+    await expect(linkElement).toBeVisible();
+
+    // Verify the chip shows task info (slug, state, title)
+    const linkText = await linkElement.textContent();
+    expect(linkText).toContain(projectSlugPrefix);
+    expect(linkText).toContain('Test Task for Rendering');
+  });
+
+  test('should show broken link styling for deleted task', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
+    // Create and immediately delete a task
+    const task = await page.evaluate(
+      async ({ projectId: pid }) => {
+        const newTask = await window.electronAPI.task.create({
+          projectId: pid,
+          title: 'To Be Deleted',
+        });
+        await window.electronAPI.task.delete(newTask.id);
+        await window.electronAPI.task.permanentDelete(newTask.id);
+        return newTask;
+      },
+      { projectId }
+    );
+
+    const taskSlug = `${projectSlugPrefix}-${task.id.substring(0, 3)}`;
+
+    // Create a note with a link to the deleted task
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+    await page.keyboard.type(`Broken link: [[T:${task.id}|To Be Deleted]]`);
+
+    // Check that link has the 'task-link-broken' class (waits for decoration to apply)
+    const brokenLinkElement = page.locator('.ProseMirror .task-link-broken');
+    await expect(brokenLinkElement).toBeVisible();
+
+    // Verify it shows "(deleted)"
+    const linkText = await brokenLinkElement.textContent();
+    expect(linkText).toContain('(deleted)');
+  });
+});
+
+test.describe('Task Links - Autocomplete', () => {
+  test('should show autocomplete when typing [[T:', async ({ page }) => {
+    const { sdId, projectId } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
+    // Create a task first
+    await page.evaluate(
+      async ({ projectId: pid }) => {
+        await window.electronAPI.task.create({
+          projectId: pid,
+          title: 'Autocomplete Target Task',
+        });
+      },
+      { projectId }
+    );
+
+    // Create a new note and test autocomplete
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    const paragraph = editor.locator('p').first();
+    await paragraph.click();
+
+    // Type prefix to avoid heading, then [[T:Auto to trigger autocomplete
+    await page.keyboard.type('Test ');
+
+    // Type [[T: and query character by character
+    // Brief pauses between keystrokes to allow autocomplete to process
+    for (const char of '[[T:Auto') {
+      await page.keyboard.type(char);
+      await page.waitForTimeout(KEYBOARD_SETTLE);
+    }
+
+    // Verify that the target task appears in autocomplete suggestions
+    const targetTaskItem = page
+      .locator('[role="tooltip"], .MuiPaper-root')
+      .getByText('Autocomplete Target Task', { exact: false })
+      .first();
+
+    await expect(targetTaskItem).toBeVisible({ timeout: 5000 });
+  });
+
+  test('should insert task link when autocomplete suggestion is selected', async ({ page }) => {
+    const { sdId, projectId } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
+    // Create a task
+    const task = await page.evaluate(
+      async ({ projectId: pid }) => {
+        const newTask = await window.electronAPI.task.create({
+          projectId: pid,
+          title: 'Insert Me Task',
+        });
+        return newTask;
+      },
+      { projectId }
+    );
+
+    // Create new note and use autocomplete
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    const paragraph = editor.locator('p').first();
+    await paragraph.click();
+
+    // Type prefix then [[T: with query character by character
+    await page.keyboard.type('Test ');
+    // Brief pauses between keystrokes to allow autocomplete to process
+    for (const char of '[[T:Insert') {
+      await page.keyboard.type(char);
+      await page.waitForTimeout(KEYBOARD_SETTLE);
+    }
+
+    // Wait for autocomplete suggestion
+    const insertMeItem = page
+      .locator('[role="tooltip"], .MuiPaper-root')
+      .getByText('Insert Me Task', { exact: false })
+      .first();
+    await expect(insertMeItem).toBeVisible({ timeout: 5000 });
+
+    // Press Enter to select
+    await page.keyboard.press('Enter');
+
+    // The task link chip should be visible
+    const linkElement = page.locator('.ProseMirror .task-link');
+    await expect(linkElement).toBeVisible();
+
+    // Verify the chip shows the task title
+    const linkText = await linkElement.textContent();
+    expect(linkText).toContain('Insert Me Task');
+  });
+
+  test('should close autocomplete on Escape', async ({ page }) => {
+    const { sdId, projectId } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
+    // Create a task
+    await page.evaluate(
+      async ({ projectId: pid }) => {
+        await window.electronAPI.task.create({
+          projectId: pid,
+          title: 'Escape Test Task',
+        });
+      },
+      { projectId }
+    );
+
+    // Create new note
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    const paragraph = editor.locator('p').first();
+    await paragraph.click();
+
+    // Type [[T:Escape
+    await page.keyboard.type('Test ');
+    // Brief pauses between keystrokes to allow autocomplete to process
+    for (const char of '[[T:Escape') {
+      await page.keyboard.type(char);
+      await page.waitForTimeout(KEYBOARD_SETTLE);
+    }
+
+    // Wait for autocomplete suggestion to appear
+    const escapeTestItem = page
+      .locator('[role="tooltip"], .MuiPaper-root')
+      .getByText('Escape Test Task', { exact: false })
+      .first();
+    await expect(escapeTestItem).toBeVisible({ timeout: 5000 });
+
+    // Press Escape to close
+    await page.keyboard.press('Escape');
+
+    // Autocomplete suggestion should be hidden
+    await expect(escapeTestItem).not.toBeVisible();
+  });
+});
+
+test.describe('Task Links - Preview Popup', () => {
+  test('should show preview popup on click', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
+    // Create a task
+    const task = await page.evaluate(
+      async ({ projectId: pid }) => {
+        const newTask = await window.electronAPI.task.create({
+          projectId: pid,
+          title: 'Preview Test Task',
+        });
+        return newTask;
+      },
+      { projectId }
+    );
+
+    const taskSlug = `${projectSlugPrefix}-${task.id.substring(0, 3)}`;
+
+    // Create a note with a task link
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+    await page.keyboard.type(`Click me: [[T:${task.id}|Preview Test Task]]`);
+
+    // Click the task link chip
+    const linkElement = page.locator('.ProseMirror .task-link');
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
+    await linkElement.click();
+
+    // Preview popup should appear with "Open Task" button
+    const openTaskButton = page.getByRole('button', { name: /Open Task/i });
+    await expect(openTaskButton).toBeVisible({ timeout: 5000 });
+  });
+
+  test('should close preview popup on Escape', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
+    // Create a task
+    const task = await page.evaluate(
+      async ({ projectId: pid }) => {
+        const newTask = await window.electronAPI.task.create({
+          projectId: pid,
+          title: 'Escape Popup Task',
+        });
+        return newTask;
+      },
+      { projectId }
+    );
+
+    const taskSlug = `${projectSlugPrefix}-${task.id.substring(0, 3)}`;
+
+    // Create a note with a task link
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+    await page.keyboard.type(`Press Escape: [[T:${task.id}|Escape Popup Task]]`);
+
+    // Click the task link chip
+    const linkElement = page.locator('.ProseMirror .task-link');
+    await expect(linkElement).toBeVisible({ timeout: 5000 });
+    await linkElement.click();
+
+    // Preview popup should appear
+    const openTaskButton = page.getByRole('button', { name: /Open Task/i });
+    await expect(openTaskButton).toBeVisible({ timeout: 5000 });
+
+    // Press Escape
+    await page.keyboard.press('Escape');
+
+    // Preview should be hidden
+    await expect(openTaskButton).not.toBeVisible();
+  });
+});
+
+test.describe('Task Links - Live Updates', () => {
+  test('should update chip when task state changes', async ({ page }) => {
+    const { sdId, projectId, projectSlugPrefix } = await setupProject(page);
+    await cleanupNotesAndTasks(page, sdId, projectId);
+
+    // Create a task
+    const task = await page.evaluate(
+      async ({ projectId: pid }) => {
+        const newTask = await window.electronAPI.task.create({
+          projectId: pid,
+          title: 'State Change Task',
+        });
+        return newTask;
+      },
+      { projectId }
+    );
+
+    const taskSlug = `${projectSlugPrefix}-${task.id.substring(0, 3)}`;
+
+    // Create a note with a task link
+    await page.click('button[title="Create note"]');
+    const editor = page.locator('.ProseMirror');
+    await expect(editor).toBeVisible({ timeout: 5000 });
+    await editor.click();
+    await page.keyboard.type(`Watch me change: [[T:${task.id}|State Change Task]]`);
+
+    // Verify initial state is "To Do"
+    const linkElement = page.locator('.ProseMirror .task-link');
+    let linkText = await linkElement.textContent();
+    expect(linkText).toContain('To Do');
+
+    // Get the "Done" state ID and update the task
+    await page.evaluate(
+      async ({ taskId, projectId: pid }) => {
+        const states = await window.electronAPI.project.getStates(pid);
+        const doneState = states.find((s: { isTerminal: boolean }) => s.isTerminal);
+        if (!doneState) {
+          throw new Error(`No terminal state found among: ${JSON.stringify(states)}`);
+        }
+        await window.electronAPI.task.updateState(taskId, doneState.id);
+      },
+      { taskId: task.id, projectId }
+    );
+
+    // Wait for chip to update with the new state
+    await expect(linkElement).toContainText('Done', { timeout: 5000 });
+  });
+});

@@ -1,0 +1,366 @@
+/**
+ * E2E tests for Kanban Board functionality (Phase 4)
+ *
+ * Tests for:
+ * - Project Kanban view display
+ * - Kanban columns based on states
+ * - Tasks in correct columns
+ * - Drag-and-drop state changes
+ * - Board selector and settings
+ */
+
+import { test, expect, type Page, type ElectronApplication } from './fixtures';
+import { waitForEditorReady } from './utils/e2e-wait-helpers';
+
+test.beforeEach(async ({ page }) => {
+  // Wait for app to be ready
+  await waitForEditorReady(page, { timeout: 15000 });
+});
+
+// ============================================================================
+// Helper Functions
+// ============================================================================
+
+async function getSdId(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    return (
+      window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
+    ).electronAPI.sd
+      .list()
+      .then((sds: { id: string }[]) => sds[0]?.id);
+  });
+}
+
+async function createProject(
+  page: Page,
+  sdId: string,
+  name: string,
+  slugPrefix: string
+): Promise<{ id: string; slugPrefix: string; defaultFolderId: string | undefined }> {
+  return page.evaluate(
+    async ({ sdId, name, slugPrefix }) => {
+      const api = window as unknown as {
+        electronAPI: {
+          folder: {
+            list: (sdId: string) => Promise<{ id: string; name: string }[]>;
+          };
+          project: {
+            create: (input: {
+              name: string;
+              slugPrefix: string;
+              sdId: string;
+              defaultFolderId?: string;
+            }) => Promise<{ id: string; slugPrefix: string }>;
+          };
+        };
+      };
+      const folders = await api.electronAPI.folder.list(sdId);
+      const workFolder = folders.find((f) => f.name === 'Work');
+      const defaultFolderId = workFolder?.id;
+      const project = await api.electronAPI.project.create({
+        name,
+        slugPrefix,
+        sdId,
+        defaultFolderId,
+      });
+      return { ...project, defaultFolderId };
+    },
+    { sdId, name, slugPrefix }
+  );
+}
+
+async function createTask(
+  page: Page,
+  projectId: string,
+  title: string,
+  options?: { stateId?: string }
+): Promise<{ id: string; title: string; stateId: string }> {
+  return page.evaluate(
+    async ({ projectId, title, stateId }) => {
+      return (
+        window as unknown as {
+          electronAPI: {
+            task: {
+              create: (input: { projectId: string; title: string }) => Promise<{
+                id: string;
+                title: string;
+                stateId: string;
+              }>;
+              update: (taskId: string, updates: { stateId?: string }) => Promise<void>;
+            };
+          };
+        }
+      ).electronAPI.task
+        .create({ projectId, title })
+        .then(async (task) => {
+          if (stateId) {
+            await (
+              window as unknown as {
+                electronAPI: {
+                  task: { update: (id: string, u: { stateId: string }) => Promise<void> };
+                };
+              }
+            ).electronAPI.task.update(task.id, { stateId });
+            return { ...task, stateId };
+          }
+          return task;
+        });
+    },
+    { projectId, title, stateId: options?.stateId }
+  );
+}
+
+async function getProjectStates(
+  page: Page,
+  projectId: string
+): Promise<Array<{ id: string; name: string; order: number }>> {
+  return page.evaluate(async (projectId) => {
+    return (
+      window as unknown as {
+        electronAPI: {
+          project: {
+            getStates: (id: string) => Promise<Array<{ id: string; name: string; order: number }>>;
+          };
+        };
+      }
+    ).electronAPI.project.getStates(projectId);
+  }, projectId);
+}
+
+async function selectProject(
+  page: Page,
+  electronApp: ElectronApplication,
+  projectName: string
+): Promise<Page> {
+  // Click on the project in the sidebar Projects section
+  const projectItem = page.locator(`text=${projectName}`).first();
+  await expect(projectItem).toBeVisible({ timeout: 5000 });
+  await projectItem.click();
+
+  // OS window creation: no observable signal for Electron BrowserWindow spawn
+  await page.waitForTimeout(1000);
+  const windows = electronApp.windows();
+  const projectWindow = windows[windows.length - 1];
+  await projectWindow.waitForLoadState('domcontentloaded');
+
+  return projectWindow;
+}
+
+// ============================================================================
+// Kanban View Tests
+// ============================================================================
+
+test.describe('Kanban Board Display', () => {
+  test('kanban view shows columns for each state', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Kanban Column Test', 'kcol');
+
+    // Get the states for this project
+    const states = await getProjectStates(page, project.id);
+
+    // Select the project to open Kanban view
+    const projectWindow = await selectProject(page, electronApp, 'Kanban Column Test');
+
+    // Verify each state has a column
+    for (const state of states) {
+      const column = projectWindow.locator(`[data-testid="kanban-column-${state.id}"]`);
+      await expect(column).toBeVisible({ timeout: 5000 });
+
+      // Column header should show state name
+      await expect(column.locator(`text=${state.name}`).first()).toBeVisible();
+    }
+  });
+
+  test('tasks appear in correct columns based on state', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Task Column Test', 'tcol');
+
+    // Get states
+    const states = await getProjectStates(page, project.id);
+    const todoState = states.find((s) => s.name === 'To Do');
+    const doingState = states.find((s) => s.name === 'Doing');
+
+    // Create tasks in different states
+    await createTask(page, project.id, 'Todo Task');
+    const doingTask = await createTask(page, project.id, 'Doing Task');
+
+    // Move the second task to Doing state
+    if (doingState) {
+      await page.evaluate(
+        async ({ taskId, stateId }) => {
+          await (
+            window as unknown as {
+              electronAPI: {
+                task: { update: (id: string, u: { stateId: string }) => Promise<void> };
+              };
+            }
+          ).electronAPI.task.update(taskId, { stateId });
+        },
+        { taskId: doingTask.id, stateId: doingState.id }
+      );
+    }
+
+    // Select project to open Kanban view
+    const projectWindow = await selectProject(page, electronApp, 'Task Column Test');
+
+    // Verify tasks are in correct columns
+    if (todoState) {
+      const todoColumn = projectWindow.locator(`[data-testid="kanban-column-${todoState.id}"]`);
+      await expect(todoColumn.locator('text=Todo Task').first()).toBeVisible({ timeout: 5000 });
+    }
+
+    if (doingState) {
+      const doingColumn = projectWindow.locator(`[data-testid="kanban-column-${doingState.id}"]`);
+      await expect(doingColumn.locator('text=Doing Task').first()).toBeVisible({ timeout: 5000 });
+    }
+  });
+
+  test('task count shows in column header', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Count Test', 'cnt');
+
+    // Create multiple tasks
+    await createTask(page, project.id, 'Task 1');
+    await createTask(page, project.id, 'Task 2');
+    await createTask(page, project.id, 'Task 3');
+
+    // Select project
+    const projectWindow = await selectProject(page, electronApp, 'Count Test');
+
+    // Get states and find To Do column
+    const states = await getProjectStates(page, project.id);
+    const todoState = states.find((s) => s.name === 'To Do');
+
+    if (todoState) {
+      const todoColumn = projectWindow.locator(`[data-testid="kanban-column-${todoState.id}"]`);
+      // Column header should show count (3)
+      await expect(todoColumn.locator('text=3').first()).toBeVisible({ timeout: 5000 });
+    }
+  });
+});
+
+// ============================================================================
+// Board Selector Tests
+// ============================================================================
+
+test.describe('Board Selector', () => {
+  test('board selector dropdown shows current board name', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Board Selector Test', 'bsel');
+
+    // Select project
+    const projectWindow = await selectProject(page, electronApp, 'Board Selector Test');
+
+    // Board selector should show "Main Board" (default board name)
+    const boardChip = projectWindow.locator('text=Main Board').first();
+    await expect(boardChip).toBeVisible({ timeout: 5000 });
+  });
+
+  test('clicking board selector opens menu', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Board Menu Test', 'bmnu');
+
+    // Select project
+    const projectWindow = await selectProject(page, electronApp, 'Board Menu Test');
+
+    // Click board selector
+    const boardChip = projectWindow.locator('text=Main Board').first();
+    await expect(boardChip).toBeVisible({ timeout: 5000 });
+    await boardChip.click();
+
+    // Menu should be visible
+    const menu = projectWindow.locator('[role="menu"]');
+    await expect(menu).toBeVisible({ timeout: 5000 });
+
+    // Should show "New Board" option
+    await expect(menu.locator('text=New Board')).toBeVisible();
+  });
+});
+
+// ============================================================================
+// Board Settings Tests
+// ============================================================================
+
+test.describe('Board Settings', () => {
+  test('settings button opens board settings dialog', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Settings Test', 'sett');
+
+    // Select project
+    const projectWindow = await selectProject(page, electronApp, 'Settings Test');
+
+    // Click settings button
+    const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
+    await expect(settingsButton).toBeVisible({ timeout: 5000 });
+    await settingsButton.click();
+
+    // Dialog should be visible
+    const dialog = projectWindow.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+
+    // Dialog should have "Edit Board" title
+    await expect(dialog.locator('text=Edit Board')).toBeVisible();
+  });
+
+  test('board name can be changed in settings', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    await createProject(page, sdId, 'Rename Board Test', 'rnbd');
+
+    // Select project
+    const projectWindow = await selectProject(page, electronApp, 'Rename Board Test');
+
+    // Open settings
+    const settingsButton = projectWindow.locator('[aria-label="Board settings"]');
+    await expect(settingsButton).toBeVisible({ timeout: 5000 });
+    await settingsButton.click();
+
+    const dialog = projectWindow.locator('[role="dialog"]');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+
+    // Find board name input and change it
+    // The input is the first input in the dialog (Board Name field)
+    const nameInput = dialog.locator('input').first();
+    await nameInput.clear();
+    await nameInput.fill('My Custom Board');
+
+    // Verify the input has the new value
+    await expect(nameInput).toHaveValue('My Custom Board');
+
+    // Save changes
+    const saveButton = dialog.locator('button:has-text("Save")');
+    await saveButton.click();
+
+    // Wait for dialog to close
+    await expect(dialog).not.toBeVisible({ timeout: 5000 });
+
+    // Board selector should now show new name
+    await expect(projectWindow.locator('text=My Custom Board').first()).toBeVisible({
+      timeout: 5000,
+    });
+  });
+});
+
+// ============================================================================
+// Task Selection Tests
+// ============================================================================
+
+test.describe('Task Selection in Kanban', () => {
+  test('clicking task card selects it', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Task Select Test', 'tsel');
+
+    await createTask(page, project.id, 'Selectable Task');
+
+    // Select project
+    const projectWindow = await selectProject(page, electronApp, 'Task Select Test');
+
+    // Click on task card
+    const taskCard = projectWindow.locator('text=Selectable Task').first();
+    await expect(taskCard).toBeVisible({ timeout: 5000 });
+    await taskCard.click();
+
+    // Task should be highlighted (selected)
+    const selectedCard = projectWindow.locator('[data-selected="true"]');
+    await expect(selectedCard).toBeVisible({ timeout: 5000 });
+  });
+});

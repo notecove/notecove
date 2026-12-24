@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <!-- OG Variant 2: Panoramic — rounded hull, fixed pill text, boat center-right -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0c2a52"/>
+      <stop offset="60%" stop-color="#0a2647"/>
+      <stop offset="100%" stop-color="#071e3a"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.45"/>
+      <stop offset="40%" stop-color="#1abc9c" stop-opacity="0.60"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="sail-main" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#bg)"/>
+
+  <!-- Horizon line -->
+  <line x1="0" y1="420" x2="1200" y2="420" stroke="#1abc9c" stroke-width="1.5" opacity="0.20"/>
+
+  <!-- === PANORAMIC BOAT (mast at x=720) === -->
+  <!-- Mast: gap_A=18px; hull height=86px so boat lowers 29px -->
+  <line x1="720" y1="139" x2="720" y2="449" stroke="#e8e0d0" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- Flag at top: lowered 29px -->
+  <path d="M720,139 L758,153 L720,167 Z" fill="#1abc9c" opacity="0.9"/>
+
+  <!-- Main sail: inner bottom at y=431, hull at y=449, gap_B=18px -->
+  <path d="M 738,149 L 890,431 L 738,431 Z" fill="url(#sail-main)" opacity="0.88"/>
+
+  <!-- Jib sail -->
+  <path d="M 702,204 L 548,431 L 702,431 Z" fill="#16a085" opacity="0.66"/>
+
+  <!-- Hull: lowered 29px -->
+  <path d="M 532,449
+           C 522,473 526,497 560,511
+           C 600,527 648,535 720,535
+           C 796,535 852,519 892,497
+           C 910,485 920,463 912,449
+           C 864,439 720,437 532,449 Z"
+    fill="#f5f0e8"/>
+  <!-- Hull underside shadow -->
+  <path d="M 560,511 Q 720,541 892,497 L 876,509 Q 720,549 572,523 Z"
+    fill="#d4cbb8" opacity="0.70"/>
+
+  <!-- Cabin/deck detail: lowered 29px -->
+  <rect x="678" y="421" width="76" height="26" rx="5" fill="#162d50"/>
+  <rect x="686" y="427" width="22" height="14" rx="3" fill="#1abc9c" opacity="0.45"/>
+  <rect x="712" y="427" width="22" height="14" rx="3" fill="#1abc9c" opacity="0.35"/>
+
+  <!-- Water reflections: lowered 29px -->
+  <line x1="600" y1="523" x2="660" y2="531" stroke="#1abc9c" stroke-width="3" stroke-linecap="round" opacity="0.14"/>
+  <line x1="720" y1="533" x2="780" y2="525" stroke="#1abc9c" stroke-width="3" stroke-linecap="round" opacity="0.12"/>
+
+  <!-- Waves -->
+  <path d="M0 490 C100 460, 200 520, 300 490 S500 460, 600 490 S800 520, 900 490 S1100 460, 1200 490 V630 H0 Z" fill="url(#wave)" opacity="0.40"/>
+  <path d="M0 525 C80 500, 160 550, 250 525 S400 500, 500 525 S650 550, 750 525 S900 500, 1000 525 S1150 550, 1200 525 V630 H0 Z" fill="url(#wave)" opacity="0.28"/>
+
+  <!-- === BRANDING (left section) === -->
+  <text x="72" y="130" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="68" font-weight="800" fill="white">
+    <tspan>Note</tspan><tspan fill="#1abc9c">Cove</tspan>
+  </text>
+
+  <text x="72" y="186" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="26" font-weight="400" fill="#b0c4d8">
+    A safe harbor for what matters.
+  </text>
+
+  <line x1="72" y1="214" x2="420" y2="214" stroke="#1abc9c" stroke-width="1.5" opacity="0.35"/>
+
+  <!-- Feature pills — properly sized for text at font-size 13px -->
+  <!-- Row 1 -->
+  <rect x="72"  y="230" width="128" height="30" rx="15" fill="#1abc9c" opacity="0.18"/>
+  <text x="92"  y="250" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#1abc9c">Notes + Tasks</text>
+
+  <rect x="210" y="230" width="80"  height="30" rx="15" fill="#1abc9c" opacity="0.18"/>
+  <text x="228" y="250" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#1abc9c">Full CLI</text>
+
+  <rect x="300" y="230" width="100" height="30" rx="15" fill="#1abc9c" opacity="0.18"/>
+  <text x="318" y="250" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#1abc9c">AI-native</text>
+
+  <!-- Row 2 -->
+  <rect x="72"  y="270" width="112" height="30" rx="15" fill="#7a9ab8" opacity="0.14"/>
+  <text x="92"  y="290" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#7a9ab8">Local-first</text>
+
+  <rect x="194" y="270" width="126" height="30" rx="15" fill="#7a9ab8" opacity="0.14"/>
+  <text x="214" y="290" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#7a9ab8">iOS + Desktop</text>
+
+  <text x="72" y="568" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="500" fill="#1abc9c">
+    notecove.io
+  </text>
+</svg>

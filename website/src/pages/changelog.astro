@@ -1,0 +1,50 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getCollection, render } from 'astro:content';
+
+const releases = (await getCollection('changelog')).sort((a, b) => {
+  // Sort by date descending (newest first)
+  return new Date(b.data.date).getTime() - new Date(a.data.date).getTime();
+});
+
+const rendered = await Promise.all(
+  releases.map(async (release) => {
+    const { Content } = await render(release);
+    return { release, Content };
+  })
+);
+---
+
+<BaseLayout title="Changelog — NoteCove">
+  <div class="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-16 lg:px-8">
+    <h1 class="mb-2 text-4xl font-bold text-navy-900">Changelog</h1>
+    <p class="mb-12 text-lg text-navy-500">New features, improvements, and fixes in each release.</p>
+
+    <div class="space-y-16">
+      {rendered.map(({ release, Content }) => (
+        <article class="relative">
+          <div class="mb-6 flex items-baseline gap-4">
+            <h2 class="text-2xl font-bold text-navy-900">{release.data.title}</h2>
+            <time class="text-sm text-navy-500" datetime={release.data.date}>
+              {new Date(release.data.date + 'T00:00:00').toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </time>
+          </div>
+          <div class="prose prose-navy max-w-none
+            prose-headings:font-semibold prose-headings:text-navy-800
+            prose-h3:text-lg prose-h3:mt-0
+            prose-a:text-ocean-600 prose-a:no-underline hover:prose-a:underline
+            prose-strong:text-navy-900
+            prose-code:text-ocean-700 prose-code:bg-ocean-50 prose-code:rounded prose-code:px-1
+            prose-li:text-navy-700
+            prose-ul:my-2">
+            <Content />
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</BaseLayout>

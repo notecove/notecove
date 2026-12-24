@@ -1,0 +1,161 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import { getCollection } from 'astro:content';
+
+interface Props {
+  title: string;
+  section: 'features' | 'tutorials' | 'howto' | 'explanation' | 'reference';
+}
+
+const { title, section } = Astro.props;
+
+const tutorialPages = (await getCollection('tutorials')).sort(
+  (a, b) => (a.data.order ?? 999) - (b.data.order ?? 999)
+);
+const howtoPages = (await getCollection('howto')).sort(
+  (a, b) => (a.data.order ?? 999) - (b.data.order ?? 999)
+);
+const explanationPages = (await getCollection('explanation')).sort(
+  (a, b) => (a.data.order ?? 999) - (b.data.order ?? 999)
+);
+const referencePages = (await getCollection('reference')).sort(
+  (a, b) => (a.data.order ?? 999) - (b.data.order ?? 999)
+);
+const featurePages = (await getCollection('features')).sort(
+  (a, b) => (a.data.order ?? 999) - (b.data.order ?? 999)
+);
+
+const currentPath = Astro.url.pathname;
+
+const sidebarSections = [
+  { label: 'Tutorials', pages: tutorialPages, basePath: '/docs/tutorials' },
+  { label: 'How-to Guides', pages: howtoPages, basePath: '/docs/howto' },
+  { label: 'Explanation', pages: explanationPages, basePath: '/docs/explanation' },
+  { label: 'Reference', pages: referencePages, basePath: '/docs/reference' },
+  { label: 'Features', pages: featurePages, basePath: '/docs/features' },
+];
+---
+
+<BaseLayout title={`${title} — NoteCove Docs`}>
+  <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-16 lg:px-8">
+    <div class="flex flex-col gap-8 lg:flex-row">
+      <!-- Sidebar -->
+      <aside class="w-full shrink-0 lg:w-64">
+        <!-- Mobile toggle button -->
+        <button
+          id="docs-sidebar-toggle"
+          class="flex w-full items-center justify-between rounded-lg border border-navy-200 bg-navy-50 px-4 py-3 text-sm font-medium text-navy-700 lg:hidden"
+          aria-expanded="false"
+          aria-controls="docs-sidebar-nav"
+        >
+          <span>Navigation</span>
+          <svg id="docs-sidebar-chevron" class="h-5 w-5 transition-transform" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+          </svg>
+        </button>
+
+        <nav id="docs-sidebar-nav" class="hidden space-y-6 pt-4 lg:sticky lg:top-24 lg:block lg:pt-0">
+          {sidebarSections.map(({ label, pages, basePath }) => (
+            pages.length > 0 && (
+              <div>
+                <h3 class="mb-2 text-xs font-semibold uppercase tracking-wider text-navy-500">
+                  {label}
+                </h3>
+                <ul class="space-y-1">
+                  {label === 'Features' && (
+                    <li>
+                      <a
+                        href="/docs/features/highlights"
+                        class={`block rounded-md px-3 py-1.5 text-sm transition-colors ${
+                          currentPath === '/docs/features/highlights' || currentPath === '/docs/features/highlights/'
+                            ? 'bg-ocean-50 font-medium text-ocean-700'
+                            : 'text-ocean-600 font-medium hover:bg-ocean-50 hover:text-ocean-700'
+                        }`}
+                      >
+                        ⭐ Feature Highlights
+                      </a>
+                    </li>
+                  )}
+                  {pages.map((page) => {
+                    const href = `${basePath}/${page.id}`;
+                    const isActive = currentPath === href || currentPath === href + '/';
+                    return (
+                      <li>
+                        <a
+                          href={href}
+                          class={`block rounded-md px-3 py-1.5 text-sm transition-colors ${
+                            isActive
+                              ? 'bg-ocean-50 font-medium text-ocean-700'
+                              : 'text-navy-600 hover:bg-navy-50 hover:text-navy-900'
+                          }`}
+                        >
+                          {page.data.title}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )
+          ))}
+        </nav>
+      </aside>
+
+      <!-- Content -->
+      <div class="min-w-0 flex-1">
+        <div class="prose prose-lg prose-navy max-w-none
+          prose-headings:font-bold prose-headings:text-navy-900
+          prose-a:text-ocean-600 prose-a:no-underline hover:prose-a:underline
+          prose-strong:text-navy-900
+          prose-code:text-ocean-700 prose-code:bg-ocean-50 prose-code:rounded prose-code:px-1
+          prose-pre:bg-navy-950 prose-pre:text-navy-100
+          [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-inherit [&_pre_code]:rounded-none
+          prose-blockquote:border-ocean-300 prose-blockquote:text-navy-600
+          prose-th:text-navy-900 prose-td:text-navy-700">
+          <slot />
+        </div>
+      </div>
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  const toggle = document.getElementById('docs-sidebar-toggle');
+  const nav = document.getElementById('docs-sidebar-nav');
+  const chevron = document.getElementById('docs-sidebar-chevron');
+
+  toggle?.addEventListener('click', () => {
+    const isOpen = nav?.classList.contains('hidden') === false;
+    if (isOpen) {
+      nav?.classList.add('hidden');
+      chevron?.classList.remove('rotate-180');
+      toggle.setAttribute('aria-expanded', 'false');
+    } else {
+      nav?.classList.remove('hidden');
+      chevron?.classList.add('rotate-180');
+      toggle.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  // Wide tables scroll inside their own focusable region instead of the whole page (WCAG 1.4.10, 2.1.1)
+  document.querySelectorAll<HTMLTableElement>('.prose table').forEach((table) => {
+    if (table.closest('.table-scroll')) return;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'table-scroll';
+    wrapper.tabIndex = 0;
+    wrapper.setAttribute('role', 'region');
+    wrapper.setAttribute('aria-label', table.querySelector('caption')?.textContent?.trim() || 'Table');
+    table.replaceWith(wrapper);
+    wrapper.appendChild(table);
+  });
+
+  // GFM task-list checkboxes render without a label; name each by its list item text (WCAG 4.1.2)
+  document.querySelectorAll<HTMLInputElement>('li.task-list-item > input[type="checkbox"]').forEach((box) => {
+    const item = box.closest('li');
+    if (!item || box.hasAttribute('aria-label')) return;
+    const clone = item.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('ul, ol, input').forEach((n) => n.remove());
+    const label = clone.textContent?.replace(/\s+/g, ' ').trim();
+    if (label) box.setAttribute('aria-label', label);
+  });
+</script>

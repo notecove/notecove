@@ -1,0 +1,32 @@
+{
+  "app": {
+    "title": "NoteCove",
+    "tagline": "Your offline-first note-taking app"
+  },
+  "menu": {
+    "file": "File",
+    "edit": "Edit",
+    "view": "View",
+    "help": "Help"
+  },
+  "common": {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "edit": "Edit",
+    "close": "Close"
+  },
+  "folders": {
+    "title": "Folders",
+    "placeholder": "Folder tree will appear here"
+  },
+  "notes": {
+    "title": "Notes",
+    "placeholder": "Notes list will appear here"
+  },
+  "editor": {
+    "title": "Editor",
+    "placeholder": "Note editor will appear here"
+  }
+}

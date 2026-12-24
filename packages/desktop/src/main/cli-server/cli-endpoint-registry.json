@@ -1,0 +1,212 @@
+[
+  {
+    "method": "POST",
+    "path": "/cli/notes",
+    "crossMachineTestFile": "cli-note-sync.spec.ts",
+    "description": "Create note"
+  },
+  {
+    "method": "PATCH",
+    "path": "/cli/notes/:noteId",
+    "crossMachineTestFile": "cli-note-sync.spec.ts",
+    "description": "Update note metadata"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/notes/:noteId",
+    "crossMachineTestFile": "cli-note-sync.spec.ts",
+    "description": "Soft delete note"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/notes/:noteId/history/duplicate",
+    "crossMachineTestFile": "cli-note-sync.spec.ts",
+    "description": "Duplicate note from history"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/notes/:noteId/history/restore",
+    "crossMachineTestFile": "cli-note-sync.spec.ts",
+    "description": "Restore note from history"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/notes/:noteId/history/tags",
+    "crossMachineTestFile": "cli-note-sync.spec.ts",
+    "description": "Create history tag on note"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/notes/:noteId/history/tags/:tagId",
+    "crossMachineTestFile": "cli-note-sync.spec.ts",
+    "description": "Delete history tag from note"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/notes/:noteId/comments",
+    "crossMachineTestFile": "cli-comment-sync.spec.ts",
+    "description": "Create comment thread on note"
+  },
+  {
+    "method": "PATCH",
+    "path": "/cli/notes/:noteId/comments/:threadId",
+    "crossMachineTestFile": "cli-comment-sync.spec.ts",
+    "description": "Mark comment thread resolved on note"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/notes/:noteId/comments/:threadId/replies",
+    "crossMachineTestFile": "cli-comment-sync.spec.ts",
+    "description": "Reply to comment thread on note"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/notes/:noteId/attachments",
+    "crossMachineTestFile": "cli-attachment-sync.spec.ts",
+    "description": "Upload attachment to note"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/tasks",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Create task"
+  },
+  {
+    "method": "PATCH",
+    "path": "/cli/tasks/:taskId",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Update task metadata"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/tasks/:taskId",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Soft delete task"
+  },
+  {
+    "method": "PUT",
+    "path": "/cli/tasks/:taskId/content",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Update task content"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/tasks/:taskId/move-to-project",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Move task to a different project"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/tasks/:taskId/blockers",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Add blocking task"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/tasks/:taskId/blockers/:blockerId",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Remove blocking task"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/tasks/:taskId/discovered-from",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Add discovered-from reference to task"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/tasks/:taskId/comments",
+    "crossMachineTestFile": "cli-comment-sync.spec.ts",
+    "description": "Create comment thread on task"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/tasks/:taskId/comments/:threadId/replies",
+    "crossMachineTestFile": "cli-comment-sync.spec.ts",
+    "description": "Reply to comment thread on task"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/tasks/:taskId/attachments",
+    "crossMachineTestFile": "cli-attachment-sync.spec.ts",
+    "description": "Upload attachment to task"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/tasks/:taskId/history/tags",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Create history tag on task"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/tasks/:taskId/history/tags/:tagId",
+    "crossMachineTestFile": "cli-task-sync.spec.ts",
+    "description": "Delete history tag from task"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/folders",
+    "crossMachineTestFile": "cli-folder-sync.spec.ts",
+    "description": "Create folder"
+  },
+  {
+    "method": "PATCH",
+    "path": "/cli/folders/:id",
+    "crossMachineTestFile": "cli-folder-sync.spec.ts",
+    "description": "Rename folder"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/folders/:id",
+    "crossMachineTestFile": "cli-folder-sync.spec.ts",
+    "description": "Delete folder"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/folders/:id/move",
+    "crossMachineTestFile": "cli-folder-sync.spec.ts",
+    "description": "Move folder to new parent"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/projects",
+    "crossMachineTestFile": "cli-project-sync.spec.ts",
+    "description": "Create project"
+  },
+  {
+    "method": "PATCH",
+    "path": "/cli/projects/:slugPrefix",
+    "crossMachineTestFile": "cli-project-sync.spec.ts",
+    "description": "Add/update/remove project state, type, board or column"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/projects/:slugPrefix",
+    "crossMachineTestFile": "cli-project-sync.spec.ts",
+    "description": "Archive/delete project"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/projects/:slugPrefix/restore",
+    "crossMachineTestFile": "cli-project-sync.spec.ts",
+    "description": "Restore archived project"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/smart-folders",
+    "crossMachineTestFile": "cli-smart-folder-sync.spec.ts",
+    "description": "Create smart folder"
+  },
+  {
+    "method": "PATCH",
+    "path": "/cli/smart-folders/:id",
+    "crossMachineTestFile": "cli-smart-folder-sync.spec.ts",
+    "description": "Update smart folder"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/smart-folders/:id",
+    "crossMachineTestFile": "cli-smart-folder-sync.spec.ts",
+    "description": "Delete smart folder"
+  }
+]

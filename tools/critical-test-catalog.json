@@ -1,0 +1,797 @@
+{
+  "version": 1,
+  "minimumEntries": 520,
+  "description": "Registry of critical test descriptions that must exist and not be skipped. CI fails if any listed test is missing or .skip'd. Rename tolerance is intentional: renaming a protected test requires updating this catalog (code review surface).",
+  "entries": [
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/crdt-merge.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "commutativity: merge(A,B) === merge(B,A)",
+        "associativity: merge(merge(A,B),C) === merge(A,merge(B,C))",
+        "idempotency: merge(A,A) === A",
+        "order permutation: all orderings of N updates converge",
+        "commutativity: loadFromDisk produces same state regardless of file discovery order",
+        "idempotency: calling applyLogRecords twice with same logs is a no-op",
+        "multiple instances: loadFromDisk converges regardless of write timing"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/vector-clock.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "sequence numbers never decrease after applyLogRecords",
+        "vector clock entries are present for all instances that wrote logs"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/activity-log.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "preserves the last entry for every unique (itemType, itemId) pair",
+        "compacted output has at most maxEntries entries",
+        "compaction is idempotent: compacting twice gives same result",
+        "compaction never produces empty output for non-empty input"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/binary-format.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "decodeVarint(encodeVarint(n)) === n for all valid values",
+        "encoded length is minimal (no leading zero bytes after first)",
+        "encoding is deterministic (same input always gives same output)",
+        "writeLogRecord/readLogRecord round-trips data, timestamp, and sequence",
+        "writeVectorClock/readVectorClock round-trips all entries",
+        "records written by LogWriter are readable by LogReader",
+        "createLogFile/parseLogFile preserves all records",
+        "createSnapshotFile/parseSnapshotFile preserves vector clock and document state"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/property-based/activity-sync-persistent.property.test.ts",
+      "type": "jest",
+      "tests": [
+        "P2.1 (INV-1, sequential): after sync, every activity entry is covered by a pending row or successful reload",
+        "P2.2 (INV-2, crash-resilient): INV-1 holds after any number of crash-restart cycles",
+        "P2.3 (INV-4, idempotence): re-running sync with no new file data changes nothing",
+        "P2.4 (INV-6, cost bound): after first sync, second launch triggers 0 new pending-row writes",
+        "P2.5 (INV-5, hole tolerance): pending rows empty iff every sequence in every delivery pattern is delivered"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/activity-sync.test.ts",
+      "type": "jest",
+      "tests": [
+        "should skip own instance log file",
+        "should skip non-log files",
+        "should reload notes when update files exist immediately",
+        "should poll for update files that do not exist yet",
+        "should only process new sequences (watermarking)",
+        "should detect file compaction (shrinking) and trigger full scan",
+        "should track watermarks per filename, not per instanceId (prevents false compaction detection)",
+        "should handle empty log files",
+        "should handle malformed log entries gracefully",
+        "should handle parallel syncs for multiple notes without head-of-line blocking",
+        "should timeout gracefully if update file never appears",
+        "should retry task reload when FOREIGN KEY constraint fails (project not yet synced)",
+        "should call onHandoffToPollingGroup when fast path times out",
+        "should skip readFile for files whose size has not changed since last sync",
+        "should re-read a file when its size has grown",
+        "should re-read a file when it has shrunk (compaction)",
+        "should always read a file it has never seen before",
+        "should ignore a line without trailing newline (incomplete/truncated)",
+        "should process truncated line once newline appears in subsequent read",
+        "should handle file with only truncated content (no complete lines)",
+        "should not advance watermark for incomplete lines",
+        "should call checkCRDTLogExists with instanceId from filename, not profileId from log entry",
+        "should skip own file (same instanceId AND same profileId)",
+        "should process file from different profileId on same instanceId",
+        "should detect and clean up own stale entries for SAME note automatically",
+        "should NOT clean entries when comparing DIFFERENT notes (per-note sequences)",
+        "should parse and sync notes with new format: note|itemid|sequence",
+        "should skip non-note items in new format (task, folder, project)",
+        "should handle mix of old and new formats in same log",
+        "should sync reference items via reloadItem callback using CRDT polling",
+        "should skip items immediately when forInitialSync=true and item does not exist on disk",
+        "should still retry when forInitialSync=false (live sync) even if item not on disk yet",
+        "should sync items that DO exist on disk even with forInitialSync=true",
+        "should parse timestamped filename with 22-char profile and instance IDs",
+        "should parse timestamped filename with 26-char Crockford base32 IDs",
+        "should prefer timestamped format over non-timestamped when timestamp is valid",
+        "should reject invalid timestamps (non-13-digit numbers)",
+        "should parse dot-separated filename without timestamp",
+        "should parse underscore-separated filename (backward compatibility)",
+        "should parse simple instanceId-only filename",
+        "should return null for non-.log files",
+        "should parse iOS legacy format with ios- prefix"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/deletion-sync.test.ts",
+      "type": "jest",
+      "tests": [
+        "should skip own instance log file",
+        "should skip non-log files",
+        "should process deletions from other instances",
+        "should not reprocess already-processed deletions",
+        "should skip notes that no longer exist locally",
+        "should handle empty log files",
+        "should handle malformed log entries",
+        "should handle missing deletion directory",
+        "should ignore a line without trailing newline (incomplete/truncated)",
+        "should process truncated line once newline appears",
+        "should skip own file based on profile ID",
+        "should parse and process new format: itemtype|itemid|timestamp|vectorclock",
+        "should process all item types including tasks, folders, and projects",
+        "should track processed non-note items to avoid reprocessing",
+        "should handle mix of old and new formats in same log",
+        "should detect resurrection using vector clocks",
+        "should delete item when local vector clock is older than deletion",
+        "should detect resurrection with concurrent vector clocks",
+        "should handle old format entries (no vector clock) without resurrection detection",
+        "should handle empty vector clock in new format",
+        "should read file on first sync",
+        "should skip readFile when file size is unchanged on subsequent syncs",
+        "should re-read file when size increases on subsequent syncs",
+        "should fall back to always reading when stat is not available"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/activity-logger.test.ts",
+      "type": "jest",
+      "tests": [
+        "should create activity directory",
+        "should append new line for different note",
+        "should use monotonically increasing sequence numbers",
+        "should record note activity with new format",
+        "should record task activity with new format",
+        "should record folder activity with singleton id",
+        "should record project activity with singleton id",
+        "should have separate sequence tracking per item",
+        "should not write if under retention limit",
+        "should deduplicate and keep last entry per item",
+        "should preserve chronological order after deduplication",
+        "should trim to 10,000 entries after deduplication",
+        "should handle old format entries during compaction",
+        "should write atomically using temp file and rename",
+        "should initialize lineCount from existing file on findOrCreateLogFile",
+        "should increment lineCount on each recordActivity call",
+        "should trigger compaction when lineCount reaches threshold",
+        "should NOT trigger compaction below threshold",
+        "should reset lineCount after compaction to compacted size",
+        "should deduplicate and reduce lineCount on compaction",
+        "should not double-compact when compaction is already running",
+        "should create timestamped filename when no existing log files",
+        "should use existing timestamped log file when present",
+        "should use most recent timestamped file when multiple exist",
+        "should not collide virtual-folder entries with note entries during dedup",
+        "should keep virtual-folder entries separate from each other by itemId"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/binary-format.test.ts",
+      "type": "jest",
+      "tests": [
+        "should define LOG_MAGIC as NCLG",
+        "should define LOG_VERSION as 1",
+        "should define LOG_HEADER_SIZE as 5",
+        "should write 5-byte header with magic and version",
+        "should read valid header",
+        "should reject invalid magic number",
+        "should reject unsupported version",
+        "should reject truncated header (< 5 bytes)",
+        "should roundtrip write/read",
+        "should define SNAPSHOT_MAGIC as NCSS",
+        "should define SNAPSHOT_VERSION as 1",
+        "should define SNAPSHOT_HEADER_SIZE as 6",
+        "should write 6-byte header with incomplete status",
+        "should write 6-byte header with complete status",
+        "should read valid incomplete header",
+        "should read valid complete header",
+        "should reject invalid status byte",
+        "should reject truncated header (< 6 bytes)",
+        "should roundtrip write/read incomplete",
+        "should roundtrip write/read complete",
+        "should write a minimal record",
+        "should detect termination sentinel (length=0)",
+        "should throw for truncated record",
+        "should create empty log file with just header",
+        "should create log file with multiple records",
+        "should create terminated log file",
+        "should throw for invalid header",
+        "should preserve data integrity through roundtrip",
+        "should create snapshot with empty vector clock",
+        "should create snapshot with vector clock entries",
+        "should create incomplete snapshot",
+        "should handle empty document state",
+        "should preserve large document state",
+        "should handle complex vector clocks with UUIDs"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/activity-sync-persistent.test.ts",
+      "type": "jest",
+      "tests": [
+        "T1.1 writes zero pending rows on a second sync with no file changes",
+        "T1.2 rolls back watermark + pending-row upserts atomically on persistence failure",
+        "T1.3 writes one pending row per new activity entry with expected_sequence",
+        "T1.4 keeps a pending row forever when the item never catches up on disk",
+        "T1.5 re-inserts a pending row when new activity arrives after a previous catchup",
+        "T1.6 resets watermark and re-scans when a file has been compacted",
+        "T1.7 does full scan on first launch and zero SQL writes on immediate relaunch",
+        "T1.8 keeps pending row until the held-back sequence 2 is finally delivered",
+        "T1.9 handles item_type=task identically to item_type=note",
+        "T_persist_clear: removes pending row from persistence after successful CRDT reload",
+        "advances watermarks per file independently"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/crash-recovery.test.ts",
+      "type": "jest",
+      "tests": [
+        "should delete incomplete snapshots",
+        "should handle empty directory",
+        "should handle directory with only complete snapshots",
+        "should keep only most recent N snapshots",
+        "should not delete if fewer than keepCount snapshots",
+        "should delete logs older than newest snapshot",
+        "should not delete logs if no snapshot exists",
+        "should return valid for correct log file",
+        "should return invalid for corrupted log file",
+        "should handle truncated log file gracefully",
+        "should recover document from logs when no snapshot exists",
+        "should recover document from snapshot + logs",
+        "should return null when no data exists",
+        "should recover document from compressed snapshot",
+        "should not delete complete compressed snapshots during cleanup",
+        "should clean up old logs based on compressed snapshot vector clock"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/note-sync.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync note edits across two windows",
+        "should record note activity when editing",
+        "should sync multiple consecutive edits between separate instances",
+        "folderId: move note to folder on A -> note in folder on B",
+        "pinned: pin note on A -> note pinned on B",
+        "deleted: delete note on A -> note disappears from B list",
+        "permanent delete: permanent delete on A -> note gone on B",
+        "create note with content -> restart -> note in list with title",
+        "create note in folder -> restart -> note still in folder",
+        "delete note -> restart -> note not in list",
+        "delete note on A -> B note list removes it WITHOUT reload"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/task-sync.spec.ts",
+      "type": "jest",
+      "tests": [
+        "task creation writes CRDT files to shared SD",
+        "task creation writes activity log entry",
+        "task created on A syncs to B",
+        "title: update title on A \u2192 B sees new title",
+        "stateId: change state on A \u2192 B sees new state",
+        "priority: set priority on A \u2192 B sees priority",
+        "pinned: pin task on A \u2192 B sees pin",
+        "deleted: delete on A \u2192 B removes from list",
+        "folderId: move task to folder on A \u2192 B sees task in folder",
+        "parentTaskId: set parent on A \u2192 B sees subtask",
+        "soft delete on A \u2192 disappears from B list",
+        "permanent delete on A \u2192 gone from B",
+        "create task \u2192 restart \u2192 task in list",
+        "update task fields \u2192 restart \u2192 fields preserved"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-creation.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync newly created note when Instance 2 launches after sync",
+        "should sync newly created note to RUNNING Instance 2 via activity watcher",
+        "should sync note folder move to RUNNING Instance 2 via activity watcher"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-updates.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync note title change to RUNNING Instance 2 note list",
+        "should sync note pin status to RUNNING Instance 2 note list",
+        "should sync title change to note list even when note is NOT open in Instance 2",
+        "should sync note UNPIN to RUNNING Instance 2 note list"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-deletion-sloppy.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync note deletion to Instance 2 note list",
+        "should handle partial/slow sync without missing updates",
+        "should sync folder rename to Instance 2 folder tree",
+        "should sync folder move to Instance 2 even with sloppy sync"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-comments.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync comment from Instance A to Instance B",
+        "should preserve both comments when created concurrently on different text portions",
+        "comment deletion should sync live",
+        "comment author should show profile name not anonymous"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-file-simulator.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync files from SD1 to SD2 and trigger app file watcher",
+        "should handle partial file sync (300/500 bytes with delay)"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-instances.spec.ts",
+      "type": "jest",
+      "tests": [
+        "should sync content from Instance A to Instance B through file sync",
+        "should sync bidirectional edits with word-by-word typing triggering multiple syncs"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-note-move.spec.ts",
+      "type": "jest",
+      "tests": ["should sync note move to folder from Instance A to Instance B"]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-move-conflict.spec.ts",
+      "type": "jest",
+      "tests": ["should resolve concurrent moves to different folders deterministically"]
+    },
+    {
+      "file": "packages/desktop/e2e/cross-machine-sync-smoke.spec.ts",
+      "type": "jest",
+      "tests": ["should launch two instances and sync edits via shared SD"]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/SequenceVerificationTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testParseVectorClock_ValidJSON",
+        "testParseVectorClock_NilInput",
+        "testParseVectorClock_EmptyString",
+        "testParseVectorClock_InvalidJSON",
+        "testParseVectorClock_EmptyObject",
+        "testSingletonSyncResult_Construction",
+        "testSingletonSyncResult_EmptyVectorClock",
+        "testSequenceVerification_Logic",
+        "testKnownItemTypes_ExpectedValues",
+        "testClockKeyMapping"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/CustomStateSyncTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testAddCustomState_WithoutSync_DBIsStale",
+        "testAddCustomState_AfterSyncProjects_ReflectedInDB",
+        "testUpdateCustomState_AfterSyncProjects_ReflectedInDB",
+        "testRemoveCustomState_AfterSyncProjects_ReflectedInDB",
+        "testGetFullProject_AfterSync_HasCustomStates"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/FeatureParityIntegrationTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testCreateNoteInFolderWithBreadcrumb",
+        "testDeleteNoteAndRestoreWithTagFilter",
+        "testTagFilteringAfterDeletion",
+        "testMultiSDFolderPaths",
+        "testCompleteUserWorkflow",
+        "testTriStateTagFiltering",
+        "testFolderSyncToDatabase",
+        "testNoteCreationPersistsFolderId",
+        "testBackgroundSyncSavesSnapshots",
+        "testBackgroundSyncSkipsSnapshotForOpenNote"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/ProjectCRDTTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testCreateProject_ReturnsProjectId",
+        "testCreateProject_WritesLogFile",
+        "testCreateProject_AppearsInLoadedProjects",
+        "testCreateProject_WithDefaultStates",
+        "testCreateMultipleProjects",
+        "testUpdateProject_ChangesName",
+        "testAddProjectState",
+        "testUpdateProjectState",
+        "testRemoveProjectState",
+        "testAddProjectType",
+        "testUpdateProjectType",
+        "testRemoveProjectType",
+        "testArchiveProject",
+        "testRestoreProject"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/SmartFolderCRDTTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testCreateSmartFolder_WritesLogFile",
+        "testCreateSmartFolder_PersistsAndReloadsFromDisk",
+        "testUpdateSmartFolder_PersistsChanges",
+        "testUpdateSmartFolder_AppendsToExistingLogFile",
+        "testDeleteSmartFolder_SoftDeletePersists",
+        "testLoadSmartFolders_FromPreExistingLogFiles",
+        "testSyncSmartFolders_PopulatesDatabase",
+        "testSyncSmartFolders_RemovesDeletedFolderFromDatabase",
+        "testSyncSmartFolders_EmptyDirectory_ReturnsNoFolders",
+        "testCreateMultipleSmartFolders_AllReloadCorrectly"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/SDWriteRoutingTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testSaveNoteUpdateWritesToCorrectSD",
+        "testSaveTaskUpdateWritesToCorrectSD",
+        "testMoveNoteToFolderWritesToCorrectSD"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/stale-cache-load.test.ts",
+      "type": "jest",
+      "tests": [
+        "inherited log from the same instance under a lexically LARGER profile id",
+        "falls back to a full disk load when the clock offset lies beyond the end of the file",
+        "still picks up newer files when the clock names an older file that no longer exists"
+      ]
+    },
+    {
+      "file": "packages/shared/src/storage/__tests__/log-file-order.test.ts",
+      "type": "jest",
+      "tests": [
+        "orders by timestamp, not by profile id prefix",
+        "compares timestamps numerically, not as strings",
+        "does not skip when a timestamp cannot be parsed"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/encrypted-sd-sync.spec.ts",
+      "type": "jest",
+      "tests": [
+        "two instances attach the same encrypted SD and see each other edits",
+        "a wrong passphrase attaches nothing and leaves the SD usable for the right one",
+        "edits flow both ways and torn files heal; disk stays ciphertext",
+        "attaching before the keys arrive reports not-synced, then succeeds after sync"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/encrypted-sd-conversion.spec.ts",
+      "type": "jest",
+      "tests": [
+        "new encrypted SD is ciphertext on disk and decrypts to a different directory",
+        "plaintext SD is encrypted to another location; a second profile sees edits both ways",
+        "projects survive encrypting a plaintext SD"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/encrypted-sd-lifecycle.spec.ts",
+      "type": "jest",
+      "tests": [
+        "password-mode attach is prompted to unlock, then decrypts",
+        "note moves encrypted \u2192 plaintext \u2192 encrypted, verified from another profile",
+        "unlock modes, manual lock, and auto-lock after idle",
+        "enabling encryption warns about beta and the local database, and needs the recovery key saved",
+        "second instance on an SD encrypted elsewhere sees it frozen with a banner"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/nce1.test.ts",
+      "type": "jest",
+      "tests": [
+        "is HEADER_BYTES long and round-trips",
+        "starts with the NCE1 magic",
+        "draws a fresh salt for every file",
+        "rejects a wrong magic",
+        "rejects an unknown version",
+        "rejects a short header",
+        "rejects a keyId that is not 16 bytes",
+        "differs per salt and per content key",
+        "is deterministic for the same inputs and 32 bytes",
+        "adds FRAME_OVERHEAD_BYTES to the plaintext length",
+        "uses a different nonce for each frame, even with equal plaintext",
+        "does not contain the plaintext",
+        "refuses a frame larger than MAX_FRAME_PLAINTEXT_BYTES",
+        "reports logical offsets, logical size and no torn tail",
+        "works on a header-only file",
+        "reports a torn final frame and where valid data ends",
+        "treats a stub shorter than a length prefix as torn",
+        "throws on an impossible frame length",
+        "round-trips a log",
+        "drops an incomplete final frame and reports it",
+        "throws on tamper in a non-final frame",
+        "throws on a complete but corrupt final frame by default",
+        "can tolerate a corrupt final frame when the key is already verified",
+        "rejects the wrong key rather than returning an empty file",
+        "rejects a header whose keyId was altered",
+        "rejects frames moved to another file with a different salt",
+        "splits into BLOB_FRAME_BYTES frames",
+        "encodes an empty blob as header only",
+        "reads a range spanning frames identically to slicing the plaintext",
+        "only decrypts the frames the range overlaps",
+        "clamps a range past the end and returns empty for an empty range",
+        "a cut at any byte keeps exactly the complete frames, with stable logical offsets",
+        "crash, drop own torn tail, append more: every complete frame is readable exactly once",
+        "never repeats a (fileKey, nonce) pair across rewrites of the same path",
+        "range reads equal slicing the plaintext for random ranges"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/encrypting-fs-adapter.test.ts",
+      "type": "jest",
+      "tests": [
+        "resolves paths under a registered root, respecting path boundaries",
+        "prefers the longest matching root",
+        "lock() zeroes the held key, flips state and notifies listeners",
+        "unregister() makes the root unencrypted again",
+        "round-trips writeFile/readFile and stores only ciphertext",
+        "passes unencrypted roots straight through",
+        "writes an empty file as header only and reads it back empty",
+        "treats a zero-byte physical file as empty",
+        "appendFile builds a log of frames and readFile concatenates them",
+        "stat reports the logical (plaintext) size",
+        "exists/listFiles/mkdir/deleteFile work on names unchanged",
+        "does not expose seekWrite so callers fall back to rewriting",
+        "each write uses a fresh salt, so identical content gives different ciphertext",
+        "refuses legacy .yjson paths inside an encrypted SD",
+        "does not treat nested or look-alike names as allowlisted",
+        "works while the SD is locked",
+        "content operations throw SdLockedError",
+        "structural operations still work",
+        "lock drops decrypted data; re-unlock reads again",
+        "rejects a plaintext file inside an encrypted SD and never mixes it",
+        "rejects a file encrypted under a different key id",
+        "rejects the right key id with the wrong key material (non-final frame)",
+        "detects a flipped bit in a middle frame",
+        "reads ignore an incomplete final frame",
+        "appendFile cuts back an incomplete tail before appending",
+        "appendFile cuts back a complete final frame that fails authentication",
+        "a lone header with trailing garbage shorter than a frame is cut back on append",
+        "preserves decryptability across rename (snapshot .tmp -> final)",
+        "rename over an existing file replaces its cached content",
+        "refuses to rename between an encrypted SD and another root",
+        "a compressed (.zst) log written via writeFile is wrapped and round-trips bytes exactly",
+        "write new, then delete original, leaves only the encrypted copy",
+        "does not decrypt again when the file is unchanged",
+        "decrypts only the new frames after the file grows",
+        "append followed by stat does not rescan or decrypt the whole file",
+        "invalidates when the file shrinks",
+        "invalidates when the file is rewritten at the same path (different salt, larger size)",
+        "invalidates when a different file with a different salt appears (e.g. sync replaced it)",
+        "bounds memory with an LRU",
+        "stays appendable and readable when a single file exceeds maxCachedBytes",
+        "serialises concurrent appends to a warm file",
+        "writes a single header when two first-appends race on a new file",
+        "keeps cache accounting consistent across interleaved reads and appends",
+        "does not write a frame when the SD is locked while appending to a new file",
+        "does not cache plaintext or misread when locked mid-read",
+        "returns the requested plaintext range and the logical total size",
+        "reads only the physical frames overlapping the range",
+        "spans frame boundaries and clamps past the end",
+        "handles empty and exact-multiple files",
+        "falls back to a full decrypt for files that are not uniform blob frames",
+        "detects tampering in the frames it reads",
+        "throws SdLockedError when the SD is locked",
+        "passes through for plaintext paths"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/sd-key-material.test.ts",
+      "type": "jest",
+      "tests": [
+        "writes KEYINFO, one passphrase slot and one recovery slot",
+        "never stores the content key, passphrase or recovery key in the clear",
+        "refuses to overwrite an existing KEYINFO",
+        "uses 26-character Crockford base32 ids, with paths inside the 256-character limit",
+        "round-trips keyId through the 16-byte NCE1 header form",
+        "unlocks with the passphrase",
+        "unlocks with the recovery key, ignoring case, spaces and dashes",
+        "reports wrong-secret for a wrong passphrase or recovery key",
+        "reports not-synced (retryable) when KEYINFO has not arrived",
+        "reports not-synced when KEYINFO is here but no slot is",
+        "treats slots for a different keyId as not yet available",
+        "skips a partially synced or garbage slot file and still unlocks via another",
+        "rejects a slot whose wrapped key was tampered with",
+        "binds a slot to its slotId: a renamed slot file does not unlock",
+        "binds a slot to its kind: relabelling a passphrase slot as recovery does not unlock",
+        "does not let a hostile slot force unbounded KDF work",
+        "a second passphrase slot unlocks alongside the first",
+        "rejects a content key of the wrong length",
+        "removes only the named slot",
+        "refuses to remove the last passphrase slot",
+        "refuses a request that would remove every passphrase slot, deleting nothing",
+        "never removes the recovery slot via removeSlot",
+        "treats an already-missing slot as success (idempotent)",
+        "two devices deleting the same slot is safe",
+        "the new passphrase works, the old one does not, and recovery is untouched",
+        "writes the new slot before deleting the old one",
+        "succeeds when the old slot was already removed elsewhere",
+        "refuses to use a recovery slot id as the slot being replaced",
+        "concurrent changes on two devices leave two valid passphrase slots, never zero",
+        "the new recovery key works, the old one does not, and passphrase slots are untouched"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/sd-transcoder.test.ts",
+      "type": "jest",
+      "tests": [
+        "encrypts a plain SD into a new directory with a new SD_ID",
+        "round-trips encrypt then decrypt byte-for-byte",
+        "does not copy SD_ID, SD_VERSION, MIGRATED_TO or keys/ from the source",
+        "is refused before anything is written, source untouched",
+        "a crash mid-copy leaves the target without SD_ID, and a rerun completes",
+        "unfreezes the source when the copy fails cleanly",
+        "refuses a source already migrated to a different target",
+        "refuses to overwrite a target that is already an SD",
+        "re-copies a file another instance appended to while copying",
+        "fails verification (and unfreezes) if the source never settles"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/sd-plaintext-scan.test.ts",
+      "type": "jest",
+      "tests": [
+        "passes a clean encrypted SD and counts files",
+        "flags a non-NCE1 file",
+        "flags plaintext appended after a valid header",
+        "flags plaintext appended after a valid frame",
+        "accepts a torn final frame and reports it",
+        "accepts a header-only file and a file ending with a partial length field",
+        "tolerates a file that has only received the start of a valid header",
+        "flags a short file that is not the start of a valid header",
+        "flags a complete header with an unsupported version",
+        "flags known plaintext in an allowlisted file and in names",
+        "flags known plaintext in a non-NCE1 file as known-plaintext",
+        "flags symlinks and other non-regular entries",
+        "requires SD_VERSION 2 and keys/KEYINFO when encryption is expected",
+        "ignores .DS_Store and empty files",
+        "reads only headers and length fields from encrypted files",
+        "assertNoPlaintext resolves when clean and throws a readable report otherwise"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/sd-freeze.test.ts",
+      "type": "jest",
+      "tests": [
+        "tracks frozen roots by prefix, not by registration",
+        "rejects every write kind with SdFrozenError",
+        "still reads",
+        "leaves other directories writable",
+        "keeps MIGRATED_TO writable so the freeze can be lifted",
+        "writes again after unfreeze"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/encrypted-storage-suites.test.ts",
+      "type": "jest",
+      "tests": [
+        "round-trips records across rotation with identical offsets",
+        "reports a size and offsets that do not depend on encryption",
+        "resumes reading from an offset after the file has grown",
+        "old protocol (no seekWrite): write, flip status byte, read back complete",
+        "new protocol: .tmp then rename, compressed bytes survive intact",
+        "ActivityLogger appends lines that read back whole",
+        "DeletionSync sees entries appended after its first poll (size-based skip works)",
+        "saves updates and reloads an identical Y.Doc from disk",
+        "rotates to .crdtlog.zst, deletes the original, and still loads everything",
+        "applies only new records when resuming from a vector clock",
+        "picks up another instance, skips unchanged polls, then sees new entries",
+        "saves, reads back, lists and deletes an image"
+      ]
+    },
+    {
+      "file": "packages/shared/src/crypto/__tests__/node-crypto-provider.test.ts",
+      "type": "jest",
+      "tests": [
+        "round-trips",
+        "rejects a flipped ciphertext bit",
+        "rejects a flipped tag bit",
+        "rejects the wrong key",
+        "rejects the wrong nonce",
+        "rejects different aad",
+        "rejects input shorter than a tag",
+        "rejects bad key and nonce lengths",
+        "never leaks plaintext in the error message",
+        "derives different keys for different salts",
+        "returns the requested length",
+        "does not repeat",
+        "produces different output for a different passphrase",
+        "rejects a salt shorter than 8 bytes",
+        "uses production parameters no weaker than the OWASP minimum"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/Crypto/SDFileGatewayTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testReadsEveryFileOfTheDesktopMadeFixture",
+        "testReadsEveryFileOfTheAdminMadeFixture",
+        "testAppendThenReadWorksAtLogicalOffsetsAndSizes",
+        "testAPathThroughTheVarSymlinkStillResolvesToTheEncryptedSD",
+        "testWriteFileReplacesContentAndReadsBack",
+        "testPlaintextSDsPassThroughUntouched",
+        "testAllowlistedFilesStayPlaintext",
+        "testLockedSDThrowsInsteadOfReturningCiphertext",
+        "testPlaintextFileInsideAnEncryptedSDIsRefused",
+        "testFileFromADifferentKeyIsRefused",
+        "testFrozenSDRefusesWritesButStillReads",
+        "testDirectoriesStayVisibleWhileLocked",
+        "testOnlyAYjsonFileExtensionIsLegacy",
+        "testRangedReadFallsBackToTheFullReadWhenTheTailFrameIsDamaged",
+        "testLegacyYjsonIsRefusedInAnEncryptedSD",
+        "testRenameAcrossSDsIsRefused",
+        "testTruncatedFinalFrameIsDroppedAndTheNextAppendCutsItBack",
+        "testGarbageFinalFrameIsTolerated",
+        "testGarbageInTheOnlyFrameReadsAsEmpty",
+        "testCorruptionBeforeTheFinalFrameIsAnError",
+        "testTruncatedHeaderReadsAsEmptyAndTheNextAppendStartsFresh",
+        "testEmptyFileReadsAsEmpty",
+        "testCloudPlaceholderThrowsNotDownloaded",
+        "testSealingTheSamePlaintextTwiceGivesDifferentBytes",
+        "testEveryAppendUsesAFreshNonceAndOneFrame",
+        "testWholeFileWritesUseSixtyFourKiBFrames",
+        "testRangedReadOfAMultiFrameFileDecryptsOnlyTheFramesItNeeds",
+        "testRangeSpanningTwoFramesIsStitched",
+        "testLockingDropsDecryptedCachesAndRelockedReadsFail",
+        "testConcurrentAppendsAllLand",
+        "testEncryptedFileIOStaysWithinAConstantFactorOfPlain",
+        "testWritingIntoAnEncryptedSDThatIsNotRegisteredIsRefused",
+        "testDotDotAndDotComponentsStillResolveToTheEncryptedSD",
+        "testTheDecryptedCacheIsSharedByEverySpellingOfAPath"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/Storage/EncryptedSDSloppySyncTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testPartlyDeliveredNoteLogIsReadWithoutCrashingAndHealsWhenTheRestArrives",
+        "testPartlyDeliveredNoteDoesNotHideOtherNotes",
+        "testPlaceholderThatIsStillEmptyIsNotMistakenForPlaintextOrCiphertext",
+        "testTornFileNeverLeavesPlaintextBehindWhenTheAppWritesNext"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveTests/Storage/EncryptedSDCRDTTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testNewNoteLogIsCiphertextOnDisk",
+        "testNoteWrittenToEncryptedSDLoadsAfterCacheClear",
+        "testLockedSDRefusesToLoadNote"
+      ]
+    },
+    {
+      "file": "packages/ios/NoteCoveUITests/CrossPlatformSyncTests.swift",
+      "type": "xctest",
+      "tests": [
+        "testCreateEncryptedTestDataForDesktopSync",
+        "testAttachEncryptedTestDataForDesktopSync",
+        "testAttachAdminMadeEncryptedTestDataForDesktopSync"
+      ]
+    },
+    {
+      "file": "packages/desktop/e2e/ios-encrypted-sd-sync.spec.ts",
+      "type": "jest",
+      "tests": [
+        "an SD created on iOS holds no plaintext and opens on desktop",
+        "a desktop-made SD attaches on iOS and the result opens on desktop",
+        "an SD made by the admin CLI attaches on iOS and stays free of plaintext"
+      ]
+    }
+  ]
+}

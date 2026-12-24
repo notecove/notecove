@@ -1,0 +1,17 @@
+{
+  "name": "@notecove/tools",
+  "version": "1.5.0",
+  "private": true,
+  "type": "module",
+  "description": "Build tools and scripts for NoteCove",
+  "scripts": {
+    "test": "jest --config jest.config.cjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.0.3",
+    "yjs": "^13.6.30"
+  },
+  "devDependencies": {
+    "jest": "^30.4.2"
+  }
+}

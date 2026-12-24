@@ -1,0 +1,257 @@
+/**
+ * E2E Test: HTML/XML Tags in Note Titles When Loading Existing SD
+ *
+ * Tests that note titles are properly extracted without HTML/XML tags when
+ * adding an existing Storage Directory that contains notes with rich text.
+ *
+ * Bug: When loading an existing SD (like from Google Drive), note titles
+ * appear with HTML/XML markup instead of clean text.
+ */
+
+import { test, expect } from './fixtures';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+import { waitForAppReady, DEBOUNCE_SAVE_PERIOD } from './utils/e2e-wait-helpers';
+
+const E2E_LOG_PREFIX = '[E2E HTML Tags]';
+
+test.describe('HTML Tags in Titles When Loading Existing SD', () => {
+  let testSdPath: string;
+
+  test.beforeEach(async () => {
+    // Create temp SD directory that will contain notes with rich text
+    testSdPath = mkdtempSync(path.join(tmpdir(), 'notecove-test-sd-'));
+    console.log(`${E2E_LOG_PREFIX} Created test SD at: ${testSdPath}`);
+  });
+
+  test.afterEach(async () => {
+    if (testSdPath) {
+      try {
+        rmSync(testSdPath, { recursive: true, force: true });
+        console.log(`${E2E_LOG_PREFIX} Cleaned up test SD`);
+      } catch (error) {
+        console.error(`${E2E_LOG_PREFIX} Error cleaning up SD:`, error);
+      }
+    }
+  });
+
+  test('should show clean titles without HTML tags when loading existing SD', async ({
+    launchInstance,
+  }) => {
+    test.setTimeout(180000);
+    console.log(`${E2E_LOG_PREFIX} Step 1: Create first app instance with notes`);
+
+    // Launch first instance to create notes with rich text
+    const inst1 = await launchInstance({
+      name: 'html-tags-inst1',
+      storageDir: testSdPath,
+    });
+
+    await waitForAppReady(inst1.window);
+    await inst1.window.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
+
+    console.log(`${E2E_LOG_PREFIX} Step 2: Create notes with rich text content`);
+
+    // Get the SD ID from the first SD
+    const sdId = await inst1.window.evaluate(async () => {
+      const sds = await window.electronAPI.sd.list();
+      return sds[0].id;
+    });
+    console.log(`${E2E_LOG_PREFIX} Using SD ID: ${sdId}`);
+
+    // Create first note with bold text
+    await inst1.window.evaluate(async (id) => {
+      const noteId = await window.electronAPI.note.create(
+        id,
+        null,
+        '<p><strong>Bold Title</strong></p><p>Some content</p>'
+      );
+      await window.electronAPI.note.updateTitle(noteId, 'Bold Title', 'Bold Title\nSome content');
+    }, sdId);
+
+    // Create second note with italic and link
+    await inst1.window.evaluate(async (id) => {
+      const noteId = await window.electronAPI.note.create(
+        id,
+        null,
+        '<p><em>Italic</em> and <a href="#">Link</a></p>'
+      );
+      await window.electronAPI.note.updateTitle(noteId, 'Italic and Link', 'Italic and Link');
+    }, sdId);
+
+    // Create third note with heading
+    await inst1.window.evaluate(async (id) => {
+      const noteId = await window.electronAPI.note.create(
+        id,
+        null,
+        '<h1>Heading Title</h1><p>Content here</p>'
+      );
+      await window.electronAPI.note.updateTitle(
+        noteId,
+        'Heading Title',
+        'Heading Title\nContent here'
+      );
+    }, sdId);
+
+    // Debounce auto-save: no observable signal for disk sync completion
+    console.log(`${E2E_LOG_PREFIX} Waiting for notes to sync to disk...`);
+    await inst1.window.waitForTimeout(DEBOUNCE_SAVE_PERIOD + 500);
+
+    console.log(`${E2E_LOG_PREFIX} Step 3: Close first instance`);
+    await inst1.app.close();
+
+    // Small delay before relaunching
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+
+    // Debug: List files in test SD
+    const { readdirSync } = await import('fs');
+    const files = readdirSync(testSdPath);
+    console.log(`${E2E_LOG_PREFIX} Files in test SD:`, files);
+    const notesPath = `${testSdPath}/notes`;
+    const noteFiles = readdirSync(notesPath);
+    console.log(`${E2E_LOG_PREFIX} Note files:`, noteFiles);
+
+    // Check what's inside one of the note directories
+    if (noteFiles.length > 0) {
+      const sampleNotePath = `${notesPath}/${noteFiles[0]}`;
+      const noteContents = readdirSync(sampleNotePath);
+      console.log(`${E2E_LOG_PREFIX} Contents of note directory:`, noteContents);
+
+      // Check if there are any logs (new format uses logs/ instead of updates/)
+      const logsPath = `${sampleNotePath}/logs`;
+      try {
+        const logFiles = readdirSync(logsPath);
+        console.log(`${E2E_LOG_PREFIX} Log files count:`, logFiles.length);
+      } catch {
+        console.log(`${E2E_LOG_PREFIX} No logs directory found (may use snapshots only)`);
+      }
+
+      // Check if there are any snapshots
+      const snapshotsPath = `${sampleNotePath}/snapshots`;
+      try {
+        const snapshotFiles = readdirSync(snapshotsPath);
+        console.log(`${E2E_LOG_PREFIX} Snapshot files:`, snapshotFiles);
+      } catch {
+        console.log(`${E2E_LOG_PREFIX} No snapshots directory found`);
+      }
+    }
+
+    console.log(`${E2E_LOG_PREFIX} Step 4: Launch second instance with fresh database`);
+
+    // Create new instance with fresh database (no TEST_STORAGE_DIR — it's a fresh app)
+    const inst2 = await launchInstance({ name: 'html-tags-inst2' });
+
+    await waitForAppReady(inst2.window);
+    await inst2.window.waitForSelector('[data-testid="app-root"]', { timeout: 10000 });
+
+    console.log(`${E2E_LOG_PREFIX} Step 5: Add existing SD through settings`);
+
+    // Open Settings
+    await inst2.window.locator('button[title="Settings"]').click();
+
+    // Click Add Space
+    await inst2.window.locator('button:has-text("Add Space")').click();
+
+    // Wait for Add SD dialog
+    const addDialog = inst2.window
+      .locator('[role="dialog"]')
+      .filter({ hasText: 'Add Storage Space' });
+    await expect(addDialog).toBeVisible();
+
+    // Fill in the form with the existing SD path
+    await addDialog.getByLabel('Name').fill('Existing SD');
+    await addDialog.getByLabel('Location').fill(testSdPath);
+
+    // Click Add button
+    await addDialog.locator('button:has-text("Add")').click();
+
+    // SD initialization + CRDT loading from disk: no observable signal for completion
+    await inst2.window.waitForTimeout(5000);
+
+    // Close settings
+    await inst2.window.keyboard.press('Escape');
+
+    // Get the newly added SD ID
+    console.log(`${E2E_LOG_PREFIX} Finding the newly added SD`);
+    const newSdId = await inst2.window.evaluate(async () => {
+      const sds = await window.electronAPI.sd.list();
+      const newSd = sds.find((sd) => sd.name === 'Existing SD');
+      return newSd?.id;
+    });
+    console.log(`${E2E_LOG_PREFIX} New SD ID:`, newSdId);
+
+    console.log(`${E2E_LOG_PREFIX} Step 6: Verify note titles are clean (no HTML/XML tags)`);
+
+    // Wait for notes list to populate
+    await inst2.window.waitForSelector('[data-testid="notes-list"]', { timeout: 5000 });
+
+    // Debug: Check what notes are in the newly added SD
+    const allNotes = await inst2.window.evaluate(async (sdId) => {
+      return await window.electronAPI.note.list(sdId);
+    }, newSdId);
+    console.log(`${E2E_LOG_PREFIX} Notes from API for new SD "${newSdId}":`, allNotes.length);
+
+    // Check each note's title and content
+    for (const note of allNotes) {
+      console.log(`${E2E_LOG_PREFIX}   Note:`, {
+        id: note.id,
+        title: note.title,
+        contentText: note.contentText?.substring(0, 100),
+      });
+
+      // Check if title or contentText contains HTML tags
+      const hasHtmlInTitle = /<[^>]+>/.test(note.title);
+      const hasHtmlInContent = /<[^>]+>/.test(note.contentText || '');
+      if (hasHtmlInTitle || hasHtmlInContent) {
+        console.log(
+          `${E2E_LOG_PREFIX}   HTML tags found! hasHtmlInTitle:`,
+          hasHtmlInTitle,
+          'hasHtmlInContent:',
+          hasHtmlInContent
+        );
+      }
+    }
+
+    // Get all note items
+    const noteItems = inst2.window.locator('[data-testid="note-list-item"]');
+    const count = await noteItems.count();
+
+    console.log(`${E2E_LOG_PREFIX} Found ${count} note elements in DOM`);
+    expect(count).toBeGreaterThan(0);
+
+    // Check each note title for HTML/XML tags
+    for (let i = 0; i < count; i++) {
+      const noteItem = noteItems.nth(i);
+      // Get all text content from the note item (includes title, preview, date)
+      const fullText = await noteItem.textContent();
+      // Extract first line as title (before the preview and date)
+      const lines = fullText?.split('\n').filter((line) => line.trim()) ?? [];
+      const titleText = lines[0]?.trim() ?? '';
+
+      console.log(`${E2E_LOG_PREFIX} Note ${i + 1} title: "${titleText}"`);
+      console.log(`${E2E_LOG_PREFIX} Full text: "${fullText}"`);
+
+      // Should NOT contain HTML/XML tags
+      expect(titleText).not.toMatch(/<[^>]+>/); // No HTML tags like <p>, <strong>, <em>, etc.
+      expect(titleText).not.toMatch(/&[a-z]+;/); // No HTML entities like &nbsp;, &amp;, etc.
+
+      // Should be clean text
+      if (titleText?.includes('Bold')) {
+        expect(titleText).toContain('Bold Title');
+        expect(titleText).not.toContain('<strong>');
+        expect(titleText).not.toContain('</strong>');
+      } else if (titleText?.includes('Italic')) {
+        expect(titleText).toContain('Italic and Link');
+        expect(titleText).not.toContain('<em>');
+        expect(titleText).not.toContain('<a ');
+      } else if (titleText?.includes('Heading')) {
+        expect(titleText).toContain('Heading Title');
+        expect(titleText).not.toContain('<h1>');
+        expect(titleText).not.toContain('</h1>');
+      }
+    }
+
+    console.log(`${E2E_LOG_PREFIX} Test passed - all titles are clean!`);
+  });
+});

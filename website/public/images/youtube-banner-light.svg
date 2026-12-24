@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 2560 1440" width="2560" height="1440" fill="none">
+  <defs>
+    <!-- Background gradient: warm cream -->
+    <linearGradient id="bg-light" x1="0" y1="0" x2="0.15" y2="1">
+      <stop offset="0%" stop-color="#f8f4ee"/>
+      <stop offset="100%" stop-color="#eee6d8"/>
+    </linearGradient>
+
+    <!-- Wave gradient (navy tones on light bg) -->
+    <linearGradient id="wave-grad-light" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0f3460" stop-opacity="0.08"/>
+      <stop offset="50%" stop-color="#1abc9c" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f3460" stop-opacity="0.08"/>
+    </linearGradient>
+
+    <!-- Sail gradient (teal) -->
+    <linearGradient id="sail-light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085"/>
+    </linearGradient>
+
+    <!-- Radial glow behind boat (teal tint) -->
+    <radialGradient id="boat-glow-light" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1abc9c" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#1abc9c" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Boat subtle shadow on light background -->
+    <filter id="boat-shadow-light" x="-15%" y="-10%" width="130%" height="125%">
+      <feDropShadow dx="6" dy="8" stdDeviation="14"
+                    flood-color="#0f3460" flood-opacity="0.18"/>
+    </filter>
+
+    <!-- Screenshot shadow (blurred rect approach) -->
+    <filter id="img-blur-light" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+
+    <!-- Screenshot clip path -->
+    <clipPath id="img-clip-light">
+      <rect x="1540" y="418" width="952" height="596" rx="12"/>
+    </clipPath>
+  </defs>
+
+  <!-- ==================== BACKGROUND ==================== -->
+  <rect width="2560" height="1440" fill="url(#bg-light)"/>
+
+  <!-- Subtle radial teal glow behind boat -->
+  <ellipse cx="240" cy="620" rx="520" ry="580" fill="url(#boat-glow-light)"/>
+
+  <!-- ==================== WAVE DECORATIONS ==================== -->
+  <!-- Wave 1 -->
+  <path d="M0 1140 C213 1098, 427 1182, 640 1140
+            S1067 1098, 1280 1140
+            S1707 1182, 2048 1140
+            S2347 1098, 2560 1140
+            V1440 H0 Z"
+        fill="url(#wave-grad-light)" opacity="0.7"/>
+
+  <!-- Wave 2 -->
+  <path d="M0 1260 C170 1228, 340 1292, 510 1260
+            S810 1228, 1020 1260
+            S1320 1292, 1540 1260
+            S1840 1228, 2060 1260
+            S2360 1292, 2560 1260
+            V1440 H0 Z"
+        fill="url(#wave-grad-light)" opacity="0.45"/>
+
+  <!-- ==================== SAILBOAT ==================== -->
+  <!--
+    Same transform as dark: translate(-185, -10) scale(1.5)
+    Hull color darkened slightly for light bg contrast; boat gets drop shadow.
+  -->
+  <g transform="translate(-185, -10) scale(1.5)" filter="url(#boat-shadow-light)">
+    <!-- Rudder -->
+    <path d="M 150,467 C 136,482 130,510 138,535
+             C 143,548 180,548 185,535
+             C 193,510 185,482 172,467 Z"
+          fill="#c8bfaa"/>
+
+    <!-- Mast -->
+    <line x1="290" y1="173" x2="290" y2="459"
+          stroke="#c8beae" stroke-width="17" stroke-linecap="round"/>
+
+    <!-- Flag -->
+    <path d="M 290,173 L 255,186 L 290,199 Z" fill="#1abc9c" opacity="0.9"/>
+
+    <!-- Main sail -->
+    <path d="M 316,183 L 428,421 Q 432,430 422,430 L 332,430 Q 316,430 316,414 Z"
+          fill="url(#sail-light)" opacity="0.93"/>
+
+    <!-- Jib -->
+    <path d="M 264,235 L 153,421 Q 148,430 158,430 L 248,430 Q 264,430 264,414 Z"
+          fill="#16a085" opacity="0.72"/>
+
+    <!-- Hull (slightly darker for contrast on cream background) -->
+    <path d="M 142,459
+             C 134,479 138,501 168,513
+             C 202,527 238,533 290,533
+             C 346,533 390,521 428,501
+             C 444,491 454,471 448,457
+             C 404,447 290,445 142,459 Z"
+          fill="#e8ddd0"/>
+
+    <!-- Hull underside shadow -->
+    <path d="M 168,513 Q 290,541 428,501 L 414,511 Q 290,547 178,523 Z"
+          fill="#c4b8a8" opacity="0.72"/>
+  </g>
+
+  <!-- ==================== BRANDING BLOCK ==================== -->
+  <!--
+    Safe area: x=507–2053, y=508–931
+    Navy text on light background; teal accents.
+  -->
+
+  <!-- "NoteCove" wordmark — large -->
+  <text x="556" y="685"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="172" font-weight="800" letter-spacing="-2">
+    <tspan fill="#0f3460">Note</tspan><tspan fill="#1abc9c">Cove</tspan>
+  </text>
+
+  <!-- Tagline line 1 -->
+  <text x="562" y="782"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="52" font-weight="400" fill="#3d5a8a">
+    Your workspace.
+  </text>
+
+  <!-- Tagline line 2 -->
+  <text x="562" y="846"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="52" font-weight="400" fill="#1abc9c">
+    Your AI&#x2019;s too.
+  </text>
+
+  <!-- Teal accent divider -->
+  <line x1="562" y1="878" x2="782" y2="878"
+        stroke="#1abc9c" stroke-width="2" opacity="0.4"/>
+
+  <!-- Channel name "LossyBrain" -->
+  <text x="562" y="918"
+        font-family="system-ui, -apple-system, 'Segoe UI', sans-serif"
+        font-size="30" font-weight="400" fill="#8a9aaa" letter-spacing="1.5">
+    LossyBrain
+  </text>
+
+  <!-- Subtle vertical separator -->
+  <line x1="1502" y1="350" x2="1502" y2="1090"
+        stroke="#0f3460" stroke-width="1" opacity="0.08"/>
+
+  <!-- ==================== DESKTOP SCREENSHOT ==================== -->
+  <!-- Shadow: blurred offset rect -->
+  <rect x="1552" y="440" width="952" height="596" rx="12"
+        fill="#0f3460" opacity="0.18" filter="url(#img-blur-light)"/>
+
+  <!-- Screenshot image (clipped to rounded rect) -->
+  <image href="screenshots/desktop-main-dark.png"
+         xlink:href="screenshots/desktop-main-dark.png"
+         x="1540" y="418" width="952" height="596"
+         clip-path="url(#img-clip-light)"
+         preserveAspectRatio="xMidYMid meet"/>
+
+</svg>

@@ -1,0 +1,60 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  date: string;
+  author: string;
+  image?: string;
+}
+
+const { title, description, date, author, image } = Astro.props;
+
+// Calculate reading time
+const content = await Astro.slots.render('default');
+const words = content.replace(/<[^>]*>/g, '').split(/\s+/).length;
+const readingTime = Math.max(1, Math.ceil(words / 250));
+
+const formattedDate = new Date(date).toLocaleDateString('en-US', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+});
+---
+
+<BaseLayout title={`${title} — NoteCove Blog`} description={description} ogImage={image}>
+  <article class="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+    <header class="mb-10 border-b border-navy-100 pb-8">
+      <div class="flex items-center gap-2 text-sm text-navy-500">
+        <a href="/blog" class="hover:text-ocean-600 transition-colors">&larr; Blog</a>
+      </div>
+      <h1 class="mt-4 text-3xl font-bold tracking-tight text-navy-900 sm:text-4xl">
+        {title}
+      </h1>
+      <div class="mt-4 flex items-center gap-4 text-sm text-navy-500">
+        <span>{author}</span>
+        <span>&middot;</span>
+        <time datetime={date}>{formattedDate}</time>
+        <span>&middot;</span>
+        <span>{readingTime} min read</span>
+      </div>
+      {image && (
+        <img
+          src={image}
+          alt={title}
+          class="mt-8 w-full rounded-xl"
+        />
+      )}
+    </header>
+
+    <div class="prose prose-lg prose-navy max-w-none
+      prose-headings:font-bold prose-headings:text-navy-900
+      prose-a:text-ocean-600 prose-a:no-underline hover:prose-a:underline
+      prose-strong:text-navy-900
+      prose-code:text-ocean-700 prose-code:bg-ocean-50 prose-code:rounded prose-code:px-1
+      prose-blockquote:border-ocean-300 prose-blockquote:text-navy-600">
+      <slot />
+    </div>
+  </article>
+</BaseLayout>

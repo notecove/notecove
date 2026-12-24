@@ -1,0 +1,359 @@
+{
+  "appId": "com.notecove.desktop",
+  "productName": "NoteCove",
+  "copyright": "Copyright © 2025 Riley Csillag",
+  // Disable electron-builder's own automatic npmRebuild: its default
+  // @electron/rebuild pass covers every native module in node_modules,
+  // including @mongodb-js/zstd — which has no viable from-source build via its
+  // npm package (see scripts/rebuild-native-modules-for-packaging.cjs) and
+  // always fails a forced rebuild with "zstd.h file not found".
+  //
+  // IMPORTANT: do NOT replace this with a `beforeBuild` hook that returns
+  // false to skip the broader rebuild. Returning false from `beforeBuild` also
+  // sets electron-builder's internal `areNodeModulesHandledExternally` flag,
+  // which skips copying node_modules into the packaged app entirely (see
+  // platformPackager.js's computeNodeModuleFileSets gate) — the app then
+  // crashes at startup on the first externalized dependency it requires
+  // (hit with "Cannot find module 'hash-wasm'" in the 2026-12-13 nightly).
+  // `beforePack` doesn't have this side effect: its return value is ignored,
+  // so the normal node_modules copy always runs afterward.
+  "npmRebuild": false,
+  // Rebuild only the native modules that actually need it, for the arch/
+  // electron version being packaged, before node_modules get copied in.
+  "beforePack": "./scripts/rebuild-native-modules-for-packaging.cjs",
+  // Electron fuse hardening — see ADR/security/electron-hardening.md
+  // These are one-time-per-build bit flags embedded in the Electron binary before signing.
+  "electronFuses": {
+    // Keep enabled: the CLI runner uses ELECTRON_RUN_AS_NODE=1 to invoke the
+    // Electron binary as a plain Node.js runtime. Disabling this breaks the CLI
+    // for users without a separate Node.js install. Revisit when a standalone
+    // CLI binary (e.g. Bun compile) is available.
+    "runAsNode": true,
+    // Disabled: NoteCove uses zero cookies (no session.cookies, no document.cookie),
+    // and enabling cookie encryption causes Electron to prompt for macOS Keychain
+    // access on first launch — hostile UX for zero security benefit today.
+    // Re-enable if cookies are ever introduced (e.g. for auth or oembed iframes).
+    "enableCookieEncryption": false,
+    // Prevents NODE_OPTIONS environment variable from injecting arbitrary code.
+    "enableNodeOptionsEnvironmentVariable": false,
+    // Prevents --inspect/--debug flags from opening a TCP debugging port (RCE vector).
+    "enableNodeCliInspectArguments": false,
+    // Validates app.asar SHA256 hash at runtime; app terminates on mismatch.
+    // Requires onlyLoadAppFromAsar to prevent bypass via loose files.
+    "enableEmbeddedAsarIntegrityValidation": true,
+    // Required companion to enableEmbeddedAsarIntegrityValidation — prevents
+    // bypassing ASAR integrity by placing a loose file next to the binary.
+    "onlyLoadAppFromAsar": true,
+    // No benefit for NoteCove's setup (contextIsolation already in place).
+    "loadBrowserProcessSpecificV8Snapshot": false,
+    // MUST be true: loadFile() loads HTML from inside app.asar via file:// protocol.
+    // Electron's ASAR-aware file:// handler is part of the "extra privileges" — setting
+    // this to false falls back to Chromium's standard handler which can't read from ASAR
+    // archives, causing ERR_FILE_NOT_FOUND for all loadFile() calls in production.
+    "grantFileProtocolExtraPrivileges": true,
+    // Note: wasmTrapHandlers is not configurable via electron-builder 26.x —
+    // it defaults to enabled and requires no explicit setting.
+  },
+  "publish": {
+    "provider": "generic",
+    "url": "https://notecove.io/updates/"
+  },
+  "directories": {
+    "buildResources": "build",
+    // Output outside packages/desktop so release artifacts are never inside the
+    // source tree and cannot be accidentally bundled into a subsequent build's asar.
+    "output": "../../desktop-release/${version}"
+  },
+  // DO NOT put file patterns here — they will be silently ignored on macOS/Windows/Linux.
+  // electron-builder 26.x mergeFileSets reverses the order so platform-specific files
+  // end up in matchers[0] and top-level patterns go to matchers[1], which
+  // getMainFileMatchers ignores for the default pattern logic (only matchers[0] gets
+  // **/* prepended / containsOnlyIgnore checks). All file patterns must go in each
+  // platform's files array instead. See ADR/security/electron-hardening.md.
+  "files": [],
+  "asarUnpack": [
+    "node_modules/**/*.node",
+    "node_modules/**/*.dylib",
+    "node_modules/**/*.so",
+    "node_modules/**/*.so.*",
+    "node_modules/**/*.dll",
+    // Sharp requires libvips binaries to be unpacked and findable
+    "node_modules/sharp/**/*",
+    "node_modules/@img/**/*",
+    // onnxruntime-node bundles prebuilt binaries (.node + .dylib) that must be
+    // outside the asar so the OS loader and Electron's native-module resolver can find them
+    "node_modules/onnxruntime-node/**/*",
+    // sqlite-vec platform packages contain a .dylib/.so that must be outside the asar
+    // so that db.loadExtension() can load it at runtime
+    "node_modules/sqlite-vec-darwin-arm64/**/*",
+    "node_modules/sqlite-vec-darwin-x64/**/*",
+    "node_modules/sqlite-vec-linux-x64/**/*",
+    "node_modules/sqlite-vec-linux-arm64/**/*",
+    "node_modules/sqlite-vec-windows-x64/**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "resources",
+      "to": "resources",
+      "filter": ["**/*"]
+    },
+    {
+      // CLI bundle - bundled JavaScript, uses Electron binary as runtime (no Node.js required)
+      "from": "../cli/dist-bundle",
+      "to": "cli",
+      "filter": ["cli.cjs", "notecove", "icon.png"]
+    },
+    {
+      // better-sqlite3 native module for the CLI bundle (externalized require).
+      // This copy is NOT governed by mac.files (extraResources is a separate
+      // copy step), so it needs its own arch exclusion — otherwise the mac
+      // arm64 build still bundles cli/node_modules/better-sqlite3/prebuilds/
+      // darwin-x64.node (gh#102).
+      // build/ is excluded outright, not just arch-conditioned: better-sqlite3's
+      // binding.js always prefers prebuilds/<platform>-<arch>.node (present above)
+      // and only falls back to build/{Release,Debug} if that's missing, so build/
+      // here is never loaded — just a locally-compiled, host-arch binary.
+      "from": "../cli/dist-bundle/node_modules/better-sqlite3",
+      "to": "cli/node_modules/better-sqlite3",
+      "filter": ["**/*", "!prebuilds/darwin-!(${arch}).node", "!build{,/**/*}"]
+    },
+    {
+      // Admin CLI bundle - CRDT diagnostics tool, uses Electron binary as runtime
+      "from": "../admin-cli/dist-bundle",
+      "to": "admin-cli",
+      "filter": ["admin-cli.cjs", "notecove-admin"]
+    },
+  ],
+  "fileAssociations": [
+    {
+      "ext": "md",
+      "name": "Markdown Document",
+      "description": "Markdown file",
+      "mimeType": "text/markdown",
+      "role": "Editor"
+    },
+    {
+      "ext": "markdown",
+      "name": "Markdown Document",
+      "description": "Markdown file",
+      "mimeType": "text/markdown",
+      "role": "Editor"
+    }
+  ],
+  "mac": {
+    "files": [
+      // ── Allowlist: only runtime files belong in the asar ──
+      // When positive patterns are present, electron-builder does NOT prepend **/*
+      // so only explicitly matched files are included. node_modules are handled
+      // separately by nodeModuleFilePatterns and always included.
+      // Use {,/**/*} brace expansion (not /**) to match directory + contents.
+      "package.json",
+      "dist-electron{,/**/*}",
+      "icons{,/**/*}",
+      "dev-app-update.yml",
+      // ── Platform exclusions (non-macOS native binaries) ──
+      // {,/**/*} is required (see the allowlist comment above) — a bare
+      // directory-name glob only matches the directory entry itself, not the
+      // files inside it, so without this suffix these patterns silently
+      // excluded nothing and every one of these packages' Linux/Windows/
+      // Android binaries has been shipping inside the Mac bundle as dead
+      // weight (confirmed by inspecting a real packaged .app). Caught while
+      // fixing gh#102 (opposite-macOS-arch bundling); same root cause.
+      "!node_modules/@img/sharp-linux-*{,/**/*}",
+      "!node_modules/@img/sharp-win32-*{,/**/*}",
+      "!node_modules/@img/sharp-libvips-linux-*{,/**/*}",
+      // Exclude non-macOS @napi-rs/canvas platform binaries (transitive from pdfjs-dist, pdf-to-png-converter).
+      // node_modules/**/@napi-rs (not just node_modules/@napi-rs) because pdfjs-dist
+      // vendors its own unhoisted copy at node_modules/pdfjs-dist/node_modules/@napi-rs/*
+      // — confirmed by inspecting a real packaged .app, where the top-level copy was
+      // correctly excluded but this nested one still shipped the wrong arch.
+      "!node_modules/**/@napi-rs/canvas-linux-*{,/**/*}",
+      "!node_modules/**/@napi-rs/canvas-win32-*{,/**/*}",
+      "!node_modules/**/@napi-rs/canvas-android-*{,/**/*}",
+      // onnxruntime-node ships linux/win32 binaries too (loaded by path, not
+      // package name, so these need their own patterns); there's no darwin/x64
+      // upstream at all, so unlike the others this is bloat-only, not an
+      // opposite-arch fix.
+      "!node_modules/**/onnxruntime-node/bin/napi-v6/linux{,/**/*}",
+      "!node_modules/**/onnxruntime-node/bin/napi-v6/win32{,/**/*}",
+      // @notecove/mac-tabs and @notecove/mpc-native's package.json `main` only
+      // points at build/Release/*.node (freshly compiled per target arch by
+      // @electron/rebuild); bin/ is a stale, gitignored local build-artifact cache
+      // from older tooling that nothing requires, bundled anyway because
+      // electron-builder copies all of node_modules regardless of .gitignore.
+      "!node_modules/@notecove/mac-tabs/bin{,/**/*}",
+      "!node_modules/@notecove/mpc-native/bin{,/**/*}",
+      // Exclude better-sqlite3 build artifacts (only the compiled .node is needed)
+      "!node_modules/better-sqlite3/build/Release/obj",
+      "!node_modules/better-sqlite3/deps",
+      "!node_modules/better-sqlite3/src",
+      // ── Opposite-macOS-arch exclusions (gh#102) ──
+      // mac.target builds x64 and arm64 as separate, non-universal outputs, but
+      // this files array is shared by both. Without these, each arch's build
+      // also bundles the OTHER arch's prebuilt native binaries (electron-builder
+      // only filters by platform above, never by macOS arch), which is dead
+      // weight that still trips macOS's "will not open in a future release"
+      // warning, since Gatekeeper scans every Mach-O binary in the bundle, not
+      // just the ones actually loaded. ${arch} is electron-builder's per-target
+      // macro; !(...) is a minimatch extglob, not shell negation.
+      // (the sharp/canvas ones need {,/**/*} too, for the same reason as above)
+      "!node_modules/better-sqlite3/prebuilds/darwin-!(${arch}).node",
+      "!node_modules/@img/sharp-darwin-!(${arch}){,/**/*}",
+      "!node_modules/@img/sharp-libvips-darwin-!(${arch}){,/**/*}",
+      "!node_modules/**/@napi-rs/canvas-darwin-!(${arch}){,/**/*}"
+    ],
+    "x64ArchFiles": "{Contents/Resources/app.asar.unpacked/**,Contents/Resources/set-folder-icon,Contents/Resources/NoteCoveMacShortcuts.app/**}",
+    "category": "public.app-category.productivity",
+    "extraResources": [
+      {
+        // Swift helper for setting custom Finder folder icons
+        "from": "bin/set-folder-icon",
+        "to": "set-folder-icon"
+      },
+      {
+        // Swift OCR binary using Apple Vision framework (built via scripts/build-ocr-binary.sh)
+        "from": "bin/ocr-macos",
+        "to": "ocr-macos"
+      },
+      {
+        // macOS Shortcuts/Siri companion (built via scripts/build-mac-shortcuts.sh)
+        "from": "resources/NoteCoveMacShortcuts.app",
+        "to": "NoteCoveMacShortcuts.app",
+        "filter": ["**/*"]
+      }
+    ],
+    "target": [
+      {
+        "target": "dmg",
+        "arch": ["x64", "arm64"]
+      },
+      {
+        "target": "zip",
+        "arch": ["x64", "arm64"]
+      }
+    ],
+    "icon": "build/icon.icns",
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false,
+    "entitlements": "build/entitlements.mac.plist",
+    "entitlementsInherit": "build/entitlements.mac.plist",
+    "notarize": true,
+    // Required for MultipeerConnectivity (Nearby Sync) on macOS 12+
+    // NSBonjourServices declares the service type so the OS grants local-network access.
+    // NSLocalNetworkUsageDescription provides the system prompt copy.
+    "extraFiles": [
+      {
+        // macOS Share Extension — must live in Contents/PlugIns so the system
+        // discovers it as a share-services extension. Built via
+        // scripts/build-mac-share-extension.sh into resources/.
+        "from": "resources/NoteCoveShareExtension.appex",
+        "to": "PlugIns/NoteCoveShareExtension.appex",
+        "filter": ["**/*"]
+      }
+    ],
+    "extendInfo": {
+      "NSLocalNetworkUsageDescription": "NoteCove uses the local network to sync notes and tasks directly with nearby devices over Wi-Fi or Bluetooth.",
+      "NSBonjourServices": ["_notecove-sync._tcp"],
+      // Register notecove:// so the share extension can open the app
+      "CFBundleURLTypes": [
+        {
+          "CFBundleURLName": "com.notecove.desktop",
+          "CFBundleURLSchemes": ["notecove"]
+        }
+      ]
+    }
+  },
+  "dmg": {
+    // Use the rounded-corner icon for DMG — macOS does not squircle-clip icons
+    // in all DMG display contexts, so bake the rounding in.
+    "icon": "build/icon-rounded.icns",
+    "contents": [
+      {
+        "x": 130,
+        "y": 220
+      },
+      {
+        "x": 410,
+        "y": 220,
+        "type": "link",
+        "path": "/Applications"
+      }
+    ]
+  },
+  "win": {
+    "files": [
+      // ── Allowlist: only runtime files belong in the asar ──
+      "package.json",
+      "dist-electron{,/**/*}",
+      "icons{,/**/*}",
+      "dev-app-update.yml",
+      // ── Platform exclusions (non-Windows native binaries) ──
+      "!node_modules/@img/sharp-darwin-*",
+      "!node_modules/@img/sharp-linux-*",
+      "!node_modules/@img/sharp-libvips-darwin-*",
+      "!node_modules/@img/sharp-libvips-linux-*",
+      // Exclude non-Windows @napi-rs/canvas platform binaries
+      "!node_modules/@napi-rs/canvas-darwin-*",
+      "!node_modules/@napi-rs/canvas-linux-*",
+      "!node_modules/@napi-rs/canvas-android-*",
+      // Exclude better-sqlite3 build artifacts
+      "!node_modules/better-sqlite3/build/Release/obj",
+      "!node_modules/better-sqlite3/deps",
+      "!node_modules/better-sqlite3/src"
+    ],
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "zip",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "build/icon.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true
+  },
+  "linux": {
+    "executableName": "notecove",
+    "files": [
+      // ── Allowlist: only runtime files belong in the asar ──
+      "package.json",
+      "dist-electron{,/**/*}",
+      "icons{,/**/*}",
+      "dev-app-update.yml",
+      // ── Platform exclusions (non-Linux native binaries) ──
+      "!node_modules/@img/sharp-darwin-*",
+      "!node_modules/@img/sharp-win32-*",
+      "!node_modules/@img/sharp-libvips-darwin-*",
+      // Exclude non-Linux @napi-rs/canvas platform binaries
+      "!node_modules/@napi-rs/canvas-darwin-*",
+      "!node_modules/@napi-rs/canvas-win32-*",
+      "!node_modules/@napi-rs/canvas-android-*",
+      // Exclude better-sqlite3 build artifacts
+      "!node_modules/better-sqlite3/build/Release/obj",
+      "!node_modules/better-sqlite3/deps",
+      "!node_modules/better-sqlite3/src"
+    ],
+    "target": [
+      {
+        "target": "AppImage",
+        "arch": ["x64", "arm64"]
+      },
+      {
+        "target": "deb",
+        "arch": ["x64", "arm64"]
+      },
+    ],
+    "category": "Utility",
+    "icon": "build/icon.png",
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "maintainer": "Riley Csillag <hello@notecove.io>",
+    "vendor": "NoteCove"
+  }
+}

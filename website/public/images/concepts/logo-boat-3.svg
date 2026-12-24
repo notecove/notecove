@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Variant 3: Bold minimal — large boat, rounded hull, strong waves -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#0a2647"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.6"/>
+      <stop offset="50%" stop-color="#1abc9c" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.6"/>
+    </linearGradient>
+    <linearGradient id="sail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- Mast: gap_A=9px (from mast edge); hull height=72px so boat lowers 24px -->
+  <rect x="250" y="144" width="12" height="240" rx="6" fill="#e8e0d0"/>
+
+  <!-- Main sail: inner bottom at y=373, hull at y=384, gap_B=11px ≈ gap_A=9px -->
+  <path d="M 271,152 L 382,373 L 271,373 Z" fill="url(#sail)" opacity="0.95"/>
+
+  <!-- Jib: same -->
+  <path d="M 241,199 L 130,373 L 241,373 Z" fill="white" opacity="0.18"/>
+
+  <!-- Hull: lowered 24px -->
+  <path d="M 138,384
+           C 130,404 134,426 164,438
+           C 196,450 228,456 256,456
+           C 286,456 322,446 358,428
+           C 374,418 386,398 380,384
+           C 338,375 256,373 138,384 Z"
+    fill="#f5f0e8"/>
+  <!-- Hull underside shadow -->
+  <path d="M 164,438 Q 256,464 358,428 L 344,438 Q 256,472 176,448 Z"
+    fill="#d4cbb8" opacity="0.72"/>
+
+  <!-- Waves — stronger -->
+  <path d="M0 436 C64 404, 128 468, 204 436 S344 404, 444 436 S490 468, 512 436 V512 H0 Z" fill="url(#wave)" opacity="0.48"/>
+  <path d="M0 462 C56 438, 112 488, 184 462 S316 438, 408 462 S484 488, 512 462 V512 H0 Z" fill="url(#wave)" opacity="0.32"/>
+</svg>

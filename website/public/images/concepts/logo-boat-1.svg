@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Variant 1: Clean sailboat, no document, rounded asymmetric hull, waves -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#0a2647"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.7"/>
+      <stop offset="50%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.7"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- Mast: gap_A=12px; hull height=60px so boat lowers 20px -->
+  <line x1="256" y1="168" x2="256" y2="366" stroke="#e8e0d0" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- Main sail: inner bottom corner raised so gap_B=12px matches gap_A -->
+  <path d="M 268,176 L 352,354 L 268,354 Z" fill="#1abc9c" opacity="0.92"/>
+
+  <!-- Jib sail: same treatment -->
+  <path d="M 244,220 L 162,354 L 244,354 Z" fill="#16a085" opacity="0.72"/>
+
+  <!-- Hull: lowered 20px -->
+  <path d="M 172,366
+           C 166,382 168,400 192,410
+           C 218,420 240,426 256,426
+           C 274,426 308,416 340,400
+           C 354,390 362,374 356,364
+           C 318,357 256,356 172,366 Z"
+    fill="#f5f0e8"/>
+  <!-- Hull underside / keel shadow -->
+  <path d="M 192,410 Q 256,432 340,400 L 330,408 Q 256,438 182,418 Z"
+    fill="#d4cbb8" opacity="0.75"/>
+
+  <!-- Waves -->
+  <path d="M0 414 C60 384, 120 444, 180 414 S300 384, 360 414 S480 444, 512 414 V512 H0 Z" fill="url(#wave)" opacity="0.4"/>
+  <path d="M0 438 C50 413, 100 463, 160 438 S280 413, 340 438 S460 463, 512 438 V512 H0 Z" fill="url(#wave)" opacity="0.28"/>
+</svg>

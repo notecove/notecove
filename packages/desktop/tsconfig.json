@@ -1,0 +1,46 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "ES2022.Error", "ES2022.Array", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Additional strict flags (desktop-only for now) */
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUncheckedSideEffectImports": true,
+
+    /* Path mapping */
+    "ignoreDeprecations": "6.0",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@shared/*": ["../shared/src/*"]
+    }
+  },
+  /* The e2e files below are kept clean; the rest of e2e/ has not been brought under tsc yet */
+  "include": [
+    "src",
+    "e2e/encrypted-sd-*.spec.ts",
+    "e2e/cross-machine-sync-helpers.ts",
+    "e2e/utils/encrypted-sd-helpers.ts",
+    "e2e/utils/sd-plaintext-scanner.ts",
+    "e2e/utils/sync-simulator.ts"
+  ],
+  /* Imports the notecove CLI sources, which are checked by the CLI package's own (looser) tsconfig */
+  "exclude": [
+    "src/main/cli-server/__tests__/cli-sd-encryption-integration.test.ts",
+    "src/main/__integration__/headless-daemon-cli.test.ts",
+    "src/main/__integration__/headless-sea-build.test.ts",
+    "src/main/__integration__/headless-daemon-link-local.test.ts"
+  ],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}

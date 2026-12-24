@@ -1,0 +1,191 @@
+/**
+ * E2E Tests: Task List View Reordering
+ *
+ * Tests drag-and-drop reordering of tasks in list view
+ */
+
+import { test, expect } from './fixtures';
+import type { Page, ElectronApplication } from './fixtures';
+
+// Helper functions
+async function getSdId(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    return (
+      window as unknown as { electronAPI: { sd: { list: () => Promise<{ id: string }[]> } } }
+    ).electronAPI.sd
+      .list()
+      .then((sds: { id: string }[]) => sds[0]?.id);
+  });
+}
+
+async function createProject(
+  page: Page,
+  sdId: string,
+  name: string,
+  slugPrefix: string
+): Promise<{ id: string; slugPrefix: string }> {
+  return page.evaluate(
+    async ({ sdId, name, slugPrefix }) => {
+      const api = window as unknown as {
+        electronAPI: {
+          folder: {
+            list: (sdId: string) => Promise<{ id: string; name: string }[]>;
+          };
+          project: {
+            create: (input: {
+              name: string;
+              slugPrefix: string;
+              sdId: string;
+              defaultFolderId?: string;
+            }) => Promise<{ id: string; slugPrefix: string }>;
+          };
+        };
+      };
+      const folders = await api.electronAPI.folder.list(sdId);
+      const workFolder = folders.find((f) => f.name === 'Work');
+      const defaultFolderId = workFolder?.id;
+      return api.electronAPI.project.create({
+        name,
+        slugPrefix,
+        sdId,
+        defaultFolderId,
+      });
+    },
+    { sdId, name, slugPrefix }
+  );
+}
+
+async function createTask(
+  page: Page,
+  projectId: string,
+  title: string
+): Promise<{ id: string; title: string }> {
+  return page.evaluate(
+    async ({ projectId, title }) => {
+      return (
+        window as unknown as {
+          electronAPI: {
+            task: {
+              create: (input: { projectId: string; title: string }) => Promise<{
+                id: string;
+                title: string;
+              }>;
+            };
+          };
+        }
+      ).electronAPI.task.create({ projectId, title });
+    },
+    { projectId, title }
+  );
+}
+
+async function selectProject(
+  page: Page,
+  electronApp: ElectronApplication,
+  projectName: string
+): Promise<Page> {
+  // Click on the project in the sidebar Projects section
+  const projectItem = page.locator(`text=${projectName}`).first();
+  await expect(projectItem).toBeVisible({ timeout: 5000 });
+
+  // Track existing windows so we can identify the NEW one
+  const existingWindows = new Set(electronApp.windows());
+
+  // Set up the window event listener BEFORE clicking, so we don't miss it
+  const windowPromise = electronApp.waitForEvent('window', {
+    timeout: 15000,
+    predicate: (newPage: Page) => !existingWindows.has(newPage),
+  });
+
+  await projectItem.click();
+
+  // Wait for the new project window to open
+  const projectWindow = await windowPromise;
+  await projectWindow.waitForLoadState('domcontentloaded');
+
+  return projectWindow;
+}
+
+test.describe.serial('Task List View Reordering', () => {
+  test.setTimeout(300000); // 5 minutes
+
+  test('should reorder tasks using arrow controls', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test List Reorder', 'tlr');
+
+    // Create 5 test tasks
+    await createTask(page, project.id, 'Task 1');
+    await createTask(page, project.id, 'Task 2');
+    await createTask(page, project.id, 'Task 3');
+    await createTask(page, project.id, 'Task 4');
+    await createTask(page, project.id, 'Task 5');
+
+    // Open project window
+    const projectWindow = await selectProject(page, electronApp, 'Test List Reorder');
+
+    // Switch to list view and wait for it to load
+    const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
+    await expect(viewToggle).toBeVisible({ timeout: 5000 });
+    await viewToggle.click();
+
+    // Wait for all 5 tasks to appear
+    await expect(projectWindow.locator('[data-testid="task-card"]')).toHaveCount(5, {
+      timeout: 15000,
+    });
+
+    // Get the first task card and verify it contains "Task 1"
+    const firstTaskCard = projectWindow.locator('[data-testid="task-card"]').first();
+    await expect(firstTaskCard).toContainText('Task 1', { timeout: 5000 });
+
+    // Click on first task and move it down
+    await firstTaskCard.click();
+
+    // Find and click move down button (buttons are siblings of the card, inside the parent wrapper)
+    const moveDownButton = firstTaskCard.locator('..').locator('[aria-label="Move task down"]');
+    await expect(moveDownButton).toBeVisible({ timeout: 5000 });
+    await moveDownButton.click();
+
+    // Verify task moved down - the second card should now contain "Task 1"
+    const secondTaskCard = projectWindow.locator('[data-testid="task-card"]').nth(1);
+    await expect(secondTaskCard).toContainText('Task 1', { timeout: 5000 });
+  });
+
+  test('should move task up using arrow controls', async ({ page, electronApp }) => {
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Arrow Up', 'tau');
+
+    // Create 3 test tasks
+    await createTask(page, project.id, 'Task Alpha');
+    await createTask(page, project.id, 'Task Beta');
+    await createTask(page, project.id, 'Task Gamma');
+
+    // Open project window
+    const projectWindow = await selectProject(page, electronApp, 'Test Arrow Up');
+
+    // Switch to list view and wait for it to load
+    const viewToggle = projectWindow.locator('[aria-label="Toggle view mode"]');
+    await expect(viewToggle).toBeVisible({ timeout: 5000 });
+    await viewToggle.click();
+
+    // Wait for all 3 tasks to appear
+    await expect(projectWindow.locator('[data-testid="task-card"]')).toHaveCount(3, {
+      timeout: 15000,
+    });
+
+    // Get the second task card and verify it contains "Task Beta"
+    const secondTaskCard = projectWindow.locator('[data-testid="task-card"]').nth(1);
+    await expect(secondTaskCard).toContainText('Task Beta', { timeout: 5000 });
+
+    // Click on second task and move it up
+    await secondTaskCard.click();
+
+    // Find and click move up button (buttons are siblings of the card, inside the parent wrapper)
+    const moveUpButton = secondTaskCard.locator('..').locator('[aria-label="Move task up"]');
+    await expect(moveUpButton).toBeVisible({ timeout: 5000 });
+    await moveUpButton.click();
+
+    // Verify task moved up - the first card should now contain "Task Beta"
+    const firstTaskCard = projectWindow.locator('[data-testid="task-card"]').first();
+    await expect(firstTaskCard).toContainText('Task Beta', { timeout: 5000 });
+  });
+});

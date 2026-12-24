@@ -1,0 +1,119 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+@import "tailwindcss";
+
+@plugin "@tailwindcss/typography";
+
+@theme {
+  /* Nautical-inspired color palettes */
+  --color-navy-50: #eef2f7;
+  --color-navy-100: #d5dfe9;
+  --color-navy-200: #afc0d6;
+  --color-navy-300: #839dbf;
+  --color-navy-400: #5e7ca8;
+  --color-navy-500: #3d5a8a;
+  --color-navy-600: #2e4570;
+  --color-navy-700: #1e3050;
+  --color-navy-800: #142240;
+  --color-navy-900: #0b1526;
+  --color-navy-950: #060b14;
+
+  --color-ocean-50: #edfaf7;
+  --color-ocean-100: #d0f3ea;
+  --color-ocean-200: #a4e7d7;
+  --color-ocean-300: #6dd5bf;
+  --color-ocean-400: #3bbda3;
+  --color-ocean-500: #22a088;
+  --color-ocean-600: #18806d;
+  --color-ocean-700: #156459;
+  --color-ocean-800: #144f47;
+  --color-ocean-900: #12413c;
+  --color-ocean-950: #062723;
+
+  --color-sand-50: #fdf8ef;
+  --color-sand-100: #faefd9;
+  --color-sand-200: #f4dbb2;
+  --color-sand-300: #edc280;
+  --color-sand-400: #e5a34d;
+  --color-sand-500: #de8b2c;
+  --color-sand-600: #cf7122;
+  --color-sand-700: #ac571d;
+  --color-sand-800: #89461f;
+  --color-sand-900: #703b1c;
+  --color-sand-950: #3c1d0d;
+
+  --color-cove-50: #f0f7ff;
+  --color-cove-100: #dfedff;
+  --color-cove-200: #b8dbff;
+  --color-cove-300: #79bfff;
+  --color-cove-400: #3aa0ff;
+  --color-cove-500: #0b80f0;
+  --color-cove-600: #0064cd;
+  --color-cove-700: #004fa6;
+  --color-cove-800: #004489;
+  --color-cove-900: #063a71;
+  --color-cove-950: #04254b;
+
+  /* Font families */
+  --font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+@layer base {
+  html {
+    @apply motion-safe:scroll-smooth;
+  }
+  body {
+    @apply bg-white text-navy-900 antialiased;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-lg bg-ocean-600 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-ocean-700 focus:outline-none focus:ring-2 focus:ring-ocean-500 focus:ring-offset-2;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center rounded-lg border-2 border-navy-200 bg-white px-6 py-3 text-base font-semibold text-navy-800 transition-colors hover:border-navy-300 hover:bg-navy-50 focus:outline-none focus:ring-2 focus:ring-navy-500 focus:ring-offset-2;
+  }
+  .section-heading {
+    @apply text-3xl font-bold tracking-tight text-navy-900 sm:text-4xl;
+  }
+  .section-subheading {
+    @apply mt-4 text-lg leading-relaxed text-navy-600;
+  }
+}
+
+/* github-dark renders comments as #6a737d, only 3:1 on the code background (WCAG 1.4.3) */
+.astro-code span[style*='#6A737D' i] {
+  color: #959da5 !important;
+}
+
+/* Long paths, identifiers and headings must wrap instead of forcing sideways scroll at 320px or
+   under WCAG text-spacing overrides (WCAG 1.4.10 / 1.4.12). Code blocks keep scrolling in place. */
+h1,
+h2,
+h3,
+h4 {
+  overflow-wrap: anywhere;
+}
+:not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.table-scroll:focus-visible {
+  outline: 2px solid #1565c0;
+  outline-offset: 2px;
+}
+
+.prose pre {
+  max-width: 100%;
+}
+
+.prose li,
+.prose p {
+  overflow-wrap: anywhere;
+}

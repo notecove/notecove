@@ -1,0 +1,52 @@
+{
+  "name": "notecove",
+  "version": "1.5.0",
+  "private": true,
+  "description": "Cross-platform notes application with offline-first CRDT synchronization",
+  "author": "Riley Csillag",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.5.1",
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=8.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "typecheck": "turbo run typecheck",
+    "rebuild:sqlite": "node scripts/rebuild-sqlite.cjs",
+    "pretest": "pnpm rebuild:sqlite",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "test:coverage": "turbo run test:coverage",
+    "ci-local-slow-as-fuck": "node tools/ci-local.js",
+    "ci-local": "node tools/ci-local-fast.js",
+    "release:linux": "./scripts/release-linux-container.sh",
+    "lint:adr": "node tools/lint-adr-rules.js .",
+    "clean": "turbo run clean && rm -rf node_modules .turbo",
+    "read-crdt-update": "node tools/read-crdt-update.js",
+    "version:sync": "node tools/version-sync.js",
+    "version:bump": "node tools/version-bump.js",
+    "knip": "knip",
+    "renovate": "renovate"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@notecove/shared": "workspace:*",
+    "@types/node": "^26.6.2",
+    "emojibase": "^17.0.0",
+    "eslint": "^10.4.0",
+    "globals": "^17.6.0",
+    "knip": "^6.14.1",
+    "node-gyp": "^13.0.2",
+    "prettier": "^3.8.3",
+    "renovate": "^44.103.3",
+    "turbo": "^2.6.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.59.4",
+    "yjs": "^13.6.30"
+  }
+}

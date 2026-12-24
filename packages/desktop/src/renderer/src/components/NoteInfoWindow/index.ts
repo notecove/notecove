@@ -1,0 +1,1 @@
+export { NoteInfoWindow } from './NoteInfoWindow';

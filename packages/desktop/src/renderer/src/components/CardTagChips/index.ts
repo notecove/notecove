@@ -1,0 +1,1 @@
+export { CardTagChips } from './CardTagChips';

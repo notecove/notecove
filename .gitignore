@@ -1,6 +1,164 @@
-.notecove
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Testing
+coverage/
+*.lcov
+.nyc_output
+test-results/
+playwright-report/
+
+# Production builds
+dist/
+build/
+out/
+*.app
+*.dmg
+*.exe
+*.deb
+*.rpm
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Logs
+logs/
+*.log
+# Encrypted-SD test fixtures legitimately contain files named logs/ and *.log; un-ignore them.
+!packages/ios/fixtures/encrypted-sd/**/logs/
+!packages/ios/fixtures/encrypted-sd/**/logs/**
+!packages/ios/fixtures/encrypted-sd/**/*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.swp
+*.swo
+*~
+
+# Electron
+packages/desktop/.vite/
+packages/desktop/.electron-vite/
+packages/desktop/dist-electron/
+packages/desktop/release/
+desktop-release/
+
+# CLI build artifacts
+packages/admin-cli/dist-bundle/
+packages/cli/dist-bundle/
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.xccheckout
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+DerivedData/
+*.xcworkspace/xcuserdata/
+
+# Local database
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Turborepo
+.turbo/
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# App data (for development)
+app-data/
+test-data/
+test-sds/
+**/.vitepress/cache
+
+# Claude Code local state (transient, not shared)
+.claude/state/
 .claude/settings.local.json
+
+
+testlog.out
+
+# TLA+ / TLC model checker run outputs
+packages/ios/formal/states/
+
+# Generated constants (from build scripts)
+packages/shared/src/constants/legal-version.generated.ts
+packages/desktop/src/main/build-info.json
+
+# Local tooling / build leftovers
+.pnpm-store/
+*.mcpb
+packages/desktop/latest-linux.yml
+website/.astro/
+
+# Claude Code local state in sub-packages (transient, not shared)
+**/.claude/state/
+
+# Build/tooling artifacts
+*.tsbuildinfo
+**/*.xcworkspace/xcshareddata/
+
+# Headless SEA packaging output/scratch
+headless-release/
+packages/desktop/.headless-sea-build/
+packages/cli/.cli-sea-build/
+.headless-sea-linux-build.*/
+
+# Local notecove instance config (varies per machine)
+.notecove
+
+# Python
 __pycache__/
+
+# wt-manager skill local state (not shared)
 .claude/commands/wt-manager-scripts/tm_state.json
 .claude/commands/wt-manager-scripts/pr_review_state.json
 .claude/commands/wt-manager-scripts/ready_note.md

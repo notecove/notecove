@@ -2,72 +2,96 @@
   <img src="assets/og-image.png" alt="NoteCove — Your workspace. Your AI's too." width="640"/>
 </p>
 
-# NoteCove Skills for Claude Code
+# NoteCove
 
-[NoteCove](https://notecove.io) is a local-first notes and tasks app for Mac. Your notes, folders, and projects are all readable and writable by the `notecove` CLI — making it a natural home for AI-assisted workflows.
+[NoteCove](https://notecove.io) is a local-first notes and tasks app. Your notes, folders, and projects are all readable and writable by the `notecove` CLI — making it a natural home for AI-assisted workflows.
 
-This repo contains Claude Code skills that integrate directly with your NoteCove instance.
+## Overview
 
-**Before starting:** You'll need to install the CLI and authenticating the CLI with your NoteCove profile. See the Initializing Access of the [CLI Documentation](https://notecove.io/docs/features/cli/) or watch the [video](https://www.youtube.com/watch?v=BimxhrMzk9U) that walks you through it.
+NoteCove is designed to be like Apple Notes but with advanced organization and power-user features. The app works offline-first and syncs via shared file systems (Dropbox, Google Drive, iCloud) without requiring internet servers.
 
----
+## Features
 
-## Skills
+- **Cross-Platform**: Desktop (Electron) and iOS (native Swift) apps
+- **Offline-First**: Works completely offline, syncs when connected
+- **CRDT Synchronization**: Conflict-free sync using Yjs
+- **Rich Text Editing**: TipTap editor with extensive formatting options
+- **Organization**: Folders, tags, inter-note links, search
+- **Multi-Device**: Single-user multi-device experience with robust sync
 
-### `/daily` — Daily briefing
+## Tech Stack
 
-Starts your day by compiling a fresh daily note in NoteCove: pulls outstanding todos from recent notes, reads active tasks from your projects, checks your calendar and the weather, scans open PRs, and writes a prioritized action list with a short coaching brief.
+- **Desktop**: Electron + TypeScript + React + TipTap + Yjs + Material-UI
+- **iOS**: Swift + SwiftUI (with JavaScriptCore for CRDT, WKWebView for editor)
+- **Build System**: Turborepo + pnpm workspaces + Vite
+- **Database**: SQLite (better-sqlite3) with FTS5
+- **Testing**: Jest + Playwright (desktop), XCTest (iOS)
 
-Based on an idea and initial implementation by [Ville Hellman](https://github.com/efexen).
+## Project Structure
 
-**Install:** run `/daily-installation` once to configure the skill for your NoteCove folders and projects.
+```
+notecove/
+├── packages/
+│   ├── desktop/      # Electron desktop app
+│   ├── ios/          # iOS native app
+│   ├── shared/       # Shared TypeScript CRDT logic
+│   └── website/      # Documentation website
+├── tools/            # Build tools and scripts
+├── docs/             # Design documentation
+└── PLAN.md          # Implementation plan
+```
 
----
+## Documentation
 
-### `/feature-nc` — Feature implementation workflow
+- [Investigating Note Corruption](./docs/investigating-note-corruption.md) - Guide for diagnosing and recovering from corrupted or missing note content
 
-A structured, multi-phase workflow for implementing features against a NoteCove codebase. Guides Claude through analysis, planning, critique, and implementation — tracking everything as Notecove notes and tasks.
+## Claude Code Skills
 
-The framework and philosophy behind it are described in these posts (written before the NoteCove variant existed, but the ideas carry over directly):
-- [The feature command](https://drew.thecsillags.com/posts/2026-01-29-feature-command/)
-- [Further narrowing](https://drew.thecsillags.com/posts/2026-02-27-further-narrowing/)
+This repo also ships a set of Claude Code skills that integrate directly with NoteCove — a daily briefing, a feature-implementation workflow, and a fleet-of-agents worktree manager. See [skills/README.md](./skills/README.md) for details and installation instructions.
 
-**Watch it in action:**
+## Development
 
-[![feature-nc demo](https://img.youtube.com/vi/SAmejhaNZxk/maxresdefault.jpg)](https://www.youtube.com/watch?v=SAmejhaNZxk)
+### Prerequisites
 
-**Install:** run `/feature-nc-installation` once to configure the skill for your NoteCove projects.
+- Node.js >= 18
+- pnpm >= 8
+- For iOS: Xcode and iOS SDK
 
----
+### Setup
 
-### `/wt-manager` — Worktree manager
+```bash
+# Install dependencies
+pnpm install
 
-Runs as its own Claude Code agent alongside a fleet of other agents working in sibling git worktrees. Watches each worktree's state and open PRs, and turns everything that needs a human — a question, a plan to approve, a PR to review, a production deploy to run — into a ticket in a dedicated NoteCove project ("TM," for "To Me"), instead of interrupting you directly. Also dispatches queued tickets into whichever worktree frees up next.
+# Build all packages
+pnpm build
 
-Ships with background scripts (`wt-manager-scripts/`) for watching TM for your replies, scanning PR reviews, and keeping a "ready to merge" note current.
+# Run tests
+pnpm test
 
-**Install:** run `/wt-manager-installation` once to bootstrap the TM project and its states/types, and configure the skill for your NoteCove instance.
+# Run local CI (before committing)
+pnpm ci-local
+```
 
----
+### Development Workflow
 
-## Installation
+1. Work on feature branches: `feature/<name>`
+2. Run `pnpm ci-local` before merging to main
+3. Merge only after CI passes and code review
 
-1. Clone this repo somewhere on your machine:
-   ```bash
-   git clone https://github.com/notecove/notecove.git evoceton
-   cd evoceton
-   ```
+## License
 
-2. Open the repo in Claude Code:
-   ```bash
-   claude .
-   ```
+Licensed under the Apache License, Version 2.0. See [LICENSE](./LICENSE).
 
-3. Run the installation skill for each skill you want to use:
-   - `/daily-installation` — sets up the daily skill
-   - `/feature-nc-installation` — sets up the feature workflow skill
-   - `/wt-manager-installation` — sets up the worktree manager skill
+# Why Trust NoteCove?
 
-The installation skills will discover or create the required NoteCove folders and projects, and patch the skill files with the correct IDs for your instance.
+My (Riley's) history is that I've worked at Google in Google Apps. I helped contribute to Spreadsheets and Docs during my time on the Apps Script team.
+I also worked at Dropbox on the Paper Infra team where there was more details around working on the backends of these systems. For those who don't know what this means:
+both dealt with production quality multiplayer editors at scale. Unrelated they also may be the only places I think the Rhino javascript
+engine was used in production products.
 
-> **Prerequisites:** The `notecove` CLI must be installed and connected to your NoteCove instance. The CLI is bundled with [NoteCove for Mac](https://notecove.io).
+Extensive sync testing. There are extensive tests with two independent instances using "sloppy sync" to replicate the syncing behaviors seen with things like iCloud drive,
+Google Drive, etc. Specifically replicating files out of order, incomplete replication, and so on to ensure that the state of notecove on both sides converges.
+
+Validated TLA+ model. Just to be double sure that there aren't any sync bugs in the design, there's a TLA+ formal verification model that has been checked. Ironically, there
+was a bug discovered in the model, but the code actually handled it.

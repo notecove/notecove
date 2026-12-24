@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <!-- og-boat-1 with flag pointing right -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0%" stop-color="#0f3460"/>
+      <stop offset="100%" stop-color="#0a2647"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#1abc9c" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="sail-main" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1abc9c"/>
+      <stop offset="100%" stop-color="#16a085"/>
+    </linearGradient>
+    <linearGradient id="card-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f5f0e8"/>
+      <stop offset="100%" stop-color="#e8e0d0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="630" fill="url(#bg)"/>
+
+  <!-- Waves at bottom -->
+  <path d="M0 510 C100 480, 200 540, 300 510 S500 480, 600 510 S800 540, 900 510 S1100 480, 1200 510 V630 H0 Z" fill="url(#wave)" opacity="0.42"/>
+  <path d="M0 545 C80 520, 160 570, 250 545 S400 520, 500 545 S650 570, 750 545 S900 520, 1000 545 S1150 570, 1200 545 V630 H0 Z" fill="url(#wave)" opacity="0.30"/>
+
+  <!-- === SAILBOAT === -->
+  <!-- Mast -->
+  <line x1="290" y1="173" x2="290" y2="459" stroke="#e8e0d0" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- Flag pointing right -->
+  <path d="M 290,173 L 325,186 L 290,199 Z" fill="#1abc9c" opacity="0.9"/>
+
+  <!-- Main sail -->
+  <path d="M 306,183 L 432,443 L 306,443 Z" fill="url(#sail-main)" opacity="0.93"/>
+
+  <!-- Jib sail -->
+  <path d="M 274,235 L 148,443 L 274,443 Z" fill="#16a085" opacity="0.68"/>
+
+  <!-- Hull -->
+  <path d="M 142,459
+           C 134,479 138,501 168,513
+           C 202,527 238,533 290,533
+           C 346,533 390,521 428,501
+           C 444,491 454,471 448,457
+           C 404,447 290,445 142,459 Z"
+    fill="#f5f0e8"/>
+  <!-- Hull underside shadow -->
+  <path d="M 168,513 Q 290,541 428,501 L 414,511 Q 290,547 178,523 Z"
+    fill="#d4cbb8" opacity="0.72"/>
+
+  <!-- === FLOATING NOTE CARDS === -->
+
+  <!-- Card 1 — task card -->
+  <rect x="444" y="148" width="152" height="106" rx="10" fill="url(#card-bg)" opacity="0.92"/>
+  <rect x="460" y="166" width="86"  height="10"  rx="5"  fill="#0f3460" opacity="0.28"/>
+  <rect x="460" y="183" width="68"  height="8"   rx="4"  fill="#0f3460" opacity="0.18"/>
+  <rect x="460" y="197" width="76"  height="8"   rx="4"  fill="#0f3460" opacity="0.14"/>
+  <circle cx="576" cy="234" r="16" fill="#1abc9c"/>
+  <path d="M568,234 l5,5 9-9" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Card 2 — note card -->
+  <g transform="rotate(-4, 490, 344)">
+    <rect x="434" y="308" width="148" height="90"  rx="10" fill="url(#card-bg)" opacity="0.84"/>
+    <rect x="450" y="324" width="80"  height="8"   rx="4"  fill="#0f3460" opacity="0.24"/>
+    <rect x="450" y="338" width="62"  height="8"   rx="4"  fill="#0f3460" opacity="0.17"/>
+    <rect x="450" y="352" width="72"  height="8"   rx="4"  fill="#1abc9c" opacity="0.33"/>
+    <rect x="450" y="366" width="54"  height="8"   rx="4"  fill="#0f3460" opacity="0.14"/>
+  </g>
+
+  <!-- Card 3 — AI reply card -->
+  <g transform="rotate(3, 128, 252)">
+    <rect x="72"  y="222" width="120" height="72"  rx="10" fill="url(#card-bg)" opacity="0.76"/>
+    <rect x="88"  y="238" width="62"  height="7"   rx="3.5" fill="#0f3460" opacity="0.20"/>
+    <rect x="88"  y="251" width="86"  height="7"   rx="3.5" fill="#1abc9c" opacity="0.36"/>
+    <rect x="88"  y="264" width="72"  height="7"   rx="3.5" fill="#0f3460" opacity="0.16"/>
+    <circle cx="176" cy="240" r="9" fill="#1abc9c" opacity="0.84"/>
+    <path d="M172,240 l2.5,2.5 4.5-5" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Vertical divider -->
+  <line x1="628" y1="140" x2="628" y2="510" stroke="#1abc9c" stroke-width="1.5" opacity="0.22"/>
+
+  <!-- === BRANDING === -->
+  <text x="664" y="228" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="76" font-weight="800" fill="white">
+    <tspan>Note</tspan><tspan fill="#1abc9c">Cove</tspan>
+  </text>
+
+  <text x="664" y="292" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="30" font-weight="400">
+    <tspan fill="#b0c4d8">Your workspace.</tspan>
+    <tspan x="664" dy="42" fill="#1abc9c">Your AI's too.</tspan>
+  </text>
+
+  <text x="664" y="390" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="20" font-weight="400" fill="#7a9ab8">
+    Notes and tasks your AI can read, write, and act on
+  </text>
+
+  <text x="664" y="480" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="22" font-weight="500" fill="#1abc9c">
+    notecove.io
+  </text>
+</svg>

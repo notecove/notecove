@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Variant 4: Night harbor — rounded hull silhouette, glowing AI document, stars -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#071830"/>
+      <stop offset="100%" stop-color="#040d1a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="68%" r="38%">
+      <stop offset="0%" stop-color="#1abc9c" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#1abc9c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#16a085" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#1abc9c" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#16a085" stop-opacity="0.5"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background (night sky) -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+
+  <!-- Stars -->
+  <circle cx="96"  cy="78"  r="2"   fill="white" opacity="0.50"/>
+  <circle cx="176" cy="48"  r="1.5" fill="white" opacity="0.42"/>
+  <circle cx="284" cy="62"  r="2"   fill="white" opacity="0.46"/>
+  <circle cx="378" cy="42"  r="1.5" fill="white" opacity="0.36"/>
+  <circle cx="424" cy="98"  r="2"   fill="white" opacity="0.42"/>
+  <circle cx="136" cy="128" r="1"   fill="white" opacity="0.30"/>
+  <circle cx="324" cy="108" r="1.5" fill="white" opacity="0.36"/>
+  <circle cx="448" cy="68"  r="1"   fill="white" opacity="0.28"/>
+  <circle cx="58"  cy="136" r="1"   fill="white" opacity="0.24"/>
+  <circle cx="228" cy="92"  r="1"   fill="white" opacity="0.32"/>
+  <circle cx="464" cy="140" r="1.5" fill="white" opacity="0.28"/>
+
+  <!-- Ambient AI glow on water -->
+  <ellipse cx="256" cy="352" rx="140" ry="64" fill="url(#glow)"/>
+
+  <!-- Mast -->
+  <line x1="256" y1="336" x2="256" y2="162" stroke="#b0c4d8" stroke-width="6" stroke-linecap="round" opacity="0.65"/>
+
+  <!-- Sail silhouettes (dark with subtle outline) -->
+  <path d="M 262,170 L 338,332 L 262,332 Z" fill="#0d1e36" stroke="#4a6a88" stroke-width="1.5" opacity="0.85"/>
+  <path d="M 250,214 L 174,332 L 250,332 Z" fill="#0d1e36" stroke="#4a6a88" stroke-width="1.5" opacity="0.65"/>
+
+  <!-- Hull: rounded silhouette, bow on right (x≈350), stern on left (x≈174) -->
+  <path d="M 176,338
+           C 170,354 172,370 194,380
+           C 218,390 240,396 256,396
+           C 274,396 306,386 336,370
+           C 350,360 358,344 352,336
+           C 316,330 256,328 176,338 Z"
+    fill="#0d1e36"/>
+  <path d="M 176,338
+           C 170,354 172,370 194,380
+           C 218,390 240,396 256,396
+           C 274,396 306,386 336,370
+           C 350,360 358,344 352,336
+           C 316,330 256,328 176,338 Z"
+    fill="none" stroke="#7a9ab8" stroke-width="2" opacity="0.55"/>
+
+  <!-- Glowing document on deck -->
+  <rect x="232" y="300" width="48" height="36" rx="5" fill="#1abc9c" opacity="0.88"/>
+  <rect x="240" y="308" width="28" height="4" rx="2" fill="white" opacity="0.72"/>
+  <rect x="240" y="316" width="21" height="4" rx="2" fill="white" opacity="0.54"/>
+  <rect x="240" y="324" width="25" height="4" rx="2" fill="white" opacity="0.62"/>
+
+  <!-- Water glow reflection -->
+  <line x1="220" y1="380" x2="250" y2="386" stroke="#1abc9c" stroke-width="2" stroke-linecap="round" opacity="0.18"/>
+  <line x1="260" y1="383" x2="295" y2="379" stroke="#1abc9c" stroke-width="2" stroke-linecap="round" opacity="0.14"/>
+
+  <!-- Waves -->
+  <path d="M0 382 C60 354, 120 410, 180 382 S300 354, 360 382 S480 410, 512 382 V512 H0 Z" fill="url(#wave)" opacity="0.42"/>
+  <path d="M0 408 C50 384, 100 434, 160 408 S280 384, 340 408 S460 434, 512 408 V512 H0 Z" fill="url(#wave)" opacity="0.28"/>
+</svg>

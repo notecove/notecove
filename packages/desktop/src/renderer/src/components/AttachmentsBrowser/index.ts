@@ -1,0 +1,1 @@
+export { AttachmentsBrowserWindow } from './AttachmentsBrowserWindow';

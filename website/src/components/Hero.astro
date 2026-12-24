@@ -1,0 +1,131 @@
+---
+---
+
+<section class="relative overflow-hidden bg-gradient-to-b from-navy-950 via-navy-900 to-navy-800 py-20 sm:py-32">
+  <!-- Subtle wave pattern background -->
+  <div class="absolute inset-0 opacity-10">
+    <svg class="h-full w-full" preserveAspectRatio="none" viewBox="0 0 1440 560">
+      <path d="M0,160L48,176C96,192,192,224,288,213.3C384,203,480,149,576,138.7C672,128,768,160,864,186.7C960,213,1056,235,1152,224C1248,213,1344,171,1392,149.3L1440,128L1440,560L0,560Z" fill="currentColor" class="text-ocean-500"></path>
+    </svg>
+  </div>
+
+  <div class="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div class="text-center">
+      <h1 class="text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
+        Your notes. Your tasks. Your AI.<br />
+        One workspace.<br />
+        <span class="bg-gradient-to-r from-ocean-300 to-ocean-400 bg-clip-text text-transparent">
+          No servers. No SaaS bill.
+        </span>
+      </h1>
+      <p class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-navy-300 sm:text-xl">
+        A local-first workspace where your AI can read, write, and manage your
+        notes and tasks — synced across devices using cloud storage you already
+        pay for, without your data ever leaving your control.
+      </p>
+      <div class="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
+        <a href="/download" class="btn-primary text-lg !px-8 !py-4">
+          Try NoteCove Free
+        </a>
+        <a href="#signup" class="btn-secondary !bg-transparent focus:!ring-navy-300 !border-navy-600 !text-navy-200 hover:!bg-navy-800 hover:!border-navy-500 text-lg !px-8 !py-4">
+          Get iOS Early Access
+        </a>
+      </div>
+    </div>
+
+    <!-- Hero video: facade pattern (thumbnail → inline iframe on click) -->
+    <div class="mt-12 flex justify-center">
+      <div class="w-full max-w-3xl">
+        <p class="mb-3 text-center text-sm font-medium tracking-wide text-navy-300 uppercase">
+          Watch: Building NoteCove with NoteCove
+        </p>
+        <div
+          id="hero-video"
+          role="button"
+          tabindex="0"
+          aria-label="Play video: Building NoteCove with NoteCove"
+          class="group relative cursor-pointer overflow-hidden rounded-xl border border-navy-700 bg-navy-800 shadow-2xl"
+          style="aspect-ratio: 16/9;"
+        >
+          <img
+            src="https://i.ytimg.com/vi/SAmejhaNZxk/hqdefault.jpg"
+            alt="Building NoteCove with NoteCove — video thumbnail"
+            class="h-full w-full object-cover"
+            loading="eager"
+          />
+          <div class="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors group-hover:bg-black/35">
+            <div class="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 shadow-lg transition-transform group-hover:scale-110 sm:h-20 sm:w-20">
+              <svg class="ml-1 h-7 w-7 text-navy-900 sm:h-8 sm:w-8" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </div>
+          </div>
+        </div>
+        <script>
+          function playHeroVideo() {
+            const el = document.getElementById('hero-video');
+            if (!el) return;
+            el.innerHTML = '<iframe src="https://www.youtube.com/embed/SAmejhaNZxk?autoplay=1&rel=0" title="Building NoteCove with NoteCove" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen class="h-full w-full" style="aspect-ratio:16/9;"></iframe>';
+            el.removeAttribute('role');
+            el.removeAttribute('tabindex');
+            el.removeAttribute('aria-label');
+            el.classList.remove('cursor-pointer', 'group');
+          }
+          const heroVideo = document.getElementById('hero-video');
+          heroVideo?.addEventListener('click', playHeroVideo);
+          heroVideo?.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playHeroVideo(); }
+          });
+        </script>
+      </div>
+    </div>
+
+    <!-- Hero image: desktop + mobile composite -->
+    <div class="mt-16 flex justify-center">
+      <div class="relative w-full max-w-5xl">
+        <!-- Desktop screenshot -->
+        <div class="rounded-xl border border-navy-700 bg-navy-800 p-2 shadow-2xl">
+          <div class="flex items-center gap-1.5 px-2 pb-2">
+            <div class="h-3 w-3 rounded-full bg-red-500/80"></div>
+            <div class="h-3 w-3 rounded-full bg-yellow-500/80"></div>
+            <div class="h-3 w-3 rounded-full bg-green-500/80"></div>
+          </div>
+          <picture>
+            <source
+              srcset="/images/screenshots/optimized/desktop-hero-light-720w.webp 720w, /images/screenshots/optimized/desktop-hero-light-1080w.webp 1080w, /images/screenshots/optimized/desktop-hero-light-1440w.webp 1440w"
+              sizes="(max-width: 640px) 720px, (max-width: 1024px) 1080px, 1440px"
+              type="image/webp"
+            />
+            <img
+              src="/images/screenshots/optimized/desktop-hero-light-1440w.png"
+              srcset="/images/screenshots/optimized/desktop-hero-light-720w.png 720w, /images/screenshots/optimized/desktop-hero-light-1080w.png 1080w, /images/screenshots/optimized/desktop-hero-light-1440w.png 1440w"
+              sizes="(max-width: 640px) 720px, (max-width: 1024px) 1080px, 1440px"
+              alt="NoteCove desktop app showing the three-panel workspace with folders, note list, and rich text editor"
+              class="rounded-lg"
+              width="1440"
+              height="900"
+              loading="eager"
+            />
+          </picture>
+        </div>
+        <!-- iOS screenshot overlay -->
+        <div class="absolute -bottom-8 -right-4 hidden w-48 sm:block sm:w-56 lg:w-64">
+          <div class="rounded-[2.2rem] sm:rounded-[2.5rem] lg:rounded-[2.8rem] border-4 border-navy-700 bg-navy-800 p-1 shadow-2xl">
+            <picture>
+              <source
+                srcset="/images/screenshots/optimized/ios-note-list-720w.webp 720w"
+                type="image/webp"
+              />
+              <img
+                src="/images/screenshots/optimized/ios-note-list-720w.png"
+                alt="NoteCove on iPhone showing note list with tags and search"
+                class="rounded-[1.9rem] sm:rounded-[2.2rem] lg:rounded-[2.5rem]"
+                loading="eager"
+              />
+            </picture>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

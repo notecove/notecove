@@ -1,0 +1,167 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout title="Download NoteCove" description="Download NoteCove for macOS or Linux. Local-first notes and tasks that sync through your own cloud storage.">
+  <section class="bg-gradient-to-b from-navy-950 via-navy-900 to-navy-800 py-20 sm:py-28">
+    <div class="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
+      <h1 class="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
+        Download
+        <span class="bg-gradient-to-r from-ocean-300 to-ocean-400 bg-clip-text text-transparent">
+          NoteCove
+        </span>
+      </h1>
+      <p class="mx-auto mt-4 max-w-2xl text-lg text-navy-300">
+        Local-first notes and tasks that sync through your own cloud storage.
+      </p>
+    </div>
+  </section>
+
+  <!-- All downloads section -->
+  <section class="bg-white py-16">
+    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+      <h2 class="section-heading text-center">Downloads</h2>
+      <p class="section-subheading mx-auto max-w-2xl text-center" id="version-info"></p>
+
+      <div id="all-downloads-loading" class="mt-10 text-center text-navy-500">
+        Loading available downloads...
+      </div>
+
+      <div id="all-downloads" class="mt-10 hidden grid grid-cols-1 gap-6 sm:grid-cols-3">
+        <!-- macOS card -->
+        <div class="rounded-xl border border-navy-200 p-6">
+          <div class="flex items-center gap-3">
+            <svg class="h-8 w-8 text-navy-700" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/>
+            </svg>
+            <h3 class="text-lg font-semibold text-navy-900">macOS</h3>
+          </div>
+          <div id="mac-downloads" class="mt-4 space-y-3">
+            <p class="text-sm text-navy-500">Loading...</p>
+          </div>
+        </div>
+
+        <!-- Linux card -->
+        <div class="rounded-xl border border-navy-200 p-6">
+          <div class="flex items-center gap-3">
+            <svg class="h-8 w-8 text-navy-700" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M20.581 19.049c-.55-.446-.336-1.431-.907-1.917.553-3.365-.997-6.331-2.845-8.232-1.551-1.595-1.717-3.063-1.478-4.466.396-.075.81-.126 1.232-.126a5.07 5.07 0 011.17.137c.662.156.495-.6-.168-.757a5.926 5.926 0 00-1.002-.137c-.475 0-.94.052-1.398.155-.18-.404-.416-.782-.717-1.118C15.579 1.535 14.567.85 13.334.85c-.15 0-.3.013-.449.038a3.04 3.04 0 00-.945.282C11.027.614 9.779.85 9.779.85c-2.153 0-3.859 1.484-4.357 3.573-.498 2.089.166 4.42 1.186 5.572-.674.13-1.276.395-1.756.79-.652.537-1.02 1.307-1.02 2.165 0 .577.162 1.12.469 1.595.268.414.644.757 1.09 1.005.095.053.192.1.291.142-.345.678-.442 1.463-.228 2.205.268.93.95 1.622 1.907 1.907.39.116.79.175 1.193.175.338 0 .678-.042 1.01-.124.062.334.204.653.425.93.488.61 1.266.97 2.088.97h.736c.822 0 1.6-.36 2.088-.97.148-.185.265-.39.35-.608.596.152 1.216.152 1.812 0 .944-.24 1.677-.888 2.007-1.776.236-.633.252-1.326.048-1.961.32-.15.611-.35.855-.6.547-.562.855-1.315.855-2.094 0-.553-.163-1.084-.47-1.553z"/>
+            </svg>
+            <h3 class="text-lg font-semibold text-navy-900">Linux</h3>
+          </div>
+          <div id="linux-downloads" class="mt-4 space-y-3">
+            <p class="text-sm text-navy-500">Loading...</p>
+          </div>
+        </div>
+
+        <!-- Windows card -->
+        <div class="rounded-xl border border-navy-200 p-6">
+          <div class="flex items-center gap-3">
+            <svg class="h-8 w-8 text-navy-700" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/>
+            </svg>
+            <h3 class="text-lg font-semibold text-navy-900">Windows</h3>
+          </div>
+          <div id="win-downloads" class="mt-4 space-y-3">
+            <p class="text-sm text-navy-500">Loading...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Homebrew install -->
+      <div class="mt-12 rounded-xl border border-navy-200 bg-navy-50 p-6">
+        <h3 class="text-base font-semibold text-navy-900">Install via Homebrew</h3>
+        <p class="mt-1 text-sm text-navy-500">macOS only. Requires <a href="https://brew.sh" class="text-ocean-700 underline hover:text-ocean-800">Homebrew</a>.</p>
+        <pre class="mt-4 overflow-x-auto rounded-lg bg-navy-900 px-4 py-3 text-sm text-navy-100"><code>brew tap notecove/notecove
+brew install --cask notecove</code></pre>
+      </div>
+
+      <!-- iOS note -->
+      <div class="mt-8 text-center">
+        <p class="text-navy-500">
+          Looking for iOS?
+          <a href="/#signup" class="font-medium text-ocean-600 hover:text-ocean-700">Get early access</a>
+        </p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const DOWNLOADS_URL = '/updates/downloads.json';
+  const BASE_URL = '/updates/';
+
+  interface DownloadEntry {
+    url: string;
+    size: number;
+  }
+
+  interface DownloadsManifest {
+    version: string;
+    releaseDate: string;
+    baseUrl: string;
+    downloads: Record<string, DownloadEntry>;
+  }
+
+  function formatSize(bytes: number): string {
+    if (bytes === 0) return '';
+    const mb = bytes / (1024 * 1024);
+    if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+    return `${Math.round(mb)} MB`;
+  }
+
+  function downloadLink(baseUrl: string, entry: DownloadEntry, label: string): string {
+    const size = formatSize(entry.size);
+    return `<a href="${baseUrl}${entry.url}" class="flex items-center justify-between rounded-lg border border-navy-200 px-4 py-3 text-sm font-medium text-navy-700 transition-colors hover:border-ocean-300 hover:bg-ocean-50">
+      <span>${label}</span>
+      <span class="text-navy-500">${size}</span>
+    </a>`;
+  }
+
+  async function init() {
+    const allDownloadsEl = document.getElementById('all-downloads')!;
+    const allDownloadsLoading = document.getElementById('all-downloads-loading')!;
+    const versionInfo = document.getElementById('version-info')!;
+    const macDownloads = document.getElementById('mac-downloads')!;
+    const linuxDownloads = document.getElementById('linux-downloads')!;
+    const winDownloads = document.getElementById('win-downloads')!;
+
+    let manifest: DownloadsManifest;
+    try {
+      const res = await fetch(DOWNLOADS_URL);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      manifest = await res.json();
+    } catch {
+      allDownloadsLoading.textContent = 'Could not load download information.';
+      return;
+    }
+
+    const baseUrl = manifest.baseUrl || BASE_URL;
+    const dl = manifest.downloads;
+
+    // Version info
+    versionInfo.textContent = `Version ${manifest.version} \u2022 Released ${new Date(manifest.releaseDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`;
+
+    // macOS downloads
+    let macHtml = '';
+    if (dl['mac-arm64']) macHtml += downloadLink(baseUrl, dl['mac-arm64'], 'macOS (Apple Silicon) .dmg');
+    if (dl['mac-x64']) macHtml += downloadLink(baseUrl, dl['mac-x64'], 'macOS (Intel) .dmg');
+    if (dl['mac-universal']) macHtml += downloadLink(baseUrl, dl['mac-universal'], 'macOS (Universal) .dmg');
+    macDownloads.innerHTML = macHtml || '<p class="text-sm text-navy-500">No macOS downloads available.</p>';
+
+    // Linux downloads
+    let linuxHtml = '';
+    if (dl['linux-x64']) linuxHtml += downloadLink(baseUrl, dl['linux-x64'], 'Linux (x64) .AppImage');
+    linuxDownloads.innerHTML = linuxHtml || '<p class="text-sm text-navy-500">No Linux downloads available yet.</p>';
+
+    // Windows downloads
+    let winHtml = '';
+    if (dl['win-x64']) winHtml += downloadLink(baseUrl, dl['win-x64'], 'Windows (x64) .exe');
+    winDownloads.innerHTML = winHtml || '<p class="text-sm text-navy-500">No Windows downloads available yet.</p>';
+
+    allDownloadsLoading.classList.add('hidden');
+    allDownloadsEl.classList.remove('hidden');
+  }
+
+  init();
+</script>

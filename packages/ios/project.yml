@@ -1,0 +1,315 @@
+# NoteCove iOS App
+#
+# To run on a physical device:
+# 1. Get your Team ID from Xcode (Preferences > Accounts > Your Team > Team ID)
+#    Or find it at https://developer.apple.com/account -> Membership -> Team ID
+# 2. Set it below in DEVELOPMENT_TEAM, or set the NC_TEAM_ID environment variable
+# 3. Run: xcodegen generate && open NoteCove.xcodeproj
+#
+# Note: iCloud entitlements require a paid Apple Developer account ($99/year)
+# For free accounts, use the simulator instead.
+
+name: NoteCove
+options:
+  bundleIdPrefix: io.notecove
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "26.2"
+  generateEmptyDirectories: true
+
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    version: 7.0.0
+  zstd:
+    url: https://github.com/awxkee/zstd.swift
+    minorVersion: 1.0.0
+  Argon2Swift:
+    url: https://github.com/tmthecoder/Argon2Swift
+    revision: 53543623fefe68461b7eeea03d7f96677c2fd76d # tag 1.0.4; pinned by revision because it depends on a branch of phc-winner-argon2
+  NoteCoveIntents:
+    path: NoteCoveIntents
+
+targets:
+  NoteCove:
+    type: application
+    platform: iOS
+    preBuildScripts:
+      - script: |
+          # Build iOS bridge JavaScript bundle
+          echo "Building iOS bridge bundle..."
+
+          # Add common pnpm paths to PATH for Xcode environment
+          export PATH="/usr/local/bin:$HOME/.local/share/pnpm:$PATH"
+
+          cd "${PROJECT_DIR}/../shared"
+
+          # Try to find pnpm
+          PNPM_CMD=""
+          if command -v pnpm >/dev/null 2>&1; then
+            PNPM_CMD="pnpm"
+          elif [ -f "$HOME/.local/share/pnpm/pnpm" ]; then
+            PNPM_CMD="$HOME/.local/share/pnpm/pnpm"
+          elif [ -f "/usr/local/bin/pnpm" ]; then
+            PNPM_CMD="/usr/local/bin/pnpm"
+          else
+            echo "error: pnpm not found. Please install pnpm: npm install -g pnpm"
+            exit 1
+          fi
+
+          echo "Using pnpm at: $PNPM_CMD"
+          $PNPM_CMD build:ios
+          $PNPM_CMD build:ios-editor
+
+          # Copy bundle to NoteCove/CRDT/Resources
+          cp -f dist/ios/ios-bridge-bundle.js "${PROJECT_DIR}/NoteCove/CRDT/Resources/ios-bridge-bundle.js"
+          echo "Copied bundle to NoteCove/CRDT/Resources"
+        name: Build iOS Bridge
+        basedOnDependencyAnalysis: false
+      - script: |
+          if which swiftlint >/dev/null; then
+            swiftlint
+          else
+            echo "warning: SwiftLint not installed, download from https://github.com/realm/SwiftLint"
+          fi
+        name: SwiftLint
+        basedOnDependencyAnalysis: false
+    sources:
+      - path: NoteCove
+        excludes:
+          - "**/*.entitlements"
+          - "CRDT/ios-bridge-bundle.js"
+      - path: NoteCove/CRDT/Resources/ios-bridge-bundle.js
+        type: file
+        buildPhase: resources
+      - path: NoteCove/Editor/Resources/ios-editor-bundle.js
+        type: file
+        buildPhase: resources
+      - path: NoteCove/Editor/Resources/ios-editor.html
+        type: file
+        buildPhase: resources
+      - path: NoteCove/Embeddings/vocab.txt
+        type: file
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCove
+        PRODUCT_NAME: NoteCove
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: NoteCove/Info.plist
+        CODE_SIGN_ENTITLEMENTS: NoteCove/NoteCove.entitlements
+        CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION: true
+        DEVELOPMENT_TEAM: "29MP97KQH3"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: false
+        SWIFT_VERSION: "6.0"
+        ENABLE_PREVIEWS: true
+    dependencies:
+      - package: GRDB
+      - package: zstd
+        product: zstd
+      - package: Argon2Swift
+      - package: NoteCoveIntents
+      - target: NoteCoveWidget
+        embed: true
+      - target: NoteCoveShare
+        embed: true
+    entitlements:
+      path: NoteCove/NoteCove.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.io.notecove.NoteCove
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.io.notecove.NoteCove
+        com.apple.developer.icloud-services:
+          - CloudDocuments
+        com.apple.developer.ubiquity-container-identifiers:
+          - iCloud.io.notecove.NoteCove
+        com.apple.developer.siri: true
+
+  NoteCoveWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NoteCoveWidget
+        excludes:
+          - "**/*.entitlements"
+      # Shared types compiled into the widget module
+      - path: NoteCove/Database/Schema.swift
+        type: file
+      - path: NoteCove/Database/SmartFolderQueryBuilder.swift
+        type: file
+      - path: NoteCove/Models/SmartFolder.swift
+        type: file
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCove.widget
+        INFOPLIST_FILE: NoteCoveWidget/Info.plist
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_ENTITLEMENTS: NoteCoveWidget/NoteCoveWidget.entitlements
+        DEVELOPMENT_TEAM: "29MP97KQH3"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "6.0"
+    dependencies:
+      - package: GRDB
+    entitlements:
+      path: NoteCoveWidget/NoteCoveWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.io.notecove.NoteCove
+
+  NoteCoveShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NoteCoveShare
+        excludes:
+          - "**/*.entitlements"
+      # Shared types compiled from the main app into the share extension
+      - path: NoteCove/ShareExtension/PendingShare.swift
+        type: file
+      - path: NoteCove/ShareExtension/ShareContentParser.swift
+        type: file
+      - path: NoteCove/Database/Schema.swift
+        type: file
+      - path: NoteCove/Utilities/AccessibleColors.swift
+        type: file
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCove.share
+        INFOPLIST_FILE: NoteCoveShare/Info.plist
+        MARKETING_VERSION: "1.0.6"
+        CURRENT_PROJECT_VERSION: "106"
+        CODE_SIGN_ENTITLEMENTS: NoteCoveShare/NoteCoveShare.entitlements
+        DEVELOPMENT_TEAM: "29MP97KQH3"
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "6.0"
+    dependencies:
+      - package: GRDB
+    entitlements:
+      path: NoteCoveShare/NoteCoveShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.io.notecove.NoteCove
+
+  NoteCoveShareTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: NoteCoveShareTests
+      # Include share extension sources directly (same pattern as NoteCoveWidgetTests)
+      - path: NoteCoveShare
+        excludes:
+          - "**/*.entitlements"
+          - "**/*.plist"
+          - ShareViewController.swift
+      - path: NoteCove/ShareExtension/PendingShare.swift
+        type: file
+      - path: NoteCove/ShareExtension/ShareContentParser.swift
+        type: file
+      - path: NoteCove/Database/Schema.swift
+        type: file
+      - path: NoteCove/Utilities/AccessibleColors.swift
+        type: file
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveShareTests
+        # These bundles compile the app/extension sources directly and `@testable import` them;
+        # Xcode 27 explicit modules cannot resolve that module name
+        SWIFT_ENABLE_EXPLICIT_MODULES: NO
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
+    dependencies:
+      - package: GRDB
+
+  NoteCoveWidgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: NoteCoveWidgetTests
+      # Include widget sources for testing; exclude the @main bundle entry point and plists
+      - path: NoteCoveWidget
+        excludes:
+          - "**/*.entitlements"
+          - "**/*.plist"
+          - NoteCoveWidgetBundle.swift
+      - path: NoteCove/Database/Schema.swift
+        type: file
+      - path: NoteCove/Database/SmartFolderQueryBuilder.swift
+        type: file
+      - path: NoteCove/Models/SmartFolder.swift
+        type: file
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveWidgetTests
+        # These bundles compile the app/extension sources directly and `@testable import` them;
+        # Xcode 27 explicit modules cannot resolve that module name
+        SWIFT_ENABLE_EXPLICIT_MODULES: NO
+        TEST_HOST: ""
+        BUNDLE_LOADER: ""
+    dependencies:
+      - package: GRDB
+
+  NoteCoveTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: NoteCoveTests
+      - path: NoteCove/CRDT/Resources/ios-bridge-bundle.js
+        type: file
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveTests
+        INFOPLIST_FILE: NoteCoveTests/Info.plist
+    dependencies:
+      - target: NoteCove
+
+  NoteCoveUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: NoteCoveUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.notecove.NoteCoveUITests
+        INFOPLIST_FILE: NoteCoveUITests/Info.plist
+    dependencies:
+      - target: NoteCove
+
+schemes:
+  NoteCove:
+    build:
+      targets:
+        NoteCove: all
+        NoteCoveWidget: all
+        NoteCoveShare: all
+        NoteCoveTests: [test]
+        NoteCoveWidgetTests: [test]
+        NoteCoveShareTests: [test]
+        NoteCoveUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - NoteCoveTests
+        - NoteCoveWidgetTests
+        - NoteCoveShareTests
+        - NoteCoveUITests
+      coverageTargets:
+        - NoteCove
+        - NoteCoveWidget
+        - NoteCoveShare
+      gatherCoverageData: true
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

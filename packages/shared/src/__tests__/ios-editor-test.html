@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>iOS Editor E2E Test Page</title>
+    <style>
+        :root {
+            --text-color: #000;
+            --bg-color: #fff;
+            --border-color: #e0e0e0;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --text-color: #fff;
+                --bg-color: #000;
+                --border-color: #444;
+            }
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg-color);
+            color: var(--text-color);
+        }
+
+        #editor {
+            min-height: 200px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px;
+        }
+
+        /* Date chip styles */
+        .date-chip {
+            background-color: rgba(0, 0, 0, 0.06);
+            color: var(--text-color);
+            padding: 2px 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: inherit;
+            font-style: inherit;
+            text-decoration: inherit;
+            transition: background-color 0.15s ease;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            .date-chip {
+                background-color: rgba(255, 255, 255, 0.12);
+            }
+        }
+
+        .date-chip:hover {
+            background-color: rgba(0, 0, 0, 0.1);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            .date-chip:hover {
+                background-color: rgba(255, 255, 255, 0.18);
+            }
+        }
+
+        /* @mention suggestion popup */
+        .at-suggestion-popup {
+            position: absolute;
+            z-index: 10;
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+            max-height: 300px;
+            overflow-y: auto;
+            min-width: 250px;
+        }
+
+        .at-suggestion-section-header {
+            padding: 8px 12px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: #666;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .at-suggestion-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 12px;
+            cursor: pointer;
+        }
+
+        .at-suggestion-item:hover,
+        .at-suggestion-item.selected {
+            background-color: rgba(0, 122, 255, 0.1);
+        }
+    </style>
+</head>
+<body>
+    <h1>iOS Editor E2E Test Page</h1>
+    <p>This page is used for automated testing of the iOS editor bundle.</p>
+
+    <div id="editor"></div>
+
+    <script>
+        // Mock Swift bridge for testing
+        // NOTE: Must use 'noteCove' — production WKWebView registers as 'noteCove',
+        // not 'tiptap'. Using the wrong name causes all postToSwift calls to silently fail.
+        window.webkit = {
+            messageHandlers: {
+                noteCove: {
+                    postMessage: function(message) {
+                        console.log('[Mock Swift Bridge]', message);
+
+                        // Store messages for test assertions
+                        if (!window.swiftMessages) {
+                            window.swiftMessages = [];
+                        }
+                        window.swiftMessages.push(message);
+
+                        // Auto-respond to fetchChipMetadata with domain-based fallback
+                        // so chip rendering tests work without a real Swift process.
+                        if (message.action === 'fetchChipMetadata' && message.requestId) {
+                            setTimeout(function() {
+                                if (window.iOSEditor) {
+                                    window.iOSEditor.setChipMetadata(message.requestId, null);
+                                }
+                            }, 0);
+                        }
+
+                        // Auto-respond to getMentionUsers with empty array.
+                        // Without a response the mention extension waits 500ms per query,
+                        // which causes a race condition in tests (popup re-appears after
+                        // item selection because the async items() Promise resolves late).
+                        if (message.action === 'getMentionUsers' && message.requestId) {
+                            setTimeout(function() {
+                                if (window.iOSEditor) {
+                                    window.iOSEditor.handleMentionUsersResult(message.requestId, []);
+                                }
+                            }, 0);
+                        }
+                    }
+                }
+            }
+        };
+
+        // Expose iOSEditor for tests
+        window.iOSEditor = null;
+    </script>
+
+    <!-- Load the iOS editor bundle -->
+    <script src="./ios-editor-bundle.js" onerror="console.error('Failed to load bundle')"></script>
+
+    <script>
+        console.log('Test page loaded');
+        console.log('window.NoteCoveEditor:', typeof window.NoteCoveEditor);
+
+        // Initialize editor with test data
+        if (window.NoteCoveEditor) {
+            console.log('NoteCoveEditor found, initializing...');
+            window.iOSEditor = window.NoteCoveEditor;
+
+            // Initialize the editor
+            try {
+                const initResult = window.iOSEditor.init('editor');
+                console.log('Editor initialized:', initResult);
+
+                // Create a test document
+                const testDoc = btoa(new Uint8Array([0, 0])); // Empty Yjs doc
+                window.iOSEditor.loadFromYjs('test-note-id', testDoc, true);
+                console.log('Document loaded');
+            } catch (error) {
+                console.error('Error initializing editor:', error);
+            }
+        } else {
+            console.error('NoteCoveEditor not found on window');
+        }
+    </script>
+</body>
+</html>
