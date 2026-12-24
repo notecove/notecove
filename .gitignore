@@ -151,3 +151,15 @@ headless-release/
 packages/desktop/.headless-sea-build/
 packages/cli/.cli-sea-build/
 .headless-sea-linux-build.*/
+
+# Local notecove instance config (varies per machine)
+.notecove
+
+# Python
+__pycache__/
+
+# wt-manager skill local state (not shared)
+.claude/commands/wt-manager-scripts/tm_state.json
+.claude/commands/wt-manager-scripts/pr_review_state.json
+.claude/commands/wt-manager-scripts/ready_note.md
+.claude/commands/wt-manager-scripts/nudges.log
