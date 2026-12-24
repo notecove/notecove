@@ -1,6 +1,7 @@
 {
   "name": "@notecove/mpc-native",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "description": "Native macOS addon for MultipeerConnectivity MPC peer sync",
   "main": "build/Release/mpc_addon.node",
   "types": "src/index.d.ts",

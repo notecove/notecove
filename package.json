@@ -3,8 +3,8 @@
   "version": "1.5.0",
   "private": true,
   "description": "Cross-platform notes application with offline-first CRDT synchronization",
-  "author": "NoteCove Contributors",
-  "license": "UNLICENSED",
+  "author": "Riley Csillag",
+  "license": "Apache-2.0",
   "packageManager": "pnpm@12.5.1",
   "engines": {
     "node": ">=18.0.0",

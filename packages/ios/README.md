@@ -180,4 +180,4 @@ pnpm build:ios-editor
 
 ## License
 
-Copyright © 2024 NoteCove. All rights reserved.
+Copyright © 2024 Riley Csillag. Licensed under the Apache License, Version 2.0. See `LICENSE` at the repo root.

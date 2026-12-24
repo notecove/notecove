@@ -4,11 +4,11 @@
   "description": "NoteCove Desktop App (Electron)",
   "main": "dist-electron/main/index.js",
   "author": {
-    "name": "NoteCove Contributors",
+    "name": "Riley Csillag",
     "email": "hello@notecove.io"
   },
   "homepage": "https://notecove.io",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "private": true,
   "scripts": {
     "predev": "node scripts/ensure-electron.mjs",

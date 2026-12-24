@@ -1,6 +1,7 @@
 {
   "name": "@notecove/mac-tabs",
   "version": "1.0.0",
+  "license": "Apache-2.0",
   "description": "Native macOS addon to switch browser-style window tabs by index",
   "main": "build/Release/mac_tabs.node",
   "types": "src/index.d.ts",

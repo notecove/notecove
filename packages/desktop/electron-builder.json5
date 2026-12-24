@@ -1,7 +1,7 @@
 {
   "appId": "com.notecove.desktop",
   "productName": "NoteCove",
-  "copyright": "Copyright © 2025 NoteCove Contributors",
+  "copyright": "Copyright © 2025 Riley Csillag",
   // Disable electron-builder's own automatic npmRebuild: its default
   // @electron/rebuild pass covers every native module in node_modules,
   // including @mongodb-js/zstd — which has no viable from-source build via its
@@ -353,7 +353,7 @@
     "category": "Utility",
     "icon": "build/icon.png",
     "artifactName": "${productName}-${version}-${arch}.${ext}",
-    "maintainer": "NoteCove Contributors <hello@notecove.io>",
+    "maintainer": "Riley Csillag <hello@notecove.io>",
     "vendor": "NoteCove"
   }
 }
