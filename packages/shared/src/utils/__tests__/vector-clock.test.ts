@@ -9,8 +9,10 @@ import {
   isNewerOrConcurrent,
   serializeVectorClock,
   deserializeVectorClock,
+  toSimpleVectorClock,
   type VectorClock,
 } from '../vector-clock.js';
+import type { VectorClock as StorageVectorClock } from '../../storage/storage-types.js';
 
 describe('Vector Clock Utilities', () => {
   describe('incrementVectorClock', () => {
@@ -311,6 +313,32 @@ describe('Vector Clock Utilities', () => {
       const deserialized = deserializeVectorClock(serialized);
 
       expect(deserialized).toEqual(original);
+    });
+  });
+
+  describe('toSimpleVectorClock', () => {
+    it('projects sequence numbers out of the rich storage vector clock', () => {
+      const rich: StorageVectorClock = {
+        'desktop-1': { sequence: 42, offset: 1000, file: 'log-0001.jsonl' },
+        'ios-1': { sequence: 17, offset: 500, file: 'log-0002.jsonl' },
+      };
+
+      expect(toSimpleVectorClock(rich)).toEqual({
+        'desktop-1': 42,
+        'ios-1': 17,
+      });
+    });
+
+    it('returns an empty clock for an empty storage vector clock', () => {
+      expect(toSimpleVectorClock({})).toEqual({});
+    });
+
+    it('ignores offset and file, keeping only sequence', () => {
+      const rich: StorageVectorClock = {
+        'desktop-1': { sequence: 1, offset: 999999, file: 'irrelevant.jsonl' },
+      };
+
+      expect(toSimpleVectorClock(rich)).toEqual({ 'desktop-1': 1 });
     });
   });
 });

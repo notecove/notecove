@@ -8,6 +8,12 @@
  * Used for:
  * - Deletion log entries (detecting resurrection after cross-SD moves)
  * - CRDT operations (tracking causality for conflict resolution)
+ *
+ * Note: this is a different, simpler shape than the storage layer's
+ * `VectorClock` (storage-types.ts, aliased as `StorageVectorClock` at
+ * call sites), which additionally tracks each instance's append-log file
+ * and byte offset for fast CRDT reload. Use toSimpleVectorClock() below to
+ * project the storage shape down to this one, e.g. for delivery gating.
  */
 
 /**
@@ -15,6 +21,29 @@
  * Example: { "desktop-abc123": 42, "ios-def456": 17 }
  */
 export type VectorClock = Record<string, number>;
+
+/**
+ * Project the storage layer's richer per-instance vector clock (sequence +
+ * append-log file/offset, used for fast CRDT reload - see VectorClock in
+ * storage-types.ts) down to the simple instance-to-sequence VectorClock
+ * above. Needed wherever a cached storage vector clock (e.g. a
+ * *_sync_state table's vector_clock column) must be compared using the
+ * simple-shape logic in this file, such as evaluateChatDeliveryGate in
+ * chat-delivery-gate.ts.
+ *
+ * @example
+ * const rich = { "desktop-1": { sequence: 42, offset: 1000, file: "log-0001.jsonl" } };
+ * toSimpleVectorClock(rich) === { "desktop-1": 42 }
+ */
+export function toSimpleVectorClock(
+  storageVectorClock: Record<string, { sequence: number }>
+): VectorClock {
+  const simple: VectorClock = {};
+  for (const [instanceId, entry] of Object.entries(storageVectorClock)) {
+    simple[instanceId] = entry.sequence;
+  }
+  return simple;
+}
 
 /**
  * Increment the sequence for a specific instance in a vector clock

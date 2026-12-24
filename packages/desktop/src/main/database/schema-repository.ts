@@ -183,6 +183,13 @@ export class SchemaRepository {
 
     // Notification rules (v56) - local-only, never synced
     await this.adapter.exec(SCHEMA_SQL.notificationRules);
+
+    // Chat channels (v58) - gh#131
+    await this.adapter.exec(SCHEMA_SQL.chatChannelSyncState);
+    await this.adapter.exec(SCHEMA_SQL.chatChannels);
+    await this.adapter.exec(SCHEMA_SQL.chatMessages);
+    await this.adapter.exec(SCHEMA_SQL.chatMessageReplies);
+    await this.adapter.exec(SCHEMA_SQL.chatMessageReactions);
   }
 
   /**
@@ -472,6 +479,11 @@ export class SchemaRepository {
     // Migration v56 -> v57: Add broken column to notification_rules
     if (fromVersion < 57) {
       await this.migrateToVersion57();
+    }
+
+    // Migration v57 -> v58: Add chat channel tables (gh#131)
+    if (fromVersion < 58) {
+      await this.migrateToVersion58();
     }
   }
 
@@ -1667,6 +1679,23 @@ export class SchemaRepository {
     );
 
     await this.recordVersion(51, 'Added attachments_fts for attachment browsing/search');
+  }
+
+  /**
+   * Migration v57 -> v58:
+   * - Create chat_channel_sync_state, chat_channels, chat_messages,
+   *   chat_message_replies and chat_message_reactions tables (gh#131 chat channels)
+   */
+  private async migrateToVersion58(): Promise<void> {
+    console.log('[Database] Migrating to v58: Adding chat channel tables');
+
+    await this.adapter.exec(SCHEMA_SQL.chatChannelSyncState);
+    await this.adapter.exec(SCHEMA_SQL.chatChannels);
+    await this.adapter.exec(SCHEMA_SQL.chatMessages);
+    await this.adapter.exec(SCHEMA_SQL.chatMessageReplies);
+    await this.adapter.exec(SCHEMA_SQL.chatMessageReactions);
+
+    await this.recordVersion(58, 'Added chat channel tables (gh#131)');
   }
 
   // ===========================================================================

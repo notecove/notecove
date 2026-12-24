@@ -105,6 +105,136 @@ describe('SqliteDatabase - Schema', () => {
     });
   });
 
+  describe('chat channel tables (v58)', () => {
+    const chatTables = [
+      'chat_channel_sync_state',
+      'chat_channels',
+      'chat_messages',
+      'chat_message_replies',
+      'chat_message_reactions',
+    ];
+
+    it('creates chat_channels with the expected columns on a fresh database', async () => {
+      const columns = await ctx.db
+        .getAdapter()
+        .all<{ name: string }>("PRAGMA table_info('chat_channels')");
+
+      expect(columns.map((c) => c.name)).toEqual(
+        expect.arrayContaining([
+          'id',
+          'sd_id',
+          'name',
+          'participants_json',
+          'pinned_link_id',
+          'deleted',
+          'purged',
+          'created',
+          'modified',
+        ])
+      );
+    });
+
+    it('creates chat_messages with the expected columns on a fresh database', async () => {
+      const columns = await ctx.db
+        .getAdapter()
+        .all<{ name: string }>("PRAGMA table_info('chat_messages')");
+
+      expect(columns.map((c) => c.name)).toEqual(
+        expect.arrayContaining([
+          'id',
+          'channel_id',
+          'author_id',
+          'author_name',
+          'author_handle',
+          'content',
+          'content_json',
+          'created',
+          'modified',
+          'edited_at',
+          'deleted',
+          'deleted_at',
+        ])
+      );
+    });
+
+    it('creates chat_message_replies with the expected columns on a fresh database', async () => {
+      const columns = await ctx.db
+        .getAdapter()
+        .all<{ name: string }>("PRAGMA table_info('chat_message_replies')");
+
+      expect(columns.map((c) => c.name)).toEqual(
+        expect.arrayContaining([
+          'id',
+          'message_id',
+          'author_id',
+          'author_name',
+          'author_handle',
+          'content',
+          'content_json',
+          'created',
+          'modified',
+        ])
+      );
+    });
+
+    it('creates chat_message_reactions with the expected columns on a fresh database', async () => {
+      const columns = await ctx.db
+        .getAdapter()
+        .all<{ name: string }>("PRAGMA table_info('chat_message_reactions')");
+
+      expect(columns.map((c) => c.name)).toEqual(
+        expect.arrayContaining([
+          'id',
+          'target_type',
+          'target_id',
+          'emoji',
+          'author_id',
+          'author_name',
+          'created',
+        ])
+      );
+    });
+
+    it('creates chat_channel_sync_state with the expected columns on a fresh database', async () => {
+      const columns = await ctx.db
+        .getAdapter()
+        .all<{ name: string }>("PRAGMA table_info('chat_channel_sync_state')");
+
+      expect(columns.map((c) => c.name)).toEqual(
+        expect.arrayContaining([
+          'channel_id',
+          'sd_id',
+          'vector_clock',
+          'document_state',
+          'updated_at',
+        ])
+      );
+    });
+
+    it('adds the chat channel tables to a database recorded at v57, which predates them', async () => {
+      const adapter = ctx.db.getAdapter();
+      for (const table of chatTables) {
+        await adapter.exec(`DROP TABLE ${table}`);
+      }
+      await adapter.exec('DELETE FROM schema_version WHERE version = 58');
+      await ctx.db.close();
+
+      const reopened = new SqliteDatabase(new BetterSqliteAdapter(ctx.dbPath));
+      await reopened.initialize();
+      ctx = { db: reopened, dbPath: ctx.dbPath };
+
+      for (const table of chatTables) {
+        const columns = await reopened
+          .getAdapter()
+          .all<{ name: string }>(`PRAGMA table_info('${table}')`);
+        expect(columns.length).toBeGreaterThan(0);
+      }
+
+      const version = await reopened.getCurrentVersion();
+      expect(version).toBeGreaterThanOrEqual(58);
+    });
+  });
+
   describe('Transactions', () => {
     it('should commit transaction on success', async () => {
       await ctx.db.transaction(async () => {

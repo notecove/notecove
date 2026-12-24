@@ -1,0 +1,360 @@
+/**
+ * Chat Channel Repository
+ * Handles chat channel, message, reply, and reaction cache operations.
+ * Mirrors CommentRepository's structure, with an added channel level above
+ * messages (channel -> message -> reply/reaction, vs. thread -> reply/reaction).
+ */
+
+import type {
+  DatabaseAdapter,
+  ChatChannelCache,
+  ChatMessageCache,
+  ChatMessageReplyCache,
+  ChatMessageReactionCache,
+  EntityId,
+} from '@notecove/shared';
+
+export class ChatChannelRepository {
+  constructor(private readonly adapter: DatabaseAdapter) {}
+
+  // Channel Operations
+
+  async upsertChannel(channel: ChatChannelCache): Promise<void> {
+    await this.adapter.exec(
+      `INSERT INTO chat_channels (
+        id, sd_id, name, participants_json, pinned_link_id,
+        deleted, purged, created, modified
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        sd_id = excluded.sd_id,
+        name = excluded.name,
+        participants_json = excluded.participants_json,
+        pinned_link_id = excluded.pinned_link_id,
+        deleted = excluded.deleted,
+        purged = excluded.purged,
+        created = excluded.created,
+        modified = excluded.modified`,
+      [
+        channel.id,
+        channel.sdId,
+        channel.name,
+        channel.participantsJson,
+        channel.pinnedLinkId,
+        channel.deleted ? 1 : 0,
+        channel.purged ? 1 : 0,
+        channel.created,
+        channel.modified,
+      ]
+    );
+  }
+
+  async getChannel(channelId: EntityId): Promise<ChatChannelCache | null> {
+    const row = await this.adapter.get<ChannelRow>('SELECT * FROM chat_channels WHERE id = ?', [
+      channelId,
+    ]);
+
+    return row ? this.mapChannelRow(row) : null;
+  }
+
+  async getChannelsForSD(
+    sdId: string,
+    options?: { includeDeleted?: boolean }
+  ): Promise<ChatChannelCache[]> {
+    const includeDeleted = options?.includeDeleted ?? false;
+    const sql = includeDeleted
+      ? 'SELECT * FROM chat_channels WHERE sd_id = ? ORDER BY created ASC'
+      : 'SELECT * FROM chat_channels WHERE sd_id = ? AND deleted = 0 ORDER BY created ASC';
+    const rows = await this.adapter.all<ChannelRow>(sql, [sdId]);
+
+    return rows.map((row) => this.mapChannelRow(row));
+  }
+
+  async deleteChannel(channelId: EntityId): Promise<void> {
+    await this.adapter.exec('DELETE FROM chat_channels WHERE id = ?', [channelId]);
+  }
+
+  private mapChannelRow(row: ChannelRow): ChatChannelCache {
+    return {
+      id: row.id,
+      sdId: row.sd_id,
+      name: row.name,
+      participantsJson: row.participants_json,
+      pinnedLinkId: row.pinned_link_id,
+      deleted: row.deleted === 1,
+      purged: row.purged === 1,
+      created: row.created,
+      modified: row.modified,
+    };
+  }
+
+  // Message Operations
+
+  async upsertMessage(message: ChatMessageCache): Promise<void> {
+    await this.adapter.exec(
+      `INSERT INTO chat_messages (
+        id, channel_id, author_id, author_name, author_handle, content, content_json,
+        created, modified, edited_at, deleted, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        channel_id = excluded.channel_id,
+        author_id = excluded.author_id,
+        author_name = excluded.author_name,
+        author_handle = excluded.author_handle,
+        content = excluded.content,
+        content_json = excluded.content_json,
+        created = excluded.created,
+        modified = excluded.modified,
+        edited_at = excluded.edited_at,
+        deleted = excluded.deleted,
+        deleted_at = excluded.deleted_at`,
+      [
+        message.id,
+        message.channelId,
+        message.authorId,
+        message.authorName,
+        message.authorHandle,
+        message.content,
+        message.contentJson,
+        message.created,
+        message.modified,
+        message.editedAt,
+        message.deleted ? 1 : 0,
+        message.deletedAt,
+      ]
+    );
+  }
+
+  async getMessage(messageId: EntityId): Promise<ChatMessageCache | null> {
+    const row = await this.adapter.get<MessageRow>('SELECT * FROM chat_messages WHERE id = ?', [
+      messageId,
+    ]);
+
+    return row ? this.mapMessageRow(row) : null;
+  }
+
+  async getMessagesForChannel(channelId: EntityId): Promise<ChatMessageCache[]> {
+    const rows = await this.adapter.all<MessageRow>(
+      'SELECT * FROM chat_messages WHERE channel_id = ? ORDER BY created ASC',
+      [channelId]
+    );
+
+    return rows.map((row) => this.mapMessageRow(row));
+  }
+
+  async deleteMessage(messageId: EntityId): Promise<void> {
+    await this.adapter.exec('DELETE FROM chat_messages WHERE id = ?', [messageId]);
+  }
+
+  async deleteMessagesForChannel(channelId: EntityId): Promise<void> {
+    await this.adapter.exec('DELETE FROM chat_messages WHERE channel_id = ?', [channelId]);
+  }
+
+  private mapMessageRow(row: MessageRow): ChatMessageCache {
+    return {
+      id: row.id,
+      channelId: row.channel_id,
+      authorId: row.author_id,
+      authorName: row.author_name,
+      authorHandle: row.author_handle,
+      content: row.content,
+      contentJson: row.content_json ?? null,
+      created: row.created,
+      modified: row.modified,
+      editedAt: row.edited_at,
+      deleted: row.deleted === 1,
+      deletedAt: row.deleted_at,
+    };
+  }
+
+  // Reply Operations
+
+  async upsertReply(reply: ChatMessageReplyCache): Promise<void> {
+    await this.adapter.exec(
+      `INSERT INTO chat_message_replies (
+        id, message_id, author_id, author_name, author_handle, content, content_json, created, modified
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        message_id = excluded.message_id,
+        author_id = excluded.author_id,
+        author_name = excluded.author_name,
+        author_handle = excluded.author_handle,
+        content = excluded.content,
+        content_json = excluded.content_json,
+        created = excluded.created,
+        modified = excluded.modified`,
+      [
+        reply.id,
+        reply.messageId,
+        reply.authorId,
+        reply.authorName,
+        reply.authorHandle,
+        reply.content,
+        reply.contentJson,
+        reply.created,
+        reply.modified,
+      ]
+    );
+  }
+
+  async getReply(replyId: EntityId): Promise<ChatMessageReplyCache | null> {
+    const row = await this.adapter.get<ReplyRow>(
+      'SELECT * FROM chat_message_replies WHERE id = ?',
+      [replyId]
+    );
+
+    return row ? this.mapReplyRow(row) : null;
+  }
+
+  async getRepliesForMessage(messageId: EntityId): Promise<ChatMessageReplyCache[]> {
+    const rows = await this.adapter.all<ReplyRow>(
+      'SELECT * FROM chat_message_replies WHERE message_id = ? ORDER BY created ASC',
+      [messageId]
+    );
+
+    return rows.map((row) => this.mapReplyRow(row));
+  }
+
+  async deleteReply(replyId: EntityId): Promise<void> {
+    await this.adapter.exec('DELETE FROM chat_message_replies WHERE id = ?', [replyId]);
+  }
+
+  async deleteRepliesForMessage(messageId: EntityId): Promise<void> {
+    await this.adapter.exec('DELETE FROM chat_message_replies WHERE message_id = ?', [messageId]);
+  }
+
+  private mapReplyRow(row: ReplyRow): ChatMessageReplyCache {
+    return {
+      id: row.id,
+      messageId: row.message_id,
+      authorId: row.author_id,
+      authorName: row.author_name,
+      authorHandle: row.author_handle,
+      content: row.content,
+      contentJson: row.content_json ?? null,
+      created: row.created,
+      modified: row.modified,
+    };
+  }
+
+  // Reaction Operations
+
+  async upsertReaction(reaction: ChatMessageReactionCache): Promise<void> {
+    await this.adapter.exec(
+      `INSERT INTO chat_message_reactions (
+        id, target_type, target_id, emoji, author_id, author_name, created
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        target_type = excluded.target_type,
+        target_id = excluded.target_id,
+        emoji = excluded.emoji,
+        author_id = excluded.author_id,
+        author_name = excluded.author_name,
+        created = excluded.created`,
+      [
+        reaction.id,
+        reaction.targetType,
+        reaction.targetId,
+        reaction.emoji,
+        reaction.authorId,
+        reaction.authorName,
+        reaction.created,
+      ]
+    );
+  }
+
+  async getReaction(reactionId: EntityId): Promise<ChatMessageReactionCache | null> {
+    const row = await this.adapter.get<ReactionRow>(
+      'SELECT * FROM chat_message_reactions WHERE id = ?',
+      [reactionId]
+    );
+
+    return row ? this.mapReactionRow(row) : null;
+  }
+
+  async getReactionsForTarget(
+    targetType: 'message' | 'reply',
+    targetId: EntityId
+  ): Promise<ChatMessageReactionCache[]> {
+    const rows = await this.adapter.all<ReactionRow>(
+      'SELECT * FROM chat_message_reactions WHERE target_type = ? AND target_id = ? ORDER BY created ASC',
+      [targetType, targetId]
+    );
+
+    return rows.map((row) => this.mapReactionRow(row));
+  }
+
+  async deleteReaction(reactionId: EntityId): Promise<void> {
+    await this.adapter.exec('DELETE FROM chat_message_reactions WHERE id = ?', [reactionId]);
+  }
+
+  async deleteReactionsForTarget(
+    targetType: 'message' | 'reply',
+    targetId: EntityId
+  ): Promise<void> {
+    await this.adapter.exec(
+      'DELETE FROM chat_message_reactions WHERE target_type = ? AND target_id = ?',
+      [targetType, targetId]
+    );
+  }
+
+  private mapReactionRow(row: ReactionRow): ChatMessageReactionCache {
+    return {
+      id: row.id,
+      targetType: row.target_type as 'message' | 'reply',
+      targetId: row.target_id,
+      emoji: row.emoji,
+      authorId: row.author_id,
+      authorName: row.author_name,
+      created: row.created,
+    };
+  }
+}
+
+interface ChannelRow {
+  id: string;
+  sd_id: string;
+  name: string;
+  participants_json: string;
+  pinned_link_id: string | null;
+  deleted: number;
+  purged: number;
+  created: number;
+  modified: number;
+}
+
+interface MessageRow {
+  id: string;
+  channel_id: string;
+  author_id: string;
+  author_name: string;
+  author_handle: string;
+  content: string;
+  content_json: string | null;
+  created: number;
+  modified: number;
+  edited_at: number | null;
+  deleted: number;
+  deleted_at: number | null;
+}
+
+interface ReplyRow {
+  id: string;
+  message_id: string;
+  author_id: string;
+  author_name: string;
+  author_handle: string;
+  content: string;
+  content_json: string | null;
+  created: number;
+  modified: number;
+}
+
+interface ReactionRow {
+  id: string;
+  target_type: string;
+  target_id: string;
+  emoji: string;
+  author_id: string;
+  author_name: string;
+  created: number;
+}

@@ -60,6 +60,8 @@ import { SmartFolderSyncStateRepository } from './smart-folder-sync-state-reposi
 import { SmartFolderRepository } from './smart-folder-repository';
 import { ReferenceRepository } from './reference-repository';
 import { ReferenceSyncStateRepository } from './reference-sync-state-repository';
+import { ChatChannelRepository } from './chat-channel-repository';
+import { ChatChannelSyncStateRepository } from './chat-channel-sync-state-repository';
 import { PomodoroRepository } from './pomodoro-repository';
 import { PeerPendingUpdatesRepository } from './peer-pending-updates-repository';
 import { PendingSdDeletionsRepository } from './pending-sd-deletions-repository';
@@ -91,6 +93,8 @@ export class SqliteDatabase implements Database {
   private readonly smartFolderRepo: SmartFolderRepository;
   private readonly referenceRepo: ReferenceRepository;
   private readonly referenceSyncStateRepo: ReferenceSyncStateRepository;
+  private readonly chatChannelRepo: ChatChannelRepository;
+  private readonly chatChannelSyncStateRepo: ChatChannelSyncStateRepository;
   private readonly pomodoroRepo: PomodoroRepository;
   private readonly peerPendingUpdatesRepo: PeerPendingUpdatesRepository;
   private readonly pendingSdDeletionsRepo: PendingSdDeletionsRepository;
@@ -122,6 +126,8 @@ export class SqliteDatabase implements Database {
     this.smartFolderRepo = new SmartFolderRepository(adapter);
     this.referenceRepo = new ReferenceRepository(adapter);
     this.referenceSyncStateRepo = new ReferenceSyncStateRepository(adapter);
+    this.chatChannelRepo = new ChatChannelRepository(adapter);
+    this.chatChannelSyncStateRepo = new ChatChannelSyncStateRepository(adapter);
     this.pomodoroRepo = new PomodoroRepository(adapter);
     this.peerPendingUpdatesRepo = new PeerPendingUpdatesRepository(adapter);
     this.pendingSdDeletionsRepo = new PendingSdDeletionsRepository(adapter);
@@ -958,6 +964,21 @@ export class SqliteDatabase implements Database {
    */
   getReferenceSyncStateRepository(): ReferenceSyncStateRepository {
     return this.referenceSyncStateRepo;
+  }
+
+  /**
+   * Get the chat channel repository for direct access
+   * Used by IPC handlers and chat channel sync for channel/message/reply/reaction cache CRUD
+   */
+  getChatChannelRepository(): ChatChannelRepository {
+    return this.chatChannelRepo;
+  }
+
+  /**
+   * Get the chat channel sync state repository for CRDT snapshot management
+   */
+  getChatChannelSyncStateRepository(): ChatChannelSyncStateRepository {
+    return this.chatChannelSyncStateRepo;
   }
 
   // ===========================================================================

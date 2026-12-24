@@ -629,6 +629,89 @@ export interface FaviconCache {
 }
 
 /**
+ * Chat channel cache entry
+ * Cached data extracted from ChannelDoc (metadata) for fast access
+ * @see gh#131
+ */
+export interface ChatChannelCache {
+  id: EntityId;
+  sdId: string;
+  name: string;
+  /** JSON-serialized array of participant ids */
+  participantsJson: string;
+  pinnedLinkId: string | null;
+  deleted: boolean;
+  purged: boolean;
+  created: number;
+  modified: number;
+}
+
+/**
+ * Chat message cache entry
+ * @see gh#131
+ */
+export interface ChatMessageCache {
+  id: EntityId;
+  channelId: EntityId;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  /** Serialized ProseMirror doc for rich messages; null for plain-text messages */
+  contentJson: string | null;
+  created: number;
+  modified: number;
+  editedAt: number | null;
+  deleted: boolean;
+  deletedAt: number | null;
+}
+
+/**
+ * Chat message reply cache entry
+ * @see gh#131
+ */
+export interface ChatMessageReplyCache {
+  id: EntityId;
+  messageId: EntityId;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  /** Serialized ProseMirror doc for rich replies; null for plain-text replies */
+  contentJson: string | null;
+  created: number;
+  modified: number;
+}
+
+/**
+ * Chat message reaction cache entry
+ * @see gh#131
+ */
+export interface ChatMessageReactionCache {
+  id: EntityId;
+  targetType: 'message' | 'reply';
+  targetId: EntityId;
+  emoji: string;
+  authorId: string;
+  authorName: string;
+  created: number;
+}
+
+/**
+ * Chat channel sync state (cached CRDT doc state + vector clock for fast loading)
+ * Follows the same pattern as ReferenceSyncState.
+ * @see gh#131
+ */
+export interface ChatChannelSyncState {
+  channelId: EntityId;
+  sdId: string;
+  /** JSON: { [instanceId]: { sequence, offset, file } } */
+  vectorClock: string;
+  documentState: Uint8Array;
+  updatedAt: number;
+}
+
+/**
  * Thumbnail cache entry
  * Caches thumbnails for oEmbed unfurl cards
  * @see plans/oembed-link-unfurling/PLAN-PHASE-1.md
@@ -698,7 +781,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 57;
+export const SCHEMA_VERSION = 58;
 
 /**
  * SQL schema definitions
@@ -1849,5 +1932,113 @@ export const SCHEMA_SQL = {
       created_at         INTEGER  NOT NULL,
       updated_at         INTEGER  NOT NULL
     );
+  `,
+
+  /**
+   * Chat channel sync state (v58): cached CRDT doc state + vector clock for
+   * fast loading, mirroring reference_sync_state. vector_clock stores the
+   * rich per-instance { sequence, offset, file } shape (see VectorClock in
+   * storage-types.ts) - project it down with toSimpleVectorClock() before
+   * comparing it against the simple delivery-gating VectorClock.
+   * @see gh#131
+   */
+  chatChannelSyncState: `
+    CREATE TABLE IF NOT EXISTS chat_channel_sync_state (
+      channel_id      TEXT     NOT NULL,
+      sd_id           TEXT     NOT NULL,
+      vector_clock    TEXT     NOT NULL,
+      document_state  BLOB     NOT NULL,
+      updated_at      INTEGER  NOT NULL,
+      PRIMARY KEY (channel_id, sd_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_chat_channel_sync_state_sd_id ON chat_channel_sync_state(sd_id);
+    CREATE INDEX IF NOT EXISTS idx_chat_channel_sync_state_updated_at ON chat_channel_sync_state(updated_at);
+  `,
+
+  /**
+   * Chat channel cache (v58): mirrors ChannelMetadata from ChannelDoc.
+   * purged mirrors projects.purged - set on hard delete, alongside deleted.
+   * @see gh#131
+   */
+  chatChannels: `
+    CREATE TABLE IF NOT EXISTS chat_channels (
+      id                  TEXT     PRIMARY KEY,
+      sd_id               TEXT     NOT NULL,
+      name                TEXT     NOT NULL,
+      participants_json   TEXT     NOT NULL DEFAULT '[]',
+      pinned_link_id      TEXT,
+      deleted             INTEGER  NOT NULL DEFAULT 0,
+      purged              INTEGER  NOT NULL DEFAULT 0,
+      created             INTEGER  NOT NULL,
+      modified            INTEGER  NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_chat_channels_sd_id ON chat_channels(sd_id);
+    CREATE INDEX IF NOT EXISTS idx_chat_channels_deleted ON chat_channels(deleted);
+  `,
+
+  /**
+   * Chat messages cache (v58): mirrors ChannelMessage from ChannelDoc.
+   * @see gh#131
+   */
+  chatMessages: `
+    CREATE TABLE IF NOT EXISTS chat_messages (
+      id            TEXT     PRIMARY KEY,
+      channel_id    TEXT     NOT NULL,
+      author_id     TEXT     NOT NULL,
+      author_name   TEXT     NOT NULL,
+      author_handle TEXT     NOT NULL,
+      content       TEXT     NOT NULL,
+      content_json  TEXT,
+      created       INTEGER  NOT NULL,
+      modified      INTEGER  NOT NULL,
+      edited_at     INTEGER,
+      deleted       INTEGER  NOT NULL DEFAULT 0,
+      deleted_at    INTEGER,
+      FOREIGN KEY (channel_id) REFERENCES chat_channels(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_chat_messages_channel_id ON chat_messages(channel_id);
+  `,
+
+  /**
+   * Chat message replies cache (v58): mirrors ChannelReply from ChannelDoc.
+   * @see gh#131
+   */
+  chatMessageReplies: `
+    CREATE TABLE IF NOT EXISTS chat_message_replies (
+      id            TEXT     PRIMARY KEY,
+      message_id    TEXT     NOT NULL,
+      author_id     TEXT     NOT NULL,
+      author_name   TEXT     NOT NULL,
+      author_handle TEXT     NOT NULL,
+      content       TEXT     NOT NULL,
+      content_json  TEXT,
+      created       INTEGER  NOT NULL,
+      modified      INTEGER  NOT NULL,
+      FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_chat_message_replies_message_id ON chat_message_replies(message_id);
+  `,
+
+  /**
+   * Chat message reactions cache (v58): mirrors ChannelReaction from ChannelDoc.
+   * target_type is 'message' or 'reply', so no single FK applies.
+   * @see gh#131
+   */
+  chatMessageReactions: `
+    CREATE TABLE IF NOT EXISTS chat_message_reactions (
+      id            TEXT     PRIMARY KEY,
+      target_type   TEXT     NOT NULL CHECK(target_type IN ('message', 'reply')),
+      target_id     TEXT     NOT NULL,
+      emoji         TEXT     NOT NULL,
+      author_id     TEXT     NOT NULL,
+      author_name   TEXT     NOT NULL,
+      created       INTEGER  NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_chat_message_reactions_target ON chat_message_reactions(target_type, target_id);
   `,
 };
