@@ -47,5 +47,16 @@ describe('entity-registry', () => {
       const types: ActivityItemType[] = SYNCABLE_ENTITY_TYPES.map((e) => e.type);
       expect(types.length).toBeGreaterThan(0);
     });
+
+    it('should register chatChannel as a non-singleton per-item CRDT, like reference', () => {
+      const chatChannel = SYNCABLE_ENTITY_TYPES.find((e) => e.type === 'chatChannel');
+      expect(chatChannel).toBeDefined();
+      expect(chatChannel?.singleton).toBe(false);
+      expect(chatChannel?.storagePath).toBe('chat-channels');
+      expect(chatChannel?.expectedSyncTestFiles).toEqual([
+        'channel-sync.spec.ts',
+        'cross-machine-sloppy-channel-sync.spec.ts',
+      ]);
+    });
   });
 });

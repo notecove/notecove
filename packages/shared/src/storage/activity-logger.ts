@@ -27,7 +27,8 @@ export type ItemType =
   | 'virtual-folder'
   | 'media-note'
   | 'media-task'
-  | 'reference';
+  | 'reference'
+  | 'chatChannel';
 
 /** A dropped-entry record, as persisted to the sidecar file (see getDroppedLogPath()). */
 export interface DroppedActivityRecord {
@@ -98,6 +99,7 @@ const KNOWN_ITEM_TYPES = new Set([
   'media-note',
   'media-task',
   'reference',
+  'chatChannel',
 ]);
 
 /**

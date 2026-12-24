@@ -54,6 +54,16 @@ NoteCove uses a file-based CRDT storage system designed for reliable sync across
 │       └── attachments/
 │           ├── {attachmentId}.meta.json
 │           └── {attachmentId}.{ext}
+├── chat-channels/
+│   └── {first}/{second}/{channelId}/  # Two-level sharding: first=channelId[0], second=channelId[1]
+│       ├── logs/
+│       │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
+│       │   └── {profileId}.{instanceId}.{timestamp}.crdtlog.zst
+│       ├── snapshots/
+│       │   └── {profileId}.{instanceId}.{timestamp}.snapshot.zst
+│       └── attachments/
+│           ├── {attachmentId}.meta.json
+│           └── {attachmentId}.{ext}
 ├── folders/                        # Singleton (one CRDT doc per SD)
 │   ├── logs/
 │   │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
@@ -353,14 +363,15 @@ Plain text, one entry per line. Each instance writes only to its own log file.
 
 #### Item Types
 
-| Item Type    | Description                        | Item ID Format   | Example Entry                           |
-| ------------ | ---------------------------------- | ---------------- | --------------------------------------- |
-| `note`       | Note CRDT update                   | Note ID (base32) | `note\|a1b2c3...\|1`                    |
-| `task`       | Task CRDT update                   | Task ID (base32) | `task\|z9y8x7...\|1`                    |
-| `folder`     | Folder tree update (singleton)     | `0`              | `folder\|0\|1`                          |
-| `project`    | Projects config update (singleton) | `0`              | `project\|0\|1`                         |
-| `media-note` | Media attached to note             | Note ID          | `media-note\|a1b2c3...\|{attachmentId}` |
-| `media-task` | Media attached to task             | Task ID          | `media-task\|z9y8x7...\|{attachmentId}` |
+| Item Type     | Description                        | Item ID Format      | Example Entry                           |
+| ------------- | ---------------------------------- | ------------------- | --------------------------------------- |
+| `note`        | Note CRDT update                   | Note ID (base32)    | `note\|a1b2c3...\|1`                    |
+| `task`        | Task CRDT update                   | Task ID (base32)    | `task\|z9y8x7...\|1`                    |
+| `folder`      | Folder tree update (singleton)     | `0`                 | `folder\|0\|1`                          |
+| `project`     | Projects config update (singleton) | `0`                 | `project\|0\|1`                         |
+| `media-note`  | Media attached to note             | Note ID             | `media-note\|a1b2c3...\|{attachmentId}` |
+| `media-task`  | Media attached to task             | Task ID             | `media-task\|z9y8x7...\|{attachmentId}` |
+| `chatChannel` | Chat channel CRDT update           | Channel ID (base32) | `chatChannel\|c4d5e6...\|1`             |
 
 #### Write Behavior
 
@@ -412,12 +423,12 @@ Pipe-delimited, one entry per line:
 {type}|{type_id}|{timestamp}|{vector_clock_json}
 ```
 
-| Field             | Description                                        |
-| ----------------- | -------------------------------------------------- |
-| type              | Item type (`note`, `task`, `folder`, `project`)    |
-| type_id           | Item ID (base32), or `0` for singletons            |
-| timestamp         | Unix milliseconds when deletion occurred           |
-| vector_clock_json | JSON object with the vector clock at deletion time |
+| Field             | Description                                                                                                                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| type              | Item type (`note`, `task`, `reference`, `chatChannel`) — non-singleton, individually-creatable types only; singletons (folder, project, virtual-folder) are not recorded here (see `sync-coordination.md`) |
+| type_id           | Item ID (base32), or `0` for singletons                                                                                                                                                                    |
+| timestamp         | Unix milliseconds when deletion occurred                                                                                                                                                                   |
+| vector_clock_json | JSON object with the vector clock at deletion time                                                                                                                                                         |
 
 #### Example
 
@@ -526,6 +537,8 @@ type VectorClock = {
 - **file**: Which log file contains that sequence number
 
 This allows an instance to resume reading from exactly where it left off without re-scanning.
+
+**Not the same type as `packages/shared/src/utils/vector-clock.ts`'s `VectorClock`.** That module exports a simpler `Record<instanceId, number>` shape (just the sequence, no offset/file) used for causality comparisons that don't need log-resume bookkeeping — e.g. deletion-log entries and any feature comparing "has instance X seen at least sequence N from instance Y" without needing to resume reading a log file. Both are called "vector clock" in this codebase; there is no automatic conversion between them. A per-item cache (e.g. a `*_sync_state` table) that needs both — the rich resumable-read clock above for its own polling, and the simple comparable clock for exposing to a feature that only needs causality comparison — must store or derive both explicitly; don't assume one can be read as the other.
 
 ---
 

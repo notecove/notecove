@@ -38,7 +38,7 @@ pinned: true
 3. Use CRDTs for data unless there's a compelling reason to otherwise. For example profile files need not be CRDT because they are rarely edited, unlikely to be changed by the user in quick succession across devices, and do not build a shared structure across profiles like notes or folders.
 4. With the goal to minimize the number of files that need to be watched, with exception of the profiles directory, all changes can be communicated via the activity log.
 5. If you read activity for an item type you don't know about, do not fail, just skip it.
-6. For multiple item storage, the path for the directory for that item is `{SD}/{item_type}/{first_char_of_id}/{second_char_of_id}/{id}/`. Multiple item types are: **notes**, **tasks**. These use two-level sharding because they can grow to large numbers.
+6. For multiple item storage, the path for the directory for that item is `{SD}/{item_type}/{first_char_of_id}/{second_char_of_id}/{id}/`. Multiple item types are: **notes**, **tasks**, **chat channels**. These use two-level sharding because they can grow to large numbers.
 7. For single item storage, the path is `{SD}/{type}`. Single item types are: **folders**, **projects**. These don't need sharding because there's only one of each per SD (though they contain multiple items internally via CRDT).
 8. The UI should only read from the database, never the raw files, except perhaps during initial attach of an sd, except potentially for debug/expert-mode things that show under the Tools>Advanced menu -- but you need to ask the user before doing so.
 9. The sync infrastructure should update the database and send appropriate signals to the UI to be able to update in real time based on the change.
@@ -161,7 +161,7 @@ See also: `ADR/storage/object-creation-lifecycle.md` for the detailed creation s
 ### Activity Logs
 
 1. For activity logs, they are stored in `{SD}/activity/{profile_id}.{instance_id}.{timestamp}.log`
-2. The format of the activity log entries is `{type}|{type_id}|{seq_no}` where type is one of: `note`, `task`, `folder`, `project`, `virtual-folder`, `media-note`, `media-task`. In cases of a single shared data structure, such as `folder`, `project`, or `virtual-folder`, the `{type_id}` will be `0`. For multiple shared data structures such as `task` or `note`, the `{type_id}` is the id of the item. The `{seq_no}` is the CRDT sequence number.
+2. The format of the activity log entries is `{type}|{type_id}|{seq_no}` where type is one of: `note`, `task`, `folder`, `project`, `virtual-folder`, `media-note`, `media-task`, `chatChannel`. In cases of a single shared data structure, such as `folder`, `project`, or `virtual-folder`, the `{type_id}` will be `0`. For multiple shared data structures such as `task`, `note`, or `chatChannel`, the `{type_id}` is the id of the item. The `{seq_no}` is the CRDT sequence number.
 
    **Media entries** (`media-note`, `media-task`) use a variant format: `{type}|{parent_item_id}|{attachment_id}` where the third field is the attachment ID (a string), not a sequence number. These entries signal that a media attachment was added to a note or task, and are used to trigger media sync — they are not replayed as CRDT operations.
 
@@ -218,8 +218,8 @@ The activity log format has evolved over time. Three distinct formats exist in t
 - The filename of the tombstone file is `{SD}/deleted/{profile_id}.{instance_id}.{timestamp}.log`.
 - Like the activity log, append to the tombstone file until it reaches max size.
 - The format of the deletion log is: `{type}|{type_id}|{timestamp}|{vector_clock_json}` where:
-  - `{type}` is the item type (note, task, folder, project)
-  - `{type_id}` is the item ID (or `0` for singleton types)
+  - `{type}` is the item type (note, task, reference, chatChannel) — the non-singleton, individually-creatable entity types; singleton items (folder, project, virtual-folder) are not recorded here, see Deletion Log Format in `format-design.md`
+  - `{type_id}` is the item ID
   - `{timestamp}` is Unix milliseconds when deletion occurred
   - `{vector_clock_json}` is the vector clock as a JSON object
 - The vector clock in the tombstone file would be a list of entries of the form

@@ -1,0 +1,86 @@
+import { ChannelSchema, ChannelListResponseSchema, EmbeddedLinkSchema } from '../chat-channel.js';
+
+function validChannel(): unknown {
+  return {
+    id: 'chan-1',
+    sdId: 'sd-1',
+    name: 'general',
+    participants: ['user-1', 'user-2'],
+    pinnedLinkId: null,
+    deleted: false,
+    created: 1700000000000,
+    modified: 1700000000000,
+  };
+}
+
+describe('ChannelSchema', () => {
+  it('parses a realistic fixture', () => {
+    expect(() => ChannelSchema.parse(validChannel())).not.toThrow();
+  });
+
+  it('parses a fixture with a pinnedLinkId set', () => {
+    const data = validChannel() as Record<string, unknown>;
+    data.pinnedLinkId = 'link-1';
+    expect(() => ChannelSchema.parse(data)).not.toThrow();
+  });
+
+  it('rejects an object missing a required field', () => {
+    const data = validChannel() as Record<string, unknown>;
+    delete data.name;
+    expect(() => ChannelSchema.parse(data)).toThrow();
+  });
+
+  it('rejects an object with the wrong type for a field', () => {
+    const data = validChannel() as Record<string, unknown>;
+    data.participants = 'not-an-array';
+    expect(() => ChannelSchema.parse(data)).toThrow();
+  });
+
+  it('rejects an object with an extra undeclared key (strict-mode leak detection)', () => {
+    const data = validChannel() as Record<string, unknown>;
+    data.purged = false;
+    expect(() => ChannelSchema.parse(data)).toThrow();
+  });
+});
+
+describe('ChannelListResponseSchema', () => {
+  it('parses an array of channels', () => {
+    expect(() => ChannelListResponseSchema.parse([validChannel()])).not.toThrow();
+  });
+});
+
+describe('EmbeddedLinkSchema', () => {
+  function validLink(): unknown {
+    return {
+      linkType: 'task',
+      itemId: 'task-1',
+      vectorClockAtSend: { 'instance-1': 3, 'instance-2': 5 },
+    };
+  }
+
+  it('parses a realistic fixture for each linkType', () => {
+    for (const linkType of ['task', 'note', 'folder']) {
+      const data = validLink() as Record<string, unknown>;
+      data.linkType = linkType;
+      expect(() => EmbeddedLinkSchema.parse(data)).not.toThrow();
+    }
+  });
+
+  it('rejects an invalid linkType', () => {
+    const data = validLink() as Record<string, unknown>;
+    data.linkType = 'project';
+    expect(() => EmbeddedLinkSchema.parse(data)).toThrow();
+  });
+
+  it('rejects a non-numeric vector clock value', () => {
+    const data = validLink() as Record<string, unknown>;
+    data.vectorClockAtSend = { 'instance-1': 'not-a-number' };
+    expect(() => EmbeddedLinkSchema.parse(data)).toThrow();
+  });
+
+  it('rejects an object with an extra undeclared key (strict-mode leak detection)', () => {
+    const data = validLink() as Record<string, unknown>;
+    data.extra = 'leak';
+    expect(() => EmbeddedLinkSchema.parse(data)).toThrow();
+  });
+});
