@@ -13,7 +13,6 @@ final class GatewayBypassGuardTests: XCTestCase {
         "Storage/SDFileGateway.swift": "the gateway itself",
         "Crypto/SDKeyMaterial.swift": "keys/ files are plaintext by design (key slots and KEYINFO)",
         "Constants/LegalConstants.swift": "reads a bundled resource",
-        "Services/EntitlementService.swift": "reads a bundled resource",
         "Utilities/EmojiRenderer.swift": "reads a bundled resource",
         "Views/EmojiPickerSheet.swift": "reads bundled resources",
         "Views/EmojiTitleTextField.swift": "reads a bundled resource",

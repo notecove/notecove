@@ -6,7 +6,6 @@ import NoteCoveIntents
 struct NoteCoveApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var storageManager = StorageDirectoryManager.shared
-    @StateObject private var entitlementService = EntitlementService.shared
     // Not @StateObject — NoteCoveApp.body doesn't read any crdtManager properties,
     // so subscribing to objectWillChange here would cause needless root-level re-renders
     // (which cancel/restart .task modifiers on FolderTreeView, NoteListView, etc.).
@@ -38,9 +37,6 @@ struct NoteCoveApp: App {
         if UserDefaults.standard.bool(forKey: "hasCompletedOnboarding") {
             Task { try? await CRDTManager.shared.initialize() }
         }
-
-        // Initialize entitlement service (loads and validates stored license JWT)
-        Task { await EntitlementService.shared.initialize() }
 
         // Register IntentService so App Intents can call into the app
         IntentDependencies.service = IntentService.shared
@@ -176,7 +172,6 @@ struct NoteCoveApp: App {
                 .environmentObject(appState)
                 .environmentObject(storageManager)
                 .environmentObject(crdtManager)
-                .environmentObject(entitlementService)
                 .preferredColorScheme(appTheme.colorScheme)
                 .onChange(of: scenePhase) { _, newPhase in
                     handleScenePhaseChange(newPhase)

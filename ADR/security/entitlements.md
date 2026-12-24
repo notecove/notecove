@@ -1,22 +1,34 @@
 ---
 status: superseded
 date: 2026-04-15
-superseded-date: 2026-04-28
+superseded-date: 2026-12-24
 tags: [security, entitlements, licensing, jwt, ed25519, desktop, ios, bibtex]
 ---
 
-# Entitlement System (REMOVED on desktop)
+# Entitlement System (REMOVED on desktop and iOS)
 
-> **Superseded 2026-04-28.** The desktop license-key/entitlement system was
-> removed in v1.0.3 — BibTeX is now available to all users. The eager keytar
-> read at startup was bewildering users (it asked for keychain access on first
-> launch with no in-app explanation), and license-gating without paid
-> distribution was generating friction without revenue. The shared
-> `@notecove/shared/entitlements` module, desktop `keytar`/`jose` deps,
-> `LicenseSettings` UI, license IPC handlers, and `ENTITLEMENT_PUBLIC_KEY`
-> release-build env var have all been removed. The original design follows for
-> historical reference; iOS still uses its own `EntitlementService` (separate
-> follow-up).
+> **Superseded 2026-04-28 (desktop), 2026-12-24 (iOS).** The desktop
+> license-key/entitlement system was removed in v1.0.3 — BibTeX is now
+> available to all users. The eager keytar read at startup was bewildering
+> users (it asked for keychain access on first launch with no in-app
+> explanation), and license-gating without paid distribution was generating
+> friction without revenue. The shared `@notecove/shared/entitlements`
+> module, desktop `keytar`/`jose` deps, `LicenseSettings` UI, license IPC
+> handlers, and `ENTITLEMENT_PUBLIC_KEY` release-build env var have all been
+> removed. The dead desktop `jose` jest mock (no longer imported anywhere
+> once the shared validator was removed) was cleaned up during the iOS
+> removal below.
+>
+> iOS's own `EntitlementService` (Ed25519-signed JWTs via CryptoKit) was
+> removed as part of the post-quantum-migration effort
+> (`ADR/security/post-quantum-migration.md`): iOS never actually gated a
+> real feature (see "iOS — future gating" below — BibTeX gating was never
+> implemented there), so rather than migrate this Ed25519 (quantum-vulnerable)
+> signature scheme to ML-DSA, it was deleted outright along with
+> `KeychainService.swift` (its only consumer), `LicenseSettingsView.swift`,
+> and the `LicensePublicKey.json` bundle resource. The original design
+> follows for historical reference only — no entitlement/licensing system
+> exists on any platform as of this date.
 
 ## Summary
 
@@ -153,25 +165,27 @@ A server-side license check would require internet connectivity and a server to 
 - Key rotation requires an app update (new `LicensePublicKey.json` / new `ENTITLEMENT_PUBLIC_KEY`)
 - Leaked private keys allow forging licenses; keep `notecove-license-private.jwk.json` out of source control
 - Dev mode is compile-time (`!app.isPackaged` on desktop, `#if DEBUG` on iOS) — it cannot be enabled in production builds without recompiling
-- The jose mock in `jest.config.js` for desktop/cli is required because `jose` v6 is ESM-only and Jest runs in CJS mode; the mock prevents test-suite failures in packages that load `@notecove/shared` source
 
 ## Files
 
-| File                                                                        | Purpose                                               |
-| --------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `packages/shared/src/entitlements/validator.ts`                             | Shared Ed25519 JWT validator                          |
-| `packages/shared/src/entitlements/types.ts`                                 | `LicensePayload`, `ValidationResult`, `Feature` enum  |
-| `packages/desktop/src/main/entitlements/desktop-entitlement-service.ts`     | Desktop platform service                              |
-| `packages/desktop/src/main/entitlements/entitlement-error.ts`               | `EntitlementError` class                              |
-| `packages/desktop/src/main/ipc/handlers/license-handlers.ts`                | Desktop IPC handlers                                  |
-| `packages/desktop/src/preload/api/license-api.ts`                           | Preload bridge                                        |
-| `packages/desktop/src/renderer/src/contexts/EntitlementsContext.tsx`        | Renderer context/hook                                 |
-| `packages/desktop/src/renderer/src/components/Settings/LicenseSettings.tsx` | Desktop license UI                                    |
-| `packages/desktop/src/__mocks__/jose.ts`                                    | jest mock for jose (ESM-only compat)                  |
-| `packages/ios/NoteCove/Services/KeychainService.swift`                      | iOS Keychain access                                   |
-| `packages/ios/NoteCove/Services/EntitlementService.swift`                   | iOS JWT validation + feature checks                   |
-| `packages/ios/NoteCove/Views/LicenseSettingsView.swift`                     | iOS license UI                                        |
-| `packages/ios/NoteCove/Resources/LicensePublicKey.json`                     | iOS public key bundle resource                        |
-| `packages/desktop/tools/gen-keypair.ts`                                     | Key pair generation tool (`pnpm license:gen-keypair`) |
-| `packages/desktop/tools/gen-license.ts`                                     | License signing tool (`pnpm license:gen-license`)     |
-| `LICENSE_TOOLS.md`                                                          | Key generation and signing workflow                   |
+All files below have been **removed** (desktop in v1.0.3; iOS on 2026-12-24). Listed for
+historical reference only — none exist in the current tree.
+
+| File                                                                        | Purpose                                                            |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `packages/shared/src/entitlements/validator.ts`                             | Shared Ed25519 JWT validator                                       |
+| `packages/shared/src/entitlements/types.ts`                                 | `LicensePayload`, `ValidationResult`, `Feature` enum               |
+| `packages/desktop/src/main/entitlements/desktop-entitlement-service.ts`     | Desktop platform service                                           |
+| `packages/desktop/src/main/entitlements/entitlement-error.ts`               | `EntitlementError` class                                           |
+| `packages/desktop/src/main/ipc/handlers/license-handlers.ts`                | Desktop IPC handlers                                               |
+| `packages/desktop/src/preload/api/license-api.ts`                           | Preload bridge                                                     |
+| `packages/desktop/src/renderer/src/contexts/EntitlementsContext.tsx`        | Renderer context/hook                                              |
+| `packages/desktop/src/renderer/src/components/Settings/LicenseSettings.tsx` | Desktop license UI                                                 |
+| `packages/desktop/src/__mocks__/jose.ts`                                    | jest mock for jose (ESM-only compat); removed 2026-12-24 once dead |
+| `packages/ios/NoteCove/Services/KeychainService.swift`                      | iOS Keychain access; removed 2026-12-24                            |
+| `packages/ios/NoteCove/Services/EntitlementService.swift`                   | iOS JWT validation + feature checks; removed 2026-12-24            |
+| `packages/ios/NoteCove/Views/LicenseSettingsView.swift`                     | iOS license UI; removed 2026-12-24                                 |
+| `packages/ios/NoteCove/Resources/LicensePublicKey.json`                     | iOS public key bundle resource; removed 2026-12-24                 |
+| `packages/desktop/tools/gen-keypair.ts`                                     | Key pair generation tool (`pnpm license:gen-keypair`)              |
+| `packages/desktop/tools/gen-license.ts`                                     | License signing tool (`pnpm license:gen-license`)                  |
+| `LICENSE_TOOLS.md`                                                          | Key generation and signing workflow                                |

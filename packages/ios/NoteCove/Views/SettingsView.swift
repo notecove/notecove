@@ -187,7 +187,6 @@ struct SettingsView: View {
     @State private var semanticSearchEnabled: Bool = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var appState: AppState
-    @ObservedObject private var entitlementService = EntitlementService.shared
     @ObservedObject private var storageManager = StorageDirectoryManager.shared
     @State private var showingAddStorage = false
     @ObservedObject private var lockObserver = SDLockObserver.shared
@@ -572,9 +571,6 @@ struct SettingsView: View {
                         .foregroundStyle(.ncSecondary)
                 }
                 #endif
-
-                // License section
-                LicenseSettingsView(entitlementService: entitlementService)
 
                 // Legal section
                 Section {
