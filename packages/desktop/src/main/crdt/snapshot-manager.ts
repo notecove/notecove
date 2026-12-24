@@ -5,8 +5,16 @@
  * Extracted from CRDTManagerImpl for modularity.
  */
 
-import type { DocumentState } from './types';
+import * as Y from 'yjs';
+import type { DocumentState, ChannelDocState } from './types';
 import type { AppendLogManager } from '@shared/storage';
+
+/** The subset of DocumentState/ChannelDocState needed for threshold calculation. */
+interface SnapshotTrackingState {
+  editCount: number;
+  lastSnapshotCheck: number;
+  lastSnapshotCreated: number;
+}
 
 /**
  * SnapshotManager handles periodic snapshot creation and flushing.
@@ -18,7 +26,8 @@ export class SnapshotManager {
   constructor(
     private documents: Map<string, DocumentState>,
     private applyUpdateQueues: Map<string, Promise<void>>,
-    private storageManager: AppendLogManager
+    private storageManager: AppendLogManager,
+    private channelDocs: Map<string, ChannelDocState> = new Map()
   ) {}
 
   /**
@@ -31,6 +40,7 @@ export class SnapshotManager {
 
     this.snapshotCheckTimer = setInterval(() => {
       this.checkAllLoadedNotesForSnapshots();
+      this.checkAllLoadedChannelsForSnapshots();
     }, intervalMs);
 
     console.log('[SnapshotManager] Started periodic snapshot checker (every 10 minutes)');
@@ -54,10 +64,29 @@ export class SnapshotManager {
   }
 
   /**
+   * Check all loaded channels and create snapshots if needed
+   */
+  private checkAllLoadedChannelsForSnapshots(): void {
+    const channelIds = Array.from(this.channelDocs.keys());
+
+    if (channelIds.length === 0) {
+      return;
+    }
+
+    console.log(
+      `[SnapshotManager] Periodic snapshot check for ${channelIds.length} loaded channels`
+    );
+
+    for (const channelId of channelIds) {
+      this.checkAndCreateChannelSnapshot(channelId);
+    }
+  }
+
+  /**
    * Calculate adaptive snapshot threshold based on edit rate
    * High activity documents get more frequent snapshots
    */
-  private calculateSnapshotThreshold(state: DocumentState): number {
+  private calculateSnapshotThreshold(state: SnapshotTrackingState): number {
     const now = Date.now();
     const timeSinceLastCheck = now - state.lastSnapshotCheck;
     const timeSinceLastSnapshot = now - state.lastSnapshotCreated;
@@ -194,6 +223,72 @@ export class SnapshotManager {
   }
 
   /**
+   * Check if a chat channel needs a snapshot and create one if needed.
+   * Writes a real `.snapshot.zst` disk file (via AppendLogManager.saveChannelSnapshot)
+   * rather than a DB row - chatChannel has no SQLite cache table yet.
+   * Shares the applyUpdateQueues map with notes/tasks for operation sequencing and
+   * shutdown-flush purposes; channel IDs and note/task IDs never collide (both are
+   * generated from the same globally-unique ID space).
+   * @param channelId Channel ID
+   */
+  checkAndCreateChannelSnapshot(channelId: string): void {
+    const state = this.channelDocs.get(channelId);
+    if (!state) {
+      return;
+    }
+
+    try {
+      const threshold = this.calculateSnapshotThreshold(state);
+
+      if (state.snapshotInProgress) {
+        return;
+      }
+
+      if (state.editCount < threshold) {
+        state.lastSnapshotCheck = Date.now();
+        return;
+      }
+
+      state.snapshotInProgress = true;
+
+      const previousOp = this.applyUpdateQueues.get(channelId) ?? Promise.resolve();
+
+      const snapshotOp = previousOp
+        .then(async () => {
+          const currentThreshold = this.calculateSnapshotThreshold(state);
+          if (state.editCount < currentThreshold) {
+            return;
+          }
+
+          const encodedState = Y.encodeStateAsUpdate(state.doc.doc);
+          await this.storageManager.saveChannelSnapshot(state.sdId, channelId, encodedState);
+
+          const now = Date.now();
+          state.editCount = 0;
+          state.lastSnapshotCreated = now;
+          state.lastSnapshotCheck = now;
+        })
+        .catch((error) => {
+          console.error(
+            `[SnapshotManager] Failed to create snapshot for channel ${channelId}:`,
+            error
+          );
+        })
+        .finally(() => {
+          state.snapshotInProgress = false;
+
+          if (this.applyUpdateQueues.get(channelId) === snapshotOp) {
+            this.applyUpdateQueues.delete(channelId);
+          }
+        });
+
+      this.applyUpdateQueues.set(channelId, snapshotOp);
+    } catch (error) {
+      console.error(`[SnapshotManager] Failed to create snapshot for channel ${channelId}:`, error);
+    }
+  }
+
+  /**
    * Flush all pending updates to disk and wait for all operation queues
    * Should be called before destroy() during graceful shutdown
    */
@@ -233,6 +328,11 @@ export class SnapshotManager {
         count++;
       }
     }
+    for (const state of this.channelDocs.values()) {
+      if (state.editCount > 0) {
+        count++;
+      }
+    }
     return count;
   }
 
@@ -252,10 +352,9 @@ export class SnapshotManager {
     const total = notesNeedingSnapshots.length;
     if (total === 0) {
       console.log('[SnapshotManager] No notes need snapshots');
-      return;
+    } else {
+      console.log(`[SnapshotManager] Creating shutdown snapshots for ${total} notes...`);
     }
-
-    console.log(`[SnapshotManager] Creating shutdown snapshots for ${total} notes...`);
 
     for (let i = 0; i < notesNeedingSnapshots.length; i++) {
       const noteId = notesNeedingSnapshots[i];
@@ -314,7 +413,67 @@ export class SnapshotManager {
       }
     }
 
-    console.log(`[SnapshotManager] Completed shutdown snapshots for ${total} notes`);
+    if (total > 0) {
+      console.log(`[SnapshotManager] Completed shutdown snapshots for ${total} notes`);
+    }
+
+    await this.flushChannelSnapshots(onProgress);
+  }
+
+  /**
+   * Create snapshots for all loaded channels with unsaved edits.
+   * Called during graceful shutdown, same as flushSnapshots() above does for notes.
+   */
+  private async flushChannelSnapshots(
+    onProgress?: (current: number, total: number) => void
+  ): Promise<void> {
+    const channelsNeedingSnapshots: string[] = [];
+    for (const [channelId, state] of this.channelDocs.entries()) {
+      if (state.editCount > 0) {
+        channelsNeedingSnapshots.push(channelId);
+      }
+    }
+
+    const total = channelsNeedingSnapshots.length;
+    if (total === 0) {
+      return;
+    }
+
+    console.log(`[SnapshotManager] Creating shutdown snapshots for ${total} channels...`);
+
+    for (let i = 0; i < channelsNeedingSnapshots.length; i++) {
+      const channelId = channelsNeedingSnapshots[i];
+      if (!channelId) continue;
+      const state = this.channelDocs.get(channelId);
+
+      if (state) {
+        try {
+          if (onProgress) {
+            onProgress(i + 1, total);
+          }
+
+          const pendingOp = this.applyUpdateQueues.get(channelId);
+          if (pendingOp) {
+            await pendingOp;
+          }
+
+          if (state.editCount === 0) {
+            continue;
+          }
+
+          const encodedState = Y.encodeStateAsUpdate(state.doc.doc);
+          await this.storageManager.saveChannelSnapshot(state.sdId, channelId, encodedState);
+          state.editCount = 0;
+        } catch (error) {
+          console.error(
+            `[SnapshotManager] Failed to create shutdown snapshot for channel ${channelId}:`,
+            error
+          );
+        }
+      }
+    }
+
+    console.log(`[SnapshotManager] Completed shutdown snapshots for ${total} channels`);
   }
 
   /**

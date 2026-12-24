@@ -37,6 +37,22 @@ export interface DocumentState {
 }
 
 /**
+ * In-memory chat channel document state, tracked the same way as DocumentState
+ * above but for the separate channelDocs map (chatChannel has its own ref-counted
+ * lifecycle, independent of notes/tasks - see crdt-manager.ts's loadChannel).
+ */
+export interface ChannelDocState {
+  doc: import('@shared/crdt').ChannelDoc;
+  sdId: string; // Storage Directory ID for this channel
+  refCount: number; // Number of consumers (windows, CLI calls) using this document
+  // Edit rate tracking for adaptive snapshot frequency - same semantics as DocumentState
+  editCount: number;
+  lastSnapshotCheck: number;
+  lastSnapshotCreated: number;
+  snapshotInProgress?: boolean;
+}
+
+/**
  * CRDT Manager interface
  */
 export interface CRDTManager {
@@ -86,6 +102,29 @@ export interface CRDTManager {
    * @returns The NoteDoc instance or undefined
    */
   getNoteDoc(noteId: string): import('@shared/crdt').NoteDoc | undefined;
+
+  /**
+   * Load a chat channel's CRDT document into memory (ref-counted, same
+   * lifecycle as loadNote/unloadNote). Every call must be paired with a
+   * later unloadChannel(), ideally from a finally block.
+   * @param channelId Channel ID
+   * @param sdId Storage Directory ID
+   * @returns The Yjs document
+   */
+  loadChannel(channelId: string, sdId: string): Promise<Y.Doc>;
+
+  /**
+   * Unload a chat channel from memory (decrements ref count)
+   * @param channelId Channel ID
+   */
+  unloadChannel(channelId: string): Promise<void>;
+
+  /**
+   * Get a chat channel's ChannelDoc wrapper (if loaded)
+   * @param channelId Channel ID
+   * @returns The ChannelDoc instance or undefined
+   */
+  getChannelDoc(channelId: string): import('@shared/crdt').ChannelDoc | undefined;
 
   /**
    * Get a note's vector clock (if loaded)

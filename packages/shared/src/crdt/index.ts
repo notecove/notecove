@@ -44,3 +44,16 @@ export {
   type CreateReferenceInput,
   type UpdateReferenceInput,
 } from './reference-doc.js';
+export {
+  ChannelDoc,
+  type ChannelMetadata,
+  type CreateChannelInput,
+  type UpdateChannelInput,
+  type ChannelMessage,
+  type CreateChannelMessageInput,
+  type EditMessageInput,
+  type ChannelReply,
+  type CreateChannelReplyInput,
+  type ChannelReaction,
+  type CreateChannelReactionInput,
+} from './channel-doc.js';

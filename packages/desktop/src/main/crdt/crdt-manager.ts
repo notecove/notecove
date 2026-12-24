@@ -6,8 +6,8 @@
  */
 
 import * as Y from 'yjs';
-import type { CRDTManager, DocumentState, SyncEvent } from './types';
-import { NoteDoc, FolderTreeDoc, ProjectsDoc, type UpdateOrigin } from '@shared/crdt';
+import type { CRDTManager, DocumentState, ChannelDocState, SyncEvent } from './types';
+import { NoteDoc, FolderTreeDoc, ProjectsDoc, ChannelDoc, type UpdateOrigin } from '@shared/crdt';
 import type { SmartFolderDoc } from '@notecove/shared';
 import { DocumentSnapshot } from '@shared/storage';
 import type { AppendLogManager } from '@shared/storage';
@@ -112,6 +112,13 @@ export class CRDTManagerImpl implements CRDTManager {
   // loadNote() + replaceWith() against the same mutable snapshot.
   private reloadNoteQueues = new Map<string, Promise<void>>();
 
+  // In-memory chat channel docs, ref-counted the same way as notes/tasks (one
+  // shared doc per channel, released only once every consumer has unloaded it).
+  private channelDocs = new Map<string, ChannelDocState>();
+  // Operation queue for serializing loadChannel() calls per channel, same purpose
+  // as loadNoteQueues above: prevents concurrent loads of the same channel.
+  private loadChannelQueues = new Map<string, Promise<Y.Doc>>();
+
   // Repository for peer-received CRDT updates (injected after construction)
   private peerPendingUpdatesRepo?: PeerPendingUpdatesRepository;
 
@@ -154,7 +161,8 @@ export class CRDTManagerImpl implements CRDTManager {
     this.snapshotManager = new SnapshotManager(
       this.documents,
       this.applyUpdateQueues,
-      storageManager
+      storageManager,
+      this.channelDocs
     );
 
     // Start periodic snapshot checker (every 10 minutes)
@@ -948,6 +956,145 @@ export class CRDTManagerImpl implements CRDTManager {
 
   getNoteDoc(noteId: string): NoteDoc | undefined {
     return this.documents.get(noteId)?.noteDoc;
+  }
+
+  /**
+   * Load a chat channel's CRDT document into memory (or return the cached one,
+   * incrementing its ref count). Ref-counted the same way as loadNote/unloadNote:
+   * a leaked ref pins the doc and hides state from later loads (see
+   * ADR/integration/cli-ipc-architecture.md L108), so every loadChannel() must be
+   * paired with a later unloadChannel(), ideally from a finally block.
+   *
+   * No SQLite cache yet (chatChannel's sync-state cache table is a later task) —
+   * every cold load replays the log + snapshot files on disk directly.
+   */
+  async loadChannel(channelId: string, sdId: string): Promise<Y.Doc> {
+    const existing = this.channelDocs.get(channelId);
+    if (existing) {
+      existing.refCount++;
+      return existing.doc.doc;
+    }
+
+    const existingLoad = this.loadChannelQueues.get(channelId);
+    if (existingLoad) {
+      const doc = await existingLoad;
+      const entry = this.channelDocs.get(channelId);
+      if (entry) {
+        entry.refCount++;
+      }
+      return doc;
+    }
+
+    const loadPromise = (async (): Promise<Y.Doc> => {
+      try {
+        const channelDoc = new ChannelDoc(channelId);
+
+        // Register the update listener before the disk load below so the
+        // load's own Y.applyUpdate (tagged origin 'load') is filtered out by
+        // handleUpdate rather than written straight back to disk — the
+        // loading-phase spurious-update filtering documented in
+        // ADR/storage/yjs-sync-architecture.md §7 (L200-214) / §7.3 (L421-444).
+        channelDoc.doc.on('update', (update: Uint8Array, origin: UpdateOrigin) => {
+          if (origin === 'load' || origin === 'reload') {
+            return;
+          }
+
+          const updatePromise = this.storageManager
+            .writeChannelUpdate(sdId, channelId, update)
+            .then(async (result) => {
+              const activityLogger = this.activityLoggers.get(sdId);
+              if (activityLogger) {
+                await activityLogger.recordActivity('chatChannel', channelId, result.sequence);
+              }
+
+              // Track edits for adaptive snapshot frequency, same as notes/tasks.
+              const entry = this.channelDocs.get(channelId);
+              if (entry) {
+                entry.editCount++;
+              }
+              this.snapshotManager.checkAndCreateChannelSnapshot(channelId);
+            })
+            .catch((error: Error) => {
+              mainLogger.error(`Failed to handle update for channel ${channelId}:`, error);
+            })
+            .finally(() => {
+              this.pendingUpdates.delete(updatePromise);
+            });
+          this.pendingUpdates.add(updatePromise);
+        });
+
+        const now = Date.now();
+        this.channelDocs.set(channelId, {
+          doc: channelDoc,
+          sdId,
+          refCount: 1,
+          editCount: 0,
+          lastSnapshotCheck: now,
+          lastSnapshotCreated: now,
+          snapshotInProgress: false,
+        });
+
+        try {
+          const loadResult = await this.storageManager.loadChannel(sdId, channelId);
+          Y.applyUpdate(channelDoc.doc, Y.encodeStateAsUpdate(loadResult.doc), 'load');
+          loadResult.doc.destroy();
+        } catch (error) {
+          // Channel may not exist on disk yet (new channel not yet persisted)
+          mainLogger.debug(
+            `[CRDT Manager] No data on disk yet for channel ${channelId} in SD ${sdId}: ${String(error)}`
+          );
+        }
+
+        return channelDoc.doc;
+      } finally {
+        this.loadChannelQueues.delete(channelId);
+      }
+    })();
+
+    this.loadChannelQueues.set(channelId, loadPromise);
+    return loadPromise;
+  }
+
+  /**
+   * Unload a chat channel from memory (decrements ref count; only destroys the
+   * doc once no more consumers hold a ref).
+   */
+  async unloadChannel(channelId: string): Promise<void> {
+    const state = this.channelDocs.get(channelId);
+    if (!state) {
+      return;
+    }
+
+    state.refCount--;
+    if (state.refCount > 0) {
+      return;
+    }
+
+    // Wait for pending updates to complete before unloading, same as
+    // unloadNote: a leaked refCount pins a doc and hides state from later
+    // loads (ADR/integration/cli-ipc-architecture.md L108).
+    if (this.pendingUpdates.size > 0) {
+      await Promise.all(this.pendingUpdates);
+    }
+
+    // A concurrent loadChannel() may have bumped refCount back up while we
+    // were awaiting pending updates above - re-check before destroying.
+    if (state.refCount > 0) {
+      return;
+    }
+
+    // Check if we should create a snapshot before unloading, same as unloadNote.
+    this.snapshotManager.checkAndCreateChannelSnapshot(channelId);
+
+    state.doc.destroy();
+    this.channelDocs.delete(channelId);
+  }
+
+  /**
+   * Get a chat channel's ChannelDoc wrapper (if loaded).
+   */
+  getChannelDoc(channelId: string): ChannelDoc | undefined {
+    return this.channelDocs.get(channelId)?.doc;
   }
 
   /**
@@ -1962,6 +2109,11 @@ export class CRDTManagerImpl implements CRDTManager {
       state.snapshot.destroy();
     }
     this.documents.clear();
+
+    for (const state of this.channelDocs.values()) {
+      state.doc.destroy();
+    }
+    this.channelDocs.clear();
 
     // Destroy delegated managers
     this.folderTreeManager.destroy();

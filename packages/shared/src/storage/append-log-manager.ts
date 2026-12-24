@@ -20,6 +20,7 @@ import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-m
 import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage.js';
 import { SmartFolderStorage, type SmartFolderSyncStateDb } from './smart-folder-storage.js';
 import { ReferenceStorageManager, type ReferenceSyncStateDb } from './reference-storage-manager.js';
+import { ChannelStorageManager } from './channel-storage-manager.js';
 import { LogSync } from './log-sync.js';
 import { SnapshotReader } from './snapshot-reader.js';
 import { SnapshotWriter, type SnapshotWriteOptions } from './snapshot-writer.js';
@@ -65,6 +66,7 @@ export class AppendLogManager {
   private readonly projectsManagers = new Map<string, ProjectsStorage>();
   private readonly smartFolderManagers = new Map<string, SmartFolderStorage>();
   private readonly referenceManagers = new Map<string, ReferenceStorageManager>();
+  private readonly channelManagers = new Map<string, ChannelStorageManager>();
 
   /** Track current vector clocks per note for snapshot building */
   private readonly noteVectorClocks = new Map<string, VectorClock>();
@@ -73,6 +75,7 @@ export class AppendLogManager {
   private readonly projectsVectorClocks = new Map<string, VectorClock>();
   private readonly smartFolderVectorClocks = new Map<string, VectorClock>();
   private readonly referenceVectorClocks = new Map<string, VectorClock>();
+  private readonly channelVectorClocks = new Map<string, VectorClock>();
 
   constructor(
     fs: FileSystemAdapter,
@@ -329,6 +332,41 @@ export class AppendLogManager {
         this.compressionOptions
       );
       this.referenceManagers.set(sdId, manager);
+    }
+    return manager;
+  }
+
+  /**
+   * Get channel paths for a given SD and channel.
+   * Uses sharding: {SD}/channels/{first}/{second}/{channelId}/
+   */
+  private getChannelPaths(
+    sdId: string,
+    channelId: string
+  ): { logs: string; snapshots: string; root: string } {
+    const sdPath = this.getSDPath(sdId);
+    const shardedRelativePath = getShardedPath('channels', channelId);
+    const channelRoot = this.fs.joinPath(sdPath, shardedRelativePath.slice(0, -1));
+    return {
+      root: channelRoot,
+      logs: this.fs.joinPath(channelRoot, 'logs'),
+      snapshots: this.fs.joinPath(channelRoot, 'snapshots'),
+    };
+  }
+
+  /**
+   * Get or create a ChannelStorageManager for an SD.
+   */
+  private getChannelManager(sdId: string): ChannelStorageManager {
+    let manager = this.channelManagers.get(sdId);
+    if (!manager) {
+      manager = new ChannelStorageManager(
+        this.fs,
+        this.profileId,
+        this.instanceId,
+        this.compressionOptions
+      );
+      this.channelManagers.set(sdId, manager);
     }
     return manager;
   }
@@ -594,6 +632,27 @@ export class AppendLogManager {
   }
 
   /**
+   * Save a periodic disk snapshot for a chat channel and clean up old snapshots
+   * per the exponential-decay retention policy.
+   * Unlike saveNoteSnapshot/saveTaskSnapshot, this writes a real `.snapshot.zst`
+   * file rather than a DB row - chatChannel has no SQLite cache table yet.
+   * @param vectorClock Optional vector clock to use. If not provided, uses internal tracking.
+   */
+  async saveChannelSnapshot(
+    sdId: string,
+    channelId: string,
+    encodedState: Uint8Array,
+    vectorClock?: VectorClock
+  ): Promise<void> {
+    const manager = this.getChannelManager(sdId);
+    const paths = this.getChannelPaths(sdId, channelId);
+    const key = `${sdId}:${channelId}`;
+    const clockToUse = vectorClock ?? this.channelVectorClocks.get(key) ?? {};
+
+    await manager.saveSnapshot(paths, encodedState, clockToUse);
+  }
+
+  /**
    * Save a folder tree snapshot to the database.
    */
   async saveFolderSnapshot(sdId: string, doc: Y.Doc): Promise<void> {
@@ -777,6 +836,46 @@ export class AppendLogManager {
   }
 
   /**
+   * Write a channel CRDT update to the log file.
+   * Returns the save result with sequence number, offset, and file.
+   */
+  async writeChannelUpdate(
+    sdId: string,
+    channelId: string,
+    update: Uint8Array
+  ): Promise<SaveUpdateResult> {
+    const manager = this.getChannelManager(sdId);
+    const paths = this.getChannelPaths(sdId, channelId);
+
+    const result = await manager.saveUpdate(sdId, channelId, paths, update);
+
+    // Update vector clock for this channel
+    const key = `${sdId}:${channelId}`;
+    const existingClock = this.channelVectorClocks.get(key) || {};
+    existingClock[this.instanceId] = {
+      sequence: result.sequence,
+      offset: result.offset,
+      file: result.file,
+    };
+    this.channelVectorClocks.set(key, existingClock);
+
+    return result;
+  }
+
+  /**
+   * Load a channel from storage.
+   * Full load from log + snapshot files — no DB cache yet (chatChannel's
+   * sync-state cache table lands in a later task).
+   * Uses sharded paths: {SD}/channels/{first}/{second}/{channelId}/
+   */
+  async loadChannel(sdId: string, channelId: string): Promise<LoadResult> {
+    const manager = this.getChannelManager(sdId);
+    const paths = this.getChannelPaths(sdId, channelId);
+
+    return manager.loadChannel(sdId, channelId, paths);
+  }
+
+  /**
    * Get the current vector clock for a reference.
    */
   getReferenceVectorClock(sdId: string, referenceId: string): VectorClock {
@@ -928,6 +1027,9 @@ export class AppendLogManager {
     for (const manager of this.smartFolderManagers.values()) {
       drains.push(manager.drainWriteQueues());
     }
+    for (const manager of this.channelManagers.values()) {
+      drains.push(manager.drainWriteQueues());
+    }
     await Promise.allSettled(drains);
   }
 
@@ -957,6 +1059,11 @@ export class AppendLogManager {
 
     // Finalize all smart folder managers
     for (const manager of this.smartFolderManagers.values()) {
+      await manager.finalize();
+    }
+
+    // Finalize all channel managers
+    for (const manager of this.channelManagers.values()) {
       await manager.finalize();
     }
   }

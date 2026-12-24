@@ -124,6 +124,7 @@ export {
   type AppendLogManagerDb,
 } from './append-log-manager.js';
 export { ReferenceStorageManager, type ReferenceSyncStateDb } from './reference-storage-manager.js';
+export { ChannelStorageManager } from './channel-storage-manager.js';
 export { StorageMigration, type StorageMigrationResult } from './migration.js';
 export { DocumentSnapshot } from './document-snapshot.js';
 export {
