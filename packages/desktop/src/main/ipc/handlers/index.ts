@@ -22,6 +22,7 @@ import { getSdFileSystem } from '../../storage/sd-file-system';
 
 // Handler modules
 import { registerNoteHandlers, unregisterNoteHandlers, runAutoCleanup } from './note-handlers';
+import { runChannelAutoCleanup } from './chat-channel-handlers';
 import { registerNoteEditHandlers, unregisterNoteEditHandlers } from './note-edit-handlers';
 import { registerNoteQueryHandlers, unregisterNoteQueryHandlers } from './note-query-handlers';
 import { registerFolderHandlers, unregisterFolderHandlers } from './folder-handlers';
@@ -276,6 +277,16 @@ export class IPCHandlers {
    */
   async runAutoCleanup(thresholdDays = 30): Promise<void> {
     await runAutoCleanup(this.ctx, thresholdDays);
+  }
+
+  /**
+   * Auto-cleanup: Permanently delete chat channels from Recently Deleted that are
+   * older than the threshold. Separate from runAutoCleanup because chat_channels is
+   * its own table, not a row in the notes table. This method should be called on app
+   * startup, same as runAutoCleanup.
+   */
+  async runChannelAutoCleanup(thresholdDays = 30): Promise<void> {
+    await runChannelAutoCleanup(this.ctx, thresholdDays);
   }
 
   /**

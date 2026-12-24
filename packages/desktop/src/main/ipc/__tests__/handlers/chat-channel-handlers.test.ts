@@ -1,0 +1,272 @@
+/**
+ * Chat Channel Handlers Tests
+ *
+ * Covers permanentlyDeleteChannel and runChannelAutoCleanup, mirroring the
+ * minimal-mock style used for permanentlyDeleteTask in task-handlers.test.ts.
+ */
+
+import {
+  permanentlyDeleteChannel,
+  runChannelAutoCleanup,
+} from '../../handlers/chat-channel-handlers';
+import { getShardedPath } from '@notecove/shared';
+import { mkdtemp, mkdir, writeFile, rm } from 'fs/promises';
+import { existsSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+describe('permanentlyDeleteChannel', () => {
+  function createMockContext(overrides?: {
+    channel?: Record<string, unknown> | null;
+    channelDoc?: { purgeChannel: jest.Mock } | undefined;
+    sd?: { id: string; path: string } | null;
+  }) {
+    const channel =
+      overrides?.channel === undefined
+        ? { id: 'channel-1', sdId: 'sd-1', deleted: true, purged: false }
+        : overrides.channel;
+    const deleteChannel = jest.fn().mockResolvedValue(undefined);
+    const deleteReactionsForChannel = jest.fn().mockResolvedValue(undefined);
+    const chatChannelRepo = {
+      getChannel: jest.fn().mockResolvedValue(channel),
+      deleteChannel,
+      deleteReactionsForChannel,
+    };
+    const deleteChatChannelSyncState = jest.fn().mockResolvedValue(undefined);
+    const chatChannelSyncStateRepo = { deleteChatChannelSyncState };
+    const unloadChannel = jest.fn().mockResolvedValue(undefined);
+    const getChannelDoc = jest.fn().mockReturnValue(overrides?.channelDoc);
+    const broadcastToAll = jest.fn();
+    const deletionLogger = {
+      recordDeletionWithVectorClock: jest.fn().mockResolvedValue(undefined),
+    };
+    const getDeletionLogger = jest.fn().mockReturnValue(deletionLogger);
+
+    const ctx = {
+      crdtManager: {
+        getChannelDoc,
+        unloadChannel,
+      },
+      database: {
+        getChatChannelRepository: () => chatChannelRepo,
+        getChatChannelSyncStateRepository: () => chatChannelSyncStateRepo,
+        getStorageDir: jest
+          .fn()
+          .mockResolvedValue(
+            overrides?.sd === undefined ? { id: 'sd-1', path: '/tmp/sd-1' } : overrides.sd
+          ),
+      },
+      getDeletionLogger,
+      broadcastToAll,
+    };
+
+    return {
+      ctx,
+      chatChannelRepo,
+      chatChannelSyncStateRepo,
+      unloadChannel,
+      getChannelDoc,
+      broadcastToAll,
+      deletionLogger,
+      getDeletionLogger,
+    };
+  }
+
+  it('throws when the channel does not exist', async () => {
+    const { ctx } = createMockContext({ channel: null });
+
+    await expect(permanentlyDeleteChannel(ctx as never, 'channel-1' as never)).rejects.toThrow(
+      /not found/
+    );
+  });
+
+  it('throws when the channel is not soft-deleted first', async () => {
+    const { ctx } = createMockContext({
+      channel: { id: 'channel-1', sdId: 'sd-1', deleted: false, purged: false },
+    });
+
+    await expect(permanentlyDeleteChannel(ctx as never, 'channel-1' as never)).rejects.toThrow(
+      /must be soft-deleted/
+    );
+  });
+
+  it('skips the soft-deleted check when skipDeletedCheck is true', async () => {
+    const { ctx, chatChannelRepo } = createMockContext({
+      channel: { id: 'channel-1', sdId: 'sd-1', deleted: false, purged: false },
+    });
+
+    await permanentlyDeleteChannel(ctx as never, 'channel-1' as never, true);
+
+    expect(chatChannelRepo.deleteChannel).toHaveBeenCalledWith('channel-1');
+  });
+
+  it('purges a loaded channel doc and unloads it from memory', async () => {
+    const purgeChannel = jest.fn();
+    const { ctx, unloadChannel } = createMockContext({ channelDoc: { purgeChannel } });
+
+    await permanentlyDeleteChannel(ctx as never, 'channel-1' as never);
+
+    expect(purgeChannel).toHaveBeenCalled();
+    expect(unloadChannel).toHaveBeenCalledWith('channel-1');
+  });
+
+  it('does not throw when the channel doc is not currently loaded', async () => {
+    const { ctx, unloadChannel } = createMockContext({ channelDoc: undefined });
+
+    await expect(
+      permanentlyDeleteChannel(ctx as never, 'channel-1' as never)
+    ).resolves.not.toThrow();
+    expect(unloadChannel).toHaveBeenCalledWith('channel-1');
+  });
+
+  it('records the deletion in the deletion log before touching the database', async () => {
+    const { ctx, deletionLogger } = createMockContext();
+
+    await permanentlyDeleteChannel(ctx as never, 'channel-1' as never);
+
+    expect(deletionLogger.recordDeletionWithVectorClock).toHaveBeenCalledWith(
+      'chatChannel',
+      'channel-1',
+      expect.any(Number),
+      {}
+    );
+  });
+
+  it('cleans up reactions before deleting the channel row', async () => {
+    const { ctx, chatChannelRepo } = createMockContext();
+
+    await permanentlyDeleteChannel(ctx as never, 'channel-1' as never);
+
+    expect(chatChannelRepo.deleteReactionsForChannel).toHaveBeenCalledWith('channel-1');
+    const reactionsCallOrder =
+      chatChannelRepo.deleteReactionsForChannel.mock.invocationCallOrder[0]!;
+    const deleteChannelCallOrder = chatChannelRepo.deleteChannel.mock.invocationCallOrder[0]!;
+    expect(reactionsCallOrder).toBeLessThan(deleteChannelCallOrder);
+  });
+
+  it('hard-deletes the channel row and its sync state', async () => {
+    const { ctx, chatChannelRepo, chatChannelSyncStateRepo } = createMockContext();
+
+    await permanentlyDeleteChannel(ctx as never, 'channel-1' as never);
+
+    expect(chatChannelRepo.deleteChannel).toHaveBeenCalledWith('channel-1');
+    expect(chatChannelSyncStateRepo.deleteChatChannelSyncState).toHaveBeenCalledWith(
+      'channel-1',
+      'sd-1'
+    );
+  });
+
+  it('broadcasts chatChannel:permanentDeleted', async () => {
+    const { ctx, broadcastToAll } = createMockContext();
+
+    await permanentlyDeleteChannel(ctx as never, 'channel-1' as never);
+
+    expect(broadcastToAll).toHaveBeenCalledWith('chatChannel:permanentDeleted', 'channel-1');
+  });
+
+  it('skips file deletion but still cleans up the DB when the storage dir is gone', async () => {
+    const { ctx, chatChannelRepo } = createMockContext({ sd: null });
+
+    await expect(
+      permanentlyDeleteChannel(ctx as never, 'channel-1' as never)
+    ).resolves.not.toThrow();
+    expect(chatChannelRepo.deleteChannel).toHaveBeenCalledWith('channel-1');
+  });
+
+  it('removes the channel directory, including snapshots, leaving no orphaned files on disk', async () => {
+    const sdRoot = await mkdtemp(join(tmpdir(), 'nc-channel-delete-'));
+    const channelId = 'real-channel-1';
+    try {
+      const shardedRelativePath = getShardedPath('channels', channelId);
+      const channelDir = join(sdRoot, shardedRelativePath.slice(0, -1));
+      const snapshotsDir = join(channelDir, 'snapshots');
+      await mkdir(snapshotsDir, { recursive: true });
+      await writeFile(join(channelDir, 'log.jsonl'), 'dummy-log-line\n');
+      await writeFile(join(snapshotsDir, 'snap-1.snapshot.zst'), 'dummy-snapshot-bytes');
+      expect(existsSync(channelDir)).toBe(true);
+
+      const { ctx } = createMockContext({ sd: { id: 'sd-1', path: sdRoot } });
+
+      await permanentlyDeleteChannel(ctx as never, channelId as never);
+
+      expect(existsSync(channelDir)).toBe(false);
+    } finally {
+      await rm(sdRoot, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('runChannelAutoCleanup', () => {
+  it('permanently deletes every channel returned by autoCleanupDeletedChannels', async () => {
+    const autoCleanupDeletedChannels = jest.fn().mockResolvedValue(['channel-1', 'channel-2']);
+    const getChannel = jest.fn().mockResolvedValue({
+      id: 'channel-x',
+      sdId: 'sd-1',
+      deleted: true,
+      purged: false,
+    });
+    const chatChannelRepo = {
+      autoCleanupDeletedChannels,
+      getChannel,
+      deleteChannel: jest.fn().mockResolvedValue(undefined),
+      deleteReactionsForChannel: jest.fn().mockResolvedValue(undefined),
+    };
+    const chatChannelSyncStateRepo = {
+      deleteChatChannelSyncState: jest.fn().mockResolvedValue(undefined),
+    };
+    const ctx = {
+      crdtManager: {
+        getChannelDoc: jest.fn().mockReturnValue(undefined),
+        unloadChannel: jest.fn().mockResolvedValue(undefined),
+      },
+      database: {
+        getChatChannelRepository: () => chatChannelRepo,
+        getChatChannelSyncStateRepository: () => chatChannelSyncStateRepo,
+        getStorageDir: jest.fn().mockResolvedValue(null),
+      },
+      getDeletionLogger: undefined,
+      broadcastToAll: jest.fn(),
+    };
+
+    await runChannelAutoCleanup(ctx as never, 30);
+
+    expect(autoCleanupDeletedChannels).toHaveBeenCalledWith(30);
+    expect(chatChannelRepo.deleteChannel).toHaveBeenCalledWith('channel-1');
+    expect(chatChannelRepo.deleteChannel).toHaveBeenCalledWith('channel-2');
+  });
+
+  it('continues cleaning up remaining channels when one fails', async () => {
+    const autoCleanupDeletedChannels = jest.fn().mockResolvedValue(['channel-bad', 'channel-ok']);
+    const getChannel = jest.fn().mockImplementation((id: string) => {
+      if (id === 'channel-bad') {
+        return Promise.resolve(null); // triggers "not found" inside permanentlyDeleteChannel
+      }
+      return Promise.resolve({ id, sdId: 'sd-1', deleted: true, purged: false });
+    });
+    const chatChannelRepo = {
+      autoCleanupDeletedChannels,
+      getChannel,
+      deleteChannel: jest.fn().mockResolvedValue(undefined),
+      deleteReactionsForChannel: jest.fn().mockResolvedValue(undefined),
+    };
+    const chatChannelSyncStateRepo = {
+      deleteChatChannelSyncState: jest.fn().mockResolvedValue(undefined),
+    };
+    const ctx = {
+      crdtManager: {
+        getChannelDoc: jest.fn().mockReturnValue(undefined),
+        unloadChannel: jest.fn().mockResolvedValue(undefined),
+      },
+      database: {
+        getChatChannelRepository: () => chatChannelRepo,
+        getChatChannelSyncStateRepository: () => chatChannelSyncStateRepo,
+        getStorageDir: jest.fn().mockResolvedValue(null),
+      },
+      getDeletionLogger: undefined,
+      broadcastToAll: jest.fn(),
+    };
+
+    await expect(runChannelAutoCleanup(ctx as never, 30)).resolves.not.toThrow();
+    expect(chatChannelRepo.deleteChannel).toHaveBeenCalledWith('channel-ok');
+  });
+});

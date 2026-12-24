@@ -73,6 +73,60 @@ export class ChatChannelRepository {
     await this.adapter.exec('DELETE FROM chat_channels WHERE id = ?', [channelId]);
   }
 
+  async getDeletedChannels(sdId?: EntityId): Promise<ChatChannelCache[]> {
+    const conditions = ['deleted = 1'];
+    const params: unknown[] = [];
+    if (sdId) {
+      conditions.push('sd_id = ?');
+      params.push(sdId);
+    }
+
+    const rows = await this.adapter.all<ChannelRow>(
+      `SELECT * FROM chat_channels WHERE ${conditions.join(' AND ')} ORDER BY modified DESC`,
+      params
+    );
+
+    return rows.map((row) => this.mapChannelRow(row));
+  }
+
+  /**
+   * Find channels from Recently Deleted that are older than the threshold.
+   * Excludes already-purged channels (unlike notes, chat_channels tracks purged
+   * explicitly, so a purged row should not be re-swept on every startup).
+   */
+  async autoCleanupDeletedChannels(thresholdDays = 30): Promise<EntityId[]> {
+    const cutoffTimestamp = Date.now() - thresholdDays * 24 * 60 * 60 * 1000;
+
+    const rows = await this.adapter.all<{ id: string }>(
+      'SELECT id FROM chat_channels WHERE deleted = 1 AND purged = 0 AND modified < ?',
+      [cutoffTimestamp]
+    );
+
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * chat_message_reactions has no foreign key to chat_messages/chat_message_replies
+   * (it's polymorphic via target_type/target_id), so it isn't cleaned up by the FK
+   * cascade that removes messages/replies when a channel is deleted. Must be called
+   * explicitly before deleteChannel(), while the channel's messages/replies still
+   * exist for these subqueries to find.
+   */
+  async deleteReactionsForChannel(channelId: EntityId): Promise<void> {
+    await this.adapter.exec(
+      `DELETE FROM chat_message_reactions
+       WHERE (target_type = 'message' AND target_id IN (
+         SELECT id FROM chat_messages WHERE channel_id = ?
+       ))
+       OR (target_type = 'reply' AND target_id IN (
+         SELECT id FROM chat_message_replies WHERE message_id IN (
+           SELECT id FROM chat_messages WHERE channel_id = ?
+         )
+       ))`,
+      [channelId, channelId]
+    );
+  }
+
   private mapChannelRow(row: ChannelRow): ChatChannelCache {
     return {
       id: row.id,

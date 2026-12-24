@@ -10,7 +10,7 @@ import { createActivitySyncCallbacks, createDeletionSyncCallbacks } from '../sd-
 import type { ActivityCallbackContext, DeletionCallbackContext } from '../sd-watcher-callbacks';
 import { safeBroadcast } from '../safe-broadcast';
 import { existsSync } from 'fs';
-import { readFile } from 'fs/promises';
+import { readFile, rm } from 'fs/promises';
 import * as nodePath from 'path';
 
 /** Converts a POSIX-style literal to the host path format (a no-op on macOS/Linux). */
@@ -836,6 +836,8 @@ describe('createDeletionSyncCallbacks', () => {
       loadFolderTree: jest.fn().mockResolvedValue(createMockFolderTree([])),
       getNoteDoc: jest.fn().mockReturnValue(null),
       unloadNote: jest.fn().mockResolvedValue(undefined),
+      getChannelDoc: jest.fn().mockReturnValue(undefined),
+      unloadChannel: jest.fn().mockResolvedValue(undefined),
     };
     const database = {
       getNote: jest.fn().mockResolvedValue(null),
@@ -844,6 +846,14 @@ describe('createDeletionSyncCallbacks', () => {
       upsertFolder: jest.fn().mockResolvedValue(undefined),
       getStorageDir: jest.fn().mockResolvedValue(null),
       getTaskRepository: jest.fn().mockReturnValue({ getTask: jest.fn().mockResolvedValue(null) }),
+      getChatChannelRepository: jest.fn().mockReturnValue({
+        getChannel: jest.fn().mockResolvedValue(null),
+        deleteChannel: jest.fn().mockResolvedValue(undefined),
+        deleteReactionsForChannel: jest.fn().mockResolvedValue(undefined),
+      }),
+      getChatChannelSyncStateRepository: jest.fn().mockReturnValue({
+        deleteChatChannelSyncState: jest.fn().mockResolvedValue(undefined),
+      }),
     };
 
     return {
@@ -1263,6 +1273,98 @@ describe('createDeletionSyncCallbacks', () => {
         expect.objectContaining({ id: 'task-abc', deleted: true, title: '[Moved] Valuable Task' })
       );
       expect(mockSafeBroadcast).not.toHaveBeenCalledWith('task:permanentDeleted', 'task-abc');
+    });
+  });
+
+  describe('processRemoteDeletion - chatChannel', () => {
+    const mockSafeBroadcast = safeBroadcast as jest.Mock;
+    const existingChannel = {
+      id: 'channel-abc',
+      sdId: 'test-sd',
+      deleted: true,
+      purged: false,
+    };
+
+    beforeEach(() => {
+      mockSafeBroadcast.mockClear();
+    });
+
+    it('returns false when the channel is already gone from the database', async () => {
+      const { context, database } = createMockContext();
+      database.getChatChannelRepository().getChannel.mockResolvedValue(null);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('chatChannel', 'channel-gone');
+
+      expect(result).toBe(false);
+    });
+
+    it('removes the channel directory, hard-deletes the row, and broadcasts', async () => {
+      const { context, database, crdtManager } = createMockContext();
+      const chatChannelRepo = database.getChatChannelRepository();
+      chatChannelRepo.getChannel.mockResolvedValue(existingChannel);
+      database.getStorageDir.mockResolvedValue({ id: 'test-sd', path: nativePath('/sd/root') });
+      crdtManager.getChannelDoc.mockReturnValue({});
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('chatChannel', 'channel-abc');
+
+      expect(result).toBe(true);
+      expect(rm).toHaveBeenCalledWith(
+        expect.stringContaining(nativePath('/sd/root/channels')),
+        expect.objectContaining({ recursive: true, force: true })
+      );
+      expect(chatChannelRepo.deleteReactionsForChannel).toHaveBeenCalledWith('channel-abc');
+      expect(chatChannelRepo.deleteChannel).toHaveBeenCalledWith('channel-abc');
+      expect(
+        database.getChatChannelSyncStateRepository().deleteChatChannelSyncState
+      ).toHaveBeenCalledWith('channel-abc', 'test-sd');
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith('channel-abc');
+      expect(mockSafeBroadcast).toHaveBeenCalledWith('chatChannel:permanentDeleted', 'channel-abc');
+    });
+
+    it('does not throw when the storage directory is missing', async () => {
+      const { context, database } = createMockContext();
+      database.getChatChannelRepository().getChannel.mockResolvedValue(existingChannel);
+      database.getStorageDir.mockResolvedValue(null);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.processRemoteDeletion('chatChannel', 'channel-abc');
+
+      expect(result).toBe(true);
+    });
+
+    it('only unloads the channel doc from CRDT manager when it is currently loaded', async () => {
+      const { context, database, crdtManager } = createMockContext();
+      database.getChatChannelRepository().getChannel.mockResolvedValue(existingChannel);
+      crdtManager.getChannelDoc.mockReturnValue(undefined);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      await callbacks.processRemoteDeletion('chatChannel', 'channel-abc');
+
+      expect(crdtManager.unloadChannel).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('checkItemExists (deletion sync)', () => {
+    it('returns true for a chatChannel still present in the cache', async () => {
+      const { context, database } = createMockContext();
+      database.getChatChannelRepository().getChannel.mockResolvedValue({ id: 'channel-1' });
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.checkItemExists!('chatChannel', 'channel-1');
+
+      expect(result).toBe(true);
+    });
+
+    it('returns false for a chatChannel no longer in the cache', async () => {
+      const { context, database } = createMockContext();
+      database.getChatChannelRepository().getChannel.mockResolvedValue(null);
+
+      const callbacks = createDeletionSyncCallbacks(context);
+      const result = await callbacks.checkItemExists!('chatChannel', 'channel-gone');
+
+      expect(result).toBe(false);
     });
   });
 });

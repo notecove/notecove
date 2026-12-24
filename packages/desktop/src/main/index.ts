@@ -2242,6 +2242,9 @@ void app.whenReady().then(async () => {
         );
       }
 
+      console.log('[Init] Running auto-cleanup for old deleted chat channels...');
+      await ipcHandlers?.runChannelAutoCleanup(30);
+
       // Run image orphan cleanup (mark-and-sweep with 14-day grace period)
       console.log('[Init] Running image orphan cleanup...');
       await ipcHandlers?.runImageCleanup(14);

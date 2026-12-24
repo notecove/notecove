@@ -1338,6 +1338,54 @@ export function createDeletionSyncCallbacks(
           console.error(`[DeletionSync] Error reloading projects:`, error);
           return false;
         }
+      } else if (itemType === 'chatChannel') {
+        // Channel permanent deletion - remove SD files and hard-delete from DB.
+        // No cross-SD move support for channels (unlike notes/tasks), so there's
+        // no "moved" mapping-file check here.
+        const chatChannelRepo = (database as SqliteDatabase).getChatChannelRepository();
+        const existingChannel = await chatChannelRepo.getChannel(itemId);
+        if (!existingChannel) {
+          console.log(`[DeletionSync] Channel ${itemId} already not in database`);
+          return false;
+        }
+
+        // Remove SD files using sharded path
+        const sd = await database.getStorageDir(sdId);
+        if (sd) {
+          const shardedRelPath = getShardedPath('channels', itemId);
+          const channelDir = join(sd.path, shardedRelPath.slice(0, -1));
+          try {
+            await rm(channelDir, { recursive: true, force: true });
+            console.log(`[DeletionSync] Removed channel directory: ${channelDir}`);
+          } catch (err) {
+            console.error(`[DeletionSync] Failed to remove channel directory ${channelDir}:`, err);
+          }
+        }
+
+        // chat_message_reactions has no FK, must be cleaned up explicitly before
+        // deleteChannel() removes the messages/replies the subqueries depend on.
+        await chatChannelRepo.deleteReactionsForChannel(itemId);
+
+        // Hard-delete from database (cascades to chat_messages, chat_message_replies)
+        await chatChannelRepo.deleteChannel(itemId);
+
+        // Clean up sync state (no FK cascade)
+        const chatChannelSyncStateRepo = (
+          database as SqliteDatabase
+        ).getChatChannelSyncStateRepository();
+        await chatChannelSyncStateRepo.deleteChatChannelSyncState(itemId, sdId);
+
+        // Unload from memory if loaded
+        if (crdtManager.getChannelDoc(itemId)) {
+          await crdtManager.unloadChannel(itemId);
+        }
+
+        safeBroadcast('chatChannel:permanentDeleted', itemId);
+
+        console.log(
+          `[DeletionSync] Successfully processed remote permanent deletion for channel ${itemId}`
+        );
+        return true;
       } else {
         console.warn(`[DeletionSync] Unknown item type: ${itemType}`);
         return false;
@@ -1361,6 +1409,10 @@ export function createDeletionSyncCallbacks(
         // For now, we can't easily check as ProjectsDoc is singleton
         console.log(`[DeletionSync] Project existence check for ${itemId} - not yet implemented`);
         return false;
+      } else if (itemType === 'chatChannel') {
+        const chatChannelRepo = (database as SqliteDatabase).getChatChannelRepository();
+        const channel = await chatChannelRepo.getChannel(itemId);
+        return channel !== null;
       }
       return false;
     },

@@ -157,6 +157,81 @@ describe('ChatChannelRepository', () => {
         'channel-1',
       ]);
     });
+
+    it('getDeletedChannels filters to deleted channels ordered by modified desc', async () => {
+      await repo.getDeletedChannels();
+
+      expect(adapter.all).toHaveBeenCalledWith(
+        expect.stringMatching(/WHERE deleted = 1.*ORDER BY modified DESC/s),
+        []
+      );
+    });
+
+    it('getDeletedChannels scopes to a single SD when provided', async () => {
+      await repo.getDeletedChannels('sd-1');
+
+      expect(adapter.all).toHaveBeenCalledWith(
+        expect.stringMatching(/WHERE deleted = 1 AND sd_id = \?/),
+        ['sd-1']
+      );
+    });
+
+    it('getDeletedChannels maps rows back to ChatChannelCache', async () => {
+      adapter.all.mockResolvedValueOnce([
+        {
+          id: 'channel-1',
+          sd_id: 'sd-1',
+          name: 'general',
+          participants_json: '["user-1","user-2"]',
+          pinned_link_id: null,
+          deleted: 1,
+          purged: 0,
+          created: 1000,
+          modified: 1000,
+        },
+      ]);
+
+      const result = await repo.getDeletedChannels();
+      expect(result).toEqual([makeChannel({ deleted: true })]);
+    });
+
+    it('autoCleanupDeletedChannels returns ids of deleted, non-purged channels past the threshold', async () => {
+      adapter.all.mockResolvedValueOnce([{ id: 'channel-1' }, { id: 'channel-2' }]);
+
+      const result = await repo.autoCleanupDeletedChannels(30);
+
+      expect(adapter.all).toHaveBeenCalledWith(
+        expect.stringContaining('WHERE deleted = 1 AND purged = 0 AND modified < ?'),
+        [expect.any(Number)]
+      );
+      expect(result).toEqual(['channel-1', 'channel-2']);
+    });
+
+    it('autoCleanupDeletedChannels defaults the threshold to 30 days', async () => {
+      const now = 1_000_000_000_000;
+      jest.spyOn(Date, 'now').mockReturnValue(now);
+
+      await repo.autoCleanupDeletedChannels();
+
+      const [, params] = adapter.all.mock.calls[0] as [string, number[]];
+      expect(params[0]).toBe(now - 30 * 24 * 60 * 60 * 1000);
+
+      jest.restoreAllMocks();
+    });
+
+    it('deleteReactionsForChannel removes reactions on the channel messages and replies', async () => {
+      await repo.deleteReactionsForChannel('channel-1');
+
+      expect(adapter.exec).toHaveBeenCalledWith(
+        expect.stringMatching(/DELETE FROM chat_message_reactions/),
+        ['channel-1', 'channel-1']
+      );
+      const [sql] = adapter.exec.mock.calls.find(([s]) =>
+        String(s).includes('DELETE FROM chat_message_reactions')
+      ) as [string, unknown[]];
+      expect(sql).toContain('chat_messages');
+      expect(sql).toContain('chat_message_replies');
+    });
   });
 
   describe('Message operations', () => {
