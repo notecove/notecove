@@ -1,6 +1,10 @@
+<p align="center">
+  <img src="assets/og-image.png" alt="NoteCove — Your workspace. Your AI's too." width="640"/>
+</p>
+
 # NoteCove
 
-A cross-platform notes application with offline-first architecture and file-based CRDT synchronization.
+[NoteCove](https://notecove.io) is a local-first notes and tasks app. Your notes, folders, and projects are all readable and writable by the `notecove` CLI — making it a natural home for AI-assisted workflows.
 
 ## Overview
 
