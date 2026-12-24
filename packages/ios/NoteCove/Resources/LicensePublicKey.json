@@ -1,7 +1,0 @@
-{
-  "_comment": "Replace x with the base64url-encoded raw bytes of your Ed25519 public key. Generate with: notecove-admin gen-keypair --out ~/keys/",
-  "kty": "OKP",
-  "crv": "Ed25519",
-  "kid": "notecove-license-v1",
-  "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-}
