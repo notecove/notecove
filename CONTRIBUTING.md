@@ -46,6 +46,14 @@ pnpm test
 pnpm ci-local
 ```
 
+### Using Claude Code
+
+If you use [Claude Code](https://claude.com/claude-code), this repo ships a `/feature-nc` slash command that drives a structured implementation workflow (analysis and questions, then a plan, then a plan critique, then implementation) against a Notecove instance for tracking. It's optional, but it's how the maintainers work and it's worth trying if you're doing more than a trivial fix.
+
+- Run `/feature-nc-installation` once per clone to configure it (it writes a gitignored `.claude/feature-nc.local.json` with your own Notecove project/folder IDs — nothing personal ever gets committed).
+- After that, invoke it with `/feature-nc <issue URL or description>` to start a session.
+- The installer also offers to symlink the skill into `~/.claude/skills/` so `/feature-nc` is available outside this repo too.
+
 ## Development Workflow
 
 1. Work on a feature branch, not `main`.

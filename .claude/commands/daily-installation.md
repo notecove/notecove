@@ -35,10 +35,10 @@ notecove folder list --json
 
 Look for folders with these exact names (case-sensitive). Record each `id`:
 
-| Folder | Expected name |
-|--------|---------------|
-| Daily  | `Daily` |
-| Inbox  | `Inbox` |
+| Folder        | Expected name   |
+| ------------- | --------------- |
+| Daily         | `Daily`         |
+| Inbox         | `Inbox`         |
 | Claude memory | `Claude memory` |
 
 ### 3. Create missing folders
@@ -59,13 +59,13 @@ notecove project list --json
 
 Confirm these projects exist by `slugPrefix`. Projects cannot be created via CLI — if any are missing, tell the user and stop.
 
-| Project | `slugPrefix` | Purpose |
-|---------|-------------|---------|
-| Regular TODO | `TODO` | Day-to-day personal tasks |
-| Pre-release Notecove | `NOTE` | Notecove product work |
-| Notecove Backlog | `NB` | Notecove backlog |
-| Claude | `CLAU` | Claude-related tasks |
-| Marketing/content | `NM` | NM tasks |
+| Project              | `slugPrefix` | Purpose                   |
+| -------------------- | ------------ | ------------------------- |
+| Regular TODO         | `TODO`       | Day-to-day personal tasks |
+| Pre-release Notecove | `NOTE`       | Notecove product work     |
+| Notecove Backlog     | `NB`         | Notecove backlog          |
+| Claude               | `CLAU`       | Claude-related tasks      |
+| Marketing/content    | `NM`         | NM tasks                  |
 
 ### 5. Check backup script
 
@@ -73,7 +73,7 @@ Confirm these projects exist by `slugPrefix`. Projects cannot be created via CLI
 ls ~/daily/backup-notecove.sh
 ```
 
-If missing: warn "⚠️  ~/daily/backup-notecove.sh not found — Step 1 of the daily skill will fail. Create or symlink it before running /daily."
+If missing: warn "⚠️ ~/daily/backup-notecove.sh not found — Step 1 of the daily skill will fail. Create or symlink it before running /daily."
 
 ### 6. Patch daily.md
 
@@ -84,9 +84,11 @@ Read the `daily.md` skill file (same directory as this file). Update the Folder 
 Ask the user: "Copy `daily.md` and `daily-installation.md` to `~/.claude/commands/` so the skills are available globally?"
 
 If yes:
+
 ```bash
 cp daily.md daily-installation.md ~/.claude/commands/
 ```
+
 (Run from the same directory as this file.)
 
 If no, skip.
@@ -94,6 +96,7 @@ If no, skip.
 ### 8. Report
 
 Tell the user:
+
 - Which folders were found vs created (with IDs)
 - Which projects were found vs missing
 - Whether the backup script exists

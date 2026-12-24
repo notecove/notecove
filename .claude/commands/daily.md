@@ -4,6 +4,7 @@ folder: /Inbox
 modified: 1773597754515
 pinned: false
 ---
+
 # Daily Skill
 
 Starts the day by creating a new notecove note with a date heading and compiling a fresh todo list from recent notes, as well as the Regular TODO board.
@@ -16,20 +17,20 @@ Run `notecove agent-instructions` for link syntax, JSON field names, and stdin p
 
 ## Folder IDs
 
-| Folder | ID |
-|--------|----|
-| Inbox  | `joauGHXCRlCWl90yEucQ7g` |
-| Daily  | `xnmkbpc836kv322v3h5gtwznk7` |
+| Folder        | ID                           |
+| ------------- | ---------------------------- |
+| Inbox         | `joauGHXCRlCWl90yEucQ7g`     |
+| Daily         | `xnmkbpc836kv322v3h5gtwznk7` |
 | Claude memory | `ppaaekyxd7a293wgep4w09v56m` |
 
 ## Projects
 
-| Project | Slug prefix | Purpose |
-|---------|-------------|---------|
-| Regular TODO | `TODO` | Day-to-day personal tasks |
-| Pre-release Notecove | `NOTE` | Notecove product work |
-| Notecove Backlog | `NB` | Notecove backlog |
-| Claude | `CLAU` | Claude-related tasks |
+| Project              | Slug prefix | Purpose                   |
+| -------------------- | ----------- | ------------------------- |
+| Regular TODO         | `TODO`      | Day-to-day personal tasks |
+| Pre-release Notecove | `NOTE`      | Notecove product work     |
+| Notecove Backlog     | `NB`        | Notecove backlog          |
+| Claude               | `CLAU`      | Claude-related tasks      |
 
 # Note Location
 
@@ -65,6 +66,7 @@ notecove note list --folder ppaaekyxd7a293wgep4w09v56m --json
 ```
 
 Read each note's content. These notes contain observations about your patterns, tendencies, and context that aren't derivable from tasks or recent daily notes — things like energy patterns, what kinds of tasks tend to get stuck, what framing works, what doesn't. Use them to inform:
+
 - The tone and emphasis of the Daily Brief
 - Which items to surface in the top-3
 - How to frame first steps (e.g. if a pattern says "big tasks don't happen, small ones do")
@@ -81,6 +83,7 @@ notecove note show <note-id> --format markdown
 ```
 
 Look for:
+
 - Outstanding unchecked `- [ ]` todos — carry forward to today
 - `- [-]` items (won't do) — **do not carry forward**; note any reason given below the item as context
 - Linked notecove tasks — **verify the state of every task link found**; only carry forward tasks that are NOT in a terminal state (Done, Cancelled, Rejected, Won't Do, or similar). Do not surface completed tasks.
@@ -164,7 +167,7 @@ Before writing the note, compose a short daily brief. This is a personal coachin
 
 **What to include:**
 
-- **Focus** — Call out 1–2 things that matter most today. Don't just name them — identify the *first concrete step* and make the entry point obvious. Reference items from the micro-action list below.
+- **Focus** — Call out 1–2 things that matter most today. Don't just name them — identify the _first concrete step_ and make the entry point obvious. Reference items from the micro-action list below.
 - **Note:** — One short coaching observation based on recent patterns and the Claude memory notes. Look for: things that keep not happening (name the hidden first step), patterns in energy or mood, something going well worth naming, or a reframe if there's been friction. 2–4 sentences max.
 
 ## 11. Compile the action list
@@ -193,12 +196,14 @@ The goal is an ordered list of up to 10 things that could each be done in a sing
 ```
 
 **Task links vs plain todos:**
+
 - Notecove task → bare task link `[[T:<task-id>|action description]]`, get `id` from `notecove task show <slug> --json`
 - No task → plain checkbox `- [ ] action`
 
 **Spacing:** blank line between items so trailing `>` blockquotes close properly.
 
 **AI prompts:** add an indented prompt suggestion where Claude could help:
+
 ```
 1. [[T:abc123|Draft release notes]]
    > Prompt: "Draft release notes for 0.3.9. Tone: concise, user-focused."
@@ -214,6 +219,7 @@ If the note was just created, write the full content. If it already existed and 
 ## Daily Brief
 
 **Today's focus:**
+
 - [Priority 1 — first concrete step: ...]
 - [Priority 2 — first concrete step: ...]
 
@@ -222,18 +228,20 @@ If the note was just created, write the full content. If it already existed and 
 
 ---
 
-## Schedule  *(omit if no events today)*
+## Schedule _(omit if no events today)_
 
 - **9:00 AM** — [event]
 
 ---
 
-## PR Status  *(omit if none)*
+## PR Status _(omit if none)_
 
 **Needs your review:**
+
 - [ ] Review [owner/repo#number](url): title _(N days ago)_
 
 **Your open PRs:**
+
 - [owner/repo#number](url): title _(N days ago)_
 
 ---
@@ -248,6 +256,7 @@ If the note was just created, write the full content. If it already existed and 
 ### Medical
 
 [[T:<id>|Task title]]
+
 - [ ] Plain medical todo
 
 ---
@@ -255,13 +264,13 @@ If the note was just created, write the full content. If it already existed and 
 ### Today's 10 — pick one
 
 1. [[T:<id>|Atomic action — what specifically to do]]
-   *First step: ...*
+   _First step: ..._
 
 2. - [ ] Plain action with no task
-   *First step: ...*
+         _First step: ..._
 
 3. [[T:<id>|Another action]]
-   *(this task is actually 3 things — consider splitting)*
+   _(this task is actually 3 things — consider splitting)_
 
 ---
 
@@ -269,12 +278,13 @@ If the note was just created, write the full content. If it already existed and 
 
 **How are you feeling today?**
 
-*(space for a personal check-in — energy, mood, anything on your mind)*
+_(space for a personal check-in — energy, mood, anything on your mind)_
 
 ---
 ```
 
 Notes on structure:
+
 - `## My Notes` goes **at the end** — it's a diary section
 - `### Medical` always present, all active medical items, mandatory
 - `### Today's 10 — pick one` — ordered by value + actionability, max 10 items, each atomic
@@ -283,6 +293,7 @@ Notes on structure:
 - `## Schedule` omitted if no calendar events
 
 To write the note:
+
 - **New note:** use `--content-file` with the full markdown when creating
 - **Existing empty note:** use `notecove note edit <id> --content-file <path> --format markdown`
 
@@ -300,6 +311,7 @@ The previous note ID comes from the list fetched in step 2 — it's the most rec
 After writing today's note, update the Claude memory folder (`ppaaekyxd7a293wgep4w09v56m`) with anything you observed while building the brief. You don't need to do this exhaustively — just capture what felt notable or what you'd want to remember next time.
 
 Good things to record or update:
+
 - **Patterns in stuck tasks** — what keeps not getting done and why (e.g. "tasks without a named first step don't happen")
 - **Energy / mood patterns** — what recent daily notes reveal about energy, rhythm, or motivation
 - **What's working** — if a framing or format seemed right, note it so future runs can lean into it
@@ -308,6 +320,7 @@ Good things to record or update:
 Each topic should be its own note in the folder (e.g. "Patterns — stuck tasks", "Job search context", "Energy observations"). Create new notes for new topics; update existing notes rather than duplicating.
 
 Write via heredoc stdin:
+
 ```bash
 notecove note create --folder ppaaekyxd7a293wgep4w09v56m --content-file - --format markdown --json << 'EOF'
 # [Topic]
@@ -316,6 +329,7 @@ EOF
 ```
 
 Or update an existing note:
+
 ```bash
 notecove note edit <id> --content-file - --format markdown << 'EOF'
 # [Topic]

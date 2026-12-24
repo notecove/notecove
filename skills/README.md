@@ -23,6 +23,7 @@ Based on an idea and initial implementation by [Ville Hellman](https://github.co
 A structured, multi-phase workflow for implementing features against a NoteCove codebase. Guides Claude through analysis, planning, critique, and implementation — tracking everything as Notecove notes and tasks.
 
 The framework and philosophy behind it are described in these posts (written before the NoteCove variant existed, but the ideas carry over directly):
+
 - [The feature command](https://drew.thecsillags.com/posts/2026-01-29-feature-command/)
 - [Further narrowing](https://drew.thecsillags.com/posts/2026-02-27-further-narrowing/)
 
@@ -47,12 +48,14 @@ Ships with background scripts (`wt-manager-scripts/`) for watching TM for your r
 ## Installation
 
 1. Clone this repo somewhere on your machine:
+
    ```bash
    git clone https://github.com/notecove/notecove.git
    cd notecove
    ```
 
 2. Open the repo in Claude Code:
+
    ```bash
    claude .
    ```

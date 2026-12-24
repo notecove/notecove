@@ -67,15 +67,15 @@ Read `wt-manager.md` (same directory as this file). Replace each placeholder
 in its "Fixed identifiers" table with the Edit tool — do not rewrite anything
 else:
 
-| Placeholder | Replace with |
-| --- | --- |
-| `{TM_PROJECT_ID}` | `tm_project_id` from step 2 |
-| `{WORKTREES_NOTE_ID}` | `worktrees_note_id` from step 2 |
-| `{STATE_NOTE_ID}` | `state_note_id` from step 2 |
-| `{HOWTO_NOTE_ID}` | `howto_note_id` from step 2 |
-| `{BASE_BRANCH}` | the base branch from step 3 |
-| `{GH_REPO}` | the GitHub repo from step 3, or delete the value and leave the cell blank if `gh` infers it on its own |
-| `{MANAGER_NAME}` | the manager identity from step 3 |
+| Placeholder           | Replace with                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| `{TM_PROJECT_ID}`     | `tm_project_id` from step 2                                                                            |
+| `{WORKTREES_NOTE_ID}` | `worktrees_note_id` from step 2                                                                        |
+| `{STATE_NOTE_ID}`     | `state_note_id` from step 2                                                                            |
+| `{HOWTO_NOTE_ID}`     | `howto_note_id` from step 2                                                                            |
+| `{BASE_BRANCH}`       | the base branch from step 3                                                                            |
+| `{GH_REPO}`           | the GitHub repo from step 3, or delete the value and leave the cell blank if `gh` infers it on its own |
+| `{MANAGER_NAME}`      | the manager identity from step 3                                                                       |
 
 The scripts in `wt-manager-scripts/` read these same values from environment
 variables or CLI args, not from the skill file — if you'll run the background
@@ -90,10 +90,12 @@ Ask the user: "Copy `wt-manager.md`, `wt-manager-installation.md`, and the
 available globally?"
 
 If yes:
+
 ```bash
 cp wt-manager.md wt-manager-installation.md ~/.claude/commands/
 cp -r wt-manager-scripts ~/.claude/commands/
 ```
+
 (Run from the same directory as this file.)
 
 If no, skip.
@@ -101,6 +103,7 @@ If no, skip.
 ### 6. Report
 
 Tell the user:
+
 - Whether the TM project was created or already existed, and its states/types
 - The `Worktree Manager` folder and its three notes (created or found)
 - The base branch, GitHub repo (or "inferred by `gh`"), and manager identity recorded

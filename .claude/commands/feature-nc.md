@@ -1,4 +1,5 @@
 ---
+name: feature-nc
 allowed-tools:
   - Read(///tmp/**)
   - Read(///private/tmp/**)
@@ -13,6 +14,7 @@ allowed-tools:
   - Bash(nc_canary=1 rm /private/tmp/nc-*)
   - Bash(nc_canary=1 git checkout -b *)
   - Bash(nc_canary=1 git branch *)
+description: Feature implementation workflow for Notecove: plan, branch, implement with TDD, review, and ship.
 ---
 
 # Feature Implementation Workflow
@@ -23,10 +25,17 @@ allowed-tools:
 
 ## Setup
 
-0. **Detect worktree and identify/create source ticket:**
-   - **Detect worktree name first:** run `git worktree list` and match the current `pwd` against the list. Use the directory basename as `{wtName}` (e.g. `notecove-3-wt2` → `wt2`, or just the full basename if short). Save this for use throughout the session.
-   - **If `$ARGUMENTS` matches the pattern `NOTE-{something}`** (or contains a reference like "see NOTE-{something}"), treat it as an existing Notecove task ID:
-     - Read the task: `notecove task show $ARGUMENTS --project NOTE --json` — use the full argument as-is (e.g., `NOTE-rrd`), do NOT strip the prefix or extract just the short part
+0. **Load local configuration:**
+   - Read the repo's `.claude/feature-nc.local.json` (gitignored, per-installation — not committed, since it holds personal Notecove project/folder IDs).
+   - **If the file is missing, unreadable, or missing any of its three required keys, STOP and report:** "ERROR: .claude/feature-nc.local.json not found or incomplete. Run /feature-nc-installation to configure this installation before using /feature-nc." Do NOT guess project prefixes or a folder ID, and do NOT fall back to any default.
+   - Set `{ticketProjectPrefix}` = the file's `ticketProjectPrefix` — the Notecove project where source tickets live.
+   - Set `{implementationProjectPrefix}` = the file's `implementationProjectPrefix` — the Notecove project for implementation-plan tasks.
+   - Set `{claudeFolderId}` = the file's `claudeFolderId` — the Notecove folder under which this skill creates its per-feature subfolders.
+   - These three values are per-installation (they will differ between repos/machines) and are substituted everywhere `{ticketProjectPrefix}`, `{implementationProjectPrefix}`, and `{claudeFolderId}` appear below, including inside `--project` flags.
+1. **Detect worktree and identify/create source ticket:**
+   - **Detect worktree name first:** run `git worktree list` and match the current `pwd` against the list. Use the directory basename as `{wtName}` (e.g. `notecove-4`). Save this for use throughout the session.
+   - **If `$ARGUMENTS` matches the pattern `{ticketProjectPrefix}-{something}`** (or contains a reference like "see {ticketProjectPrefix}-{something}"), treat it as an existing Notecove task ID:
+     - Read the task: `notecove task show $ARGUMENTS --project {ticketProjectPrefix} --json` — use the full argument as-is (e.g., `{ticketProjectPrefix}-rrd`), do NOT strip the prefix or extract just the short part
      - The task body is your actual feature description — use it as the basis for deriving the slug and all subsequent steps
      - Always read both `title` and the body content (from `contentJson.content` or the plain-text `contentText`) since the title alone may not contain everything you need
      - **Read the task type** from the `typeName` field in the JSON and use it as a lens for the whole session. Examples:
@@ -37,53 +46,66 @@ allowed-tools:
        - `performance` — the ticket is about speed or efficiency; establish a baseline measurement before touching code, and validate against it
        - `null` / no type — no constraint; use judgment from the task body
          The type won't always map cleanly to a rule — use it as a signal to understand _what kind of work this is_ and plan accordingly.
-     - **Mark as Doing immediately:** if the task state is not already `Doing`, run `notecove task change $ARGUMENTS --state "Doing" --project NOTE` — this prevents `/feature-next` from offering the same ticket to another worker
-     - **Tag with worktree:** append `#wt-{wtName}` to the task description via `notecove task change $ARGUMENTS --content "$(existing content) #wt-{wtName}" --project NOTE`. This makes the active worktree visible when viewing the task on phone or kanban.
-     - Save the task `id` field as `{sourceTaskId}` and the short slug (e.g. `NOTE-964`) as `{sourceTicketSlug}`
-   - **Otherwise** (plain-text prompt, no NOTE-\* ticket):
-     - **Create a NOTE ticket** so this session is tracked in the backlog for changelog purposes:
-       `notecove task create "$ARGUMENTS" --project NOTE --json --content "#wt-{wtName}" --content-format markdown`
+     - **Mark as Doing immediately:** if the task state is not already `Doing`, run `notecove task change $ARGUMENTS --state "Doing" --project {ticketProjectPrefix}` — this prevents `/feature-next` from offering the same ticket to another worker
+     - **Tag with worktree:** append `#wt-{wtName}` to the task description via `notecove task change $ARGUMENTS --content "$(existing content) #wt-{wtName}" --project {ticketProjectPrefix}`. This makes the active worktree visible when viewing the task on phone or kanban.
+     - Save the task `id` field as `{sourceTaskId}` and the short slug (e.g. `{ticketProjectPrefix}-964`) as `{sourceTicketSlug}`
+   - **Otherwise** (plain-text prompt, no `{ticketProjectPrefix}-*` ticket):
+     - **Create a ticket** so this session is tracked in the backlog for changelog purposes:
+       `notecove task create "$ARGUMENTS" --project {ticketProjectPrefix} --json --content "#wt-{wtName}" --content-format markdown`
      - Parse the JSON output: save `id` as `{sourceTaskId}` and `slug.short` as `{sourceTicketSlug}`
-     - **Mark as Doing immediately:** `notecove task change {sourceTicketSlug} --state "Doing" --project NOTE`
+     - **Mark as Doing immediately:** `notecove task change {sourceTicketSlug} --state "Doing" --project {ticketProjectPrefix}`
      - Use `$ARGUMENTS` as the feature description for deriving the slug and all subsequent steps
-1. Derive a kebab-case slug from the task description (e.g., "rename an SD" → `rename-sd`)
-2. Create and checkout git branch: `{slug}`. If `$ARGUMENTS` was a `NOTE-*` reference, `begin-change` will have pre-created a placeholder branch named after the ticket (e.g. `NOTE-hkz6`) to mark the worktree as in-use. After `git checkout -b {slug}` succeeds, delete the placeholder: `git branch -d {ticket-name}` (e.g. `git branch -d NOTE-hkz6`).
-3. **Create Notecove folder structure:**
-   - The `Claude` folder ID is hardcoded: `208ggds8sr14k2kjeh3sahygsr`. Set `{claudeFolderId}` = `208ggds8sr14k2kjeh3sahygsr`.
-   - Verify it exists: run `notecove folder list --json` and confirm a folder with `id` = `208ggds8sr14k2kjeh3sahygsr` appears in the output.
-   - **If the folder is NOT found, STOP and report an error** — do NOT create a new Claude folder or proceed. Report: "ERROR: Claude folder (id: 208ggds8sr14k2kjeh3sahygsr) not found. Aborting."
+2. Derive a kebab-case slug from the task description (e.g., "rename an SD" → `rename-sd`)
+3. Create and checkout git branch: `{slug}`. If `$ARGUMENTS` was a `{ticketProjectPrefix}-*` reference, `begin-change` will have pre-created a placeholder branch named after the ticket (e.g. `{ticketProjectPrefix}-hkz6`) to mark the worktree as in-use. After `git checkout -b {slug}` succeeds, delete the placeholder: `git branch -d {ticket-name}` (e.g. `git branch -d {ticketProjectPrefix}-hkz6`).
+4. **Create Notecove folder structure:**
+   - Verify the configured Claude folder exists: run `notecove folder list --json` and confirm a folder with `id` = `{claudeFolderId}` appears in the output.
+   - **If the folder is NOT found, STOP and report an error** — do NOT create a new Claude folder or proceed. Report: "ERROR: Claude folder (id: {claudeFolderId}, from .claude/feature-nc.local.json) not found. Aborting."
    - Create the feature subfolder: `notecove folder create "{slug}" --parent {claudeFolderId} --json` — save the returned folder ID as `{slugFolderId}` for all subsequent note creation
-   - **Link the source ticket to this folder:** read the source ticket's current content via `notecove task show {sourceTicketSlug} --json --project NOTE` (use the `contentText` field), then append a folder link and update: `notecove task change {sourceTicketSlug} --content "{existing contentText}\n\nSession artifacts: [[F:{slugFolderId}|Claude/{slug}]]" --project NOTE --content-format markdown`. This link is **permanent** — do NOT remove it at Phase 4.
-4. **Save the original prompt** as a note:
-   - Run `mktemp /tmp/nc-prompt-XXXXXX` via Bash and capture the **returned path from stdout** — this is `{tempFile}`. Do NOT use the literal pattern `/tmp/nc-prompt-XXXXXX` as the file path.
-   - Use the Write tool to write the prompt content to `{tempFile}`, starting with `# Prompt`:
-     - Always include a source task link on the next line — `Source task: [[T:{sourceTaskId}|{taskTitle}]]` — where `{sourceTaskId}` is the `id` field saved in step 0 (whether the ticket was pre-existing or auto-created)
-     - Then write the feature description: the task body for NOTE-\* invocations, or the `$ARGUMENTS` text for plain-text invocations
-   - Run `notecove note create --folder {slugFolderId} --content-file {tempFile} --format markdown --json`
+   - **Link the source ticket to this folder:** read the source ticket's current content via `notecove task show {sourceTicketSlug} --json --project {ticketProjectPrefix}` (use the `contentText` field), then append a folder link and update: `notecove task change {sourceTicketSlug} --content "{existing contentText}\n\nSession artifacts: [[F:{slugFolderId}|Claude/{slug}]]" --project {ticketProjectPrefix} --content-format markdown`. This link is **permanent** — do NOT remove it at Phase 4.
+5. **Save the original prompt** as a note:
+   - Create the note via heredoc stdin, starting with `# Prompt`:
+     - Always include a source task link on the next line — `Source task: [[T:{sourceTaskId}|{taskTitle}]]` — where `{sourceTaskId}` is the `id` field saved in step 1 (whether the ticket was pre-existing or auto-created)
+     - Then write the feature description: the task body for `{ticketProjectPrefix}-*` invocations, or the `$ARGUMENTS` text for plain-text invocations
+     ```bash
+     notecove note create --folder {slugFolderId} --content-file - --format markdown --json << 'EOF'
+     # Prompt
+
+     Source task: [[T:{sourceTaskId}|{taskTitle}]]
+
+     {feature description}
+     EOF
+     ```
    - The note title will be derived from the first line of content, so start the content with `# Prompt`
    - Run `notecove open {noteId}` to open the note for the user
-   - Clean up the temp file after the note is created
-5. **Create the top-level feature task:**
-   - Run `notecove task create "{Short feature description}" --folder {slugFolderId} --json --project CLAU`
-   - Parse the JSON output to get `id` (the internal task ID) and `slug.full` (e.g., `CLAU-42`)
+6. **Create the top-level feature task:**
+   - Run `notecove task create "{Short feature description}" --folder {slugFolderId} --json --project {implementationProjectPrefix}`
+   - Parse the JSON output to get `id` (the internal task ID) and `slug.full` (e.g., `{implementationProjectPrefix}-42`)
    - Save both the task ID and slug — this is the **parent task** for all plan steps
 
-**Temp file handling:**
+**Content handling for notecove note/task creation and edits:**
 
-- Always use `mktemp /tmp/nc-{purpose}-XXXXXX` (via Bash) to generate a unique temp file path (multiple /feature-nc sessions may run concurrently). The **returned path from stdout** is the actual file path — do NOT use the literal pattern string as a file path.
-- **Use the Write tool** to write content to the temp file — do NOT use heredocs, `cat <<EOF`, or `echo` redirection via Bash
+- For content you are composing yourself (Questions, Plan, Prompt notes, plan edits) — prefer a heredoc piped directly via stdin, e.g.:
+  ```bash
+  notecove note create --folder {slugFolderId} --content-file - --format markdown --json << 'EOF'
+  # Plan: {feature description}
+  ...
+  EOF
+  ```
+  This skips the extra temp-file round trip and costs fewer tokens than writing to a file and reading it back.
+- For long or arbitrary verbatim text you did not author yourself (e.g. the full output of an Explore subagent) — use a temp file instead: `mktemp /tmp/nc-{purpose}-XXXXXX` (via Bash) to generate a unique path (multiple /feature-nc sessions may run concurrently; the **returned path from stdout** is the actual path — do NOT use the literal pattern string), then the Write tool to write the content, then `--content-file {tempFile}`. Verbatim content you didn't write may contain a line that happens to match the heredoc delimiter (`EOF`), which would silently truncate it — the temp-file path avoids that risk.
 - **Use the Read tool** to read temp files when needed — do NOT use `cat` via Bash
 - `/tmp` and `/private/tmp` are both pre-authorized for Read and Write (no user prompt needed)
 - Clean up temp files after use (via Bash `rm`)
 
 **Important state to track throughout the workflow:**
 
-- `{wtName}` — worktree basename (e.g. `notecove-2`); detected in step 0
-- `{sourceTaskId}` — internal `id` field of the NOTE-project source ticket (pre-existing or auto-created in step 0)
-- `{sourceTicketSlug}` — short slug of the source ticket (e.g. `NOTE-964`); used for folder link and `#wt` removal
+- `{wtName}` — worktree basename (e.g. `notecove-2`); detected in step 1
+- `{ticketProjectPrefix}`, `{implementationProjectPrefix}`, `{claudeFolderId}` — loaded from `.claude/feature-nc.local.json` in step 0
+- `{sourceTaskId}` — internal `id` field of the ticket-project source ticket (pre-existing or auto-created in step 1)
+- `{sourceTicketSlug}` — short slug of the source ticket (e.g. `{ticketProjectPrefix}-964`); used for folder link and `#wt` removal
 - `{slugFolderId}` — Notecove folder ID for creating notes
 - `{topLevelTaskId}` — internal ID of the top-level feature task
-- `{topLevelTaskSlug}` — slug of the top-level feature task (e.g., `CLAU-42`)
+- `{topLevelTaskSlug}` — slug of the top-level feature task (e.g., `{implementationProjectPrefix}-42`)
 - Note IDs — save the ID returned by each `note create` so notes can be edited and re-read later
 - Task IDs and slugs — save these for each created task for linking and state updates
 
@@ -213,7 +235,7 @@ Based on the full exchange, produce a plan as Notecove tasks and a Plan note.
 
 **Task Creation Workflow:**
 
-Create tasks in the CLAU project that mirror the plan structure. The hierarchy is:
+Create tasks in the `{implementationProjectPrefix}` project that mirror the plan structure. The hierarchy is:
 
 ```
 Top-level feature task (already created in Setup)
@@ -230,7 +252,7 @@ Top-level feature task (already created in Setup)
 
 For each task:
 
-1. Create it with `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project CLAU --content "{detailed description}" --content-format markdown`
+1. Create it with `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project {implementationProjectPrefix} --content "{detailed description}" --content-format markdown`
    - Always include a `--content` body with enough detail for someone to understand the task without reading the title alone
 2. Parse the JSON output to extract `id` and `slug.full`
 3. Save these for use in the Plan note
@@ -314,7 +336,7 @@ For complex features with multiple phases, create a "Plan Phase {N}: {phase name
 - **You do NOT get to choose** the priority or optionality of items in the plan
 - **If you think something should be deferred**, ask the user first:
   - "I'm considering deferring X because Y. Is that acceptable?"
-  - If they agree, change the task state to "Deferred": `notecove task change {slug} --state Deferred --project CLAU`
+  - If they agree, change the task state to "Deferred": `notecove task change {slug} --state Deferred --project {implementationProjectPrefix}`
   - Update the Plan note to move the item to the "Deferred Items" section
   - If they disagree, keep it in place at full priority
 
@@ -328,7 +350,7 @@ For complex features with multiple phases, create a "Plan Phase {N}: {phase name
   ...updated content...
   EOF
   ```
-- Update task states via `notecove task change {slug} --state {state} --project CLAU`
+- Update task states via `notecove task change {slug} --state {state} --project {implementationProjectPrefix}`
 - Available states: `Todo`, `Doing`, `Done`, `Deferred`
 
 **⏸ CHECKPOINT**: When the Plan note and all tasks are created, say "Plan created. Say 'continue' for Phase 3"
@@ -394,12 +416,12 @@ Now implement precisely as planned, in full.
 - Adhere strictly to existing code patterns, conventions, and best practices
 - Include clear comments/documentation within the code where needed
 - As you complete each step:
-  - Update the task state: `notecove task change {slug} --state Doing --project CLAU` when starting a step
-  - Update the task state: `notecove task change {slug} --state Done --project CLAU` when completing a step
+  - Update the task state: `notecove task change {slug} --state Doing --project {implementationProjectPrefix}` when starting a step
+  - Update the task state: `notecove task change {slug} --state Done --project {implementationProjectPrefix}` when completing a step
   - Note any deviations from the original plan in the Plan note (update via heredoc stdin: `notecove note edit {planNoteId} --content-file - --format markdown << 'EOF' ... EOF`)
 - Follow TDD: write failing tests first, then implement to make them pass
 - Run ci-runner before any commits
-- **At session completion** (after the final commit is approved): remove the `#wt-{wtName}` worktree tag from the source ticket. Read the current content via `notecove task show {sourceTicketSlug} --json --project NOTE` (use `contentText`), strip the `#wt-{wtName}` substring, and update: `notecove task change {sourceTicketSlug} --content "{cleaned content}" --project NOTE --content-format markdown`. The `Session artifacts:` folder link must remain.
+- **At session completion** (after the final commit is approved): remove the `#wt-{wtName}` worktree tag from the source ticket. Read the current content via `notecove task show {sourceTicketSlug} --json --project {ticketProjectPrefix}` (use `contentText`), strip the `#wt-{wtName}` substring, and update: `notecove task change {sourceTicketSlug} --content "{cleaned content}" --project {ticketProjectPrefix} --content-format markdown`. The `Session artifacts:` folder link must remain.
 
 **⏸ CHECKPOINT**: Pause before commits for user approval
 
@@ -449,14 +471,14 @@ When updating website documentation, remember that features are **platform-speci
 
 **Task operations:**
 
-- `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project CLAU --content "{description}" --content-format markdown` — create task with body
-- `notecove task change {slug} --state {Todo|Doing|Done|Deferred} --project CLAU` — update state
-- `notecove task change {slug} --state {state} --json --project CLAU` — update state with JSON output
-- `notecove task show {slug} --project CLAU` — view task details
-- `notecove task tree {slug} --project CLAU` — view task hierarchy
-- `notecove task comments list {slug} --project CLAU` — list comments on a task
-- `notecove task comments add {slug} "content" --project CLAU` — add a comment to a task
-- `notecove task comments reply {slug} {threadId} "content" --project CLAU` — reply to a comment thread
+- `notecove task create "{title}" --folder {slugFolderId} --parent {parentSlug} --json --project {implementationProjectPrefix} --content "{description}" --content-format markdown` — create task with body
+- `notecove task change {slug} --state {Todo|Doing|Done|Deferred} --project {implementationProjectPrefix}` — update state
+- `notecove task change {slug} --state {state} --json --project {implementationProjectPrefix}` — update state with JSON output
+- `notecove task show {slug} --project {implementationProjectPrefix}` — view task details
+- `notecove task tree {slug} --project {implementationProjectPrefix}` — view task hierarchy
+- `notecove task comments list {slug} --project {implementationProjectPrefix}` — list comments on a task
+- `notecove task comments add {slug} "content" --project {implementationProjectPrefix}` — add a comment to a task
+- `notecove task comments reply {slug} {threadId} "content" --project {implementationProjectPrefix}` — reply to a comment thread
 
 **Task link syntax** (for use in note content):
 
@@ -464,4 +486,4 @@ When updating website documentation, remember that features are **platform-speci
 - The `taskId` is the `id` field from JSON output — use it directly, no processing needed
   - JSON returns `"id": "7td85ffaxwcs6naswax37va3g1"` (raw 26-char ID)
   - Final link: `[[T:7td85ffaxwcs6naswax37va3g1|Display Title]]`
-  - **Do NOT** use `slug.full` (e.g., `CLAU-7td:85ffaxwcs6naswax37va3g1`) — stripping the prefix and colon can produce incorrect IDs
+  - **Do NOT** use `slug.full` (e.g., `{implementationProjectPrefix}-7td:85ffaxwcs6naswax37va3g1`) — stripping the prefix and colon can produce incorrect IDs

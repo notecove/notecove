@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import OpenSourceBanner from '../components/OpenSourceBanner.astro';
 import Hero from '../components/Hero.astro';
 import Comparison from '../components/Comparison.astro';
 import Features from '../components/Features.astro';
@@ -10,6 +11,7 @@ import BadgeRow from '../components/BadgeRow.astro';
 ---
 
 <BaseLayout title="NoteCove — Your notes. Your devices. No one else's servers.">
+  <OpenSourceBanner />
   <Hero />
   <Comparison />
   <Features />

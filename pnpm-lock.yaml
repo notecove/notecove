@@ -301,49 +301,6 @@ importers:
         specifier: ^13.6.30
         version: 13.6.30
 
-  packages/admin-cli:
-    dependencies:
-      '@notecove/shared':
-        specifier: workspace:*
-        version: link:../shared
-      chalk:
-        specifier: ^6.0.0
-        version: 6.0.1
-      commander:
-        specifier: ^15.0.0
-        version: 15.0.0
-      fzstd:
-        specifier: ^0.1.1
-        version: 0.1.1
-      yjs:
-        specifier: ^13.6.30
-        version: 13.6.30
-    devDependencies:
-      '@jest/globals':
-        specifier: ^30.4.1
-        version: 30.4.1(supports-color@8.1.1)
-      '@types/jest':
-        specifier: ^30.0.0
-        version: 30.0.0
-      '@types/node':
-        specifier: ^26.6.2
-        version: 26.6.3
-      esbuild:
-        specifier: 0.28.1
-        version: 0.28.1
-      eslint:
-        specifier: ^10.4.0
-        version: 10.4.0(jiti@2.7.0)(supports-color@8.1.1)
-      jest:
-        specifier: ^30.4.2
-        version: 30.4.2(@types/node@26.6.3)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.33)(@types/node@26.6.3)(typescript@6.0.3))
-      ts-jest:
-        specifier: ^29.4.10
-        version: 29.4.10(@babel/core@7.29.6(supports-color@8.1.1))(@jest/transform@30.4.1(supports-color@8.1.1))(@jest/types@30.4.1)(babel-jest@30.4.1(@babel/core@7.29.6(supports-color@8.1.1))(supports-color@8.1.1))(esbuild@0.28.1)(jest-util@30.4.1)(jest@30.4.2(@types/node@26.6.3)(babel-plugin-macros@3.1.0)(supports-color@8.1.1)(ts-node@10.9.2(@swc/core@1.15.33)(@types/node@26.6.3)(typescript@6.0.3)))(typescript@6.0.3)
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-
   packages/cli:
     dependencies:
       '@modelcontextprotocol/sdk':

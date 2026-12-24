@@ -163,3 +163,6 @@ __pycache__/
 .claude/commands/wt-manager-scripts/pr_review_state.json
 .claude/commands/wt-manager-scripts/ready_note.md
 .claude/commands/wt-manager-scripts/nudges.log
+
+# feature-nc skill per-installation config (personal Notecove project/folder IDs, not shared)
+.claude/feature-nc.local.json

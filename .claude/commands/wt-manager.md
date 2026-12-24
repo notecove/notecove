@@ -33,16 +33,16 @@ the TM project and patches the IDs this skill needs into the table below.
 
 ## Fixed identifiers
 
-| What | Value |
-| --- | --- |
-| TM project ("To Me"): every action or question for the human | slug `TM`, id `{TM_PROJECT_ID}` |
-| Worktrees note (one `## <worktree>` PR section per active agent) | `{WORKTREES_NOTE_ID}` |
-| Manager state note (Queue, Overlaps, Ready to merge) | `{STATE_NOTE_ID}` |
-| How-to note (read this for standing instructions) | `{HOWTO_NOTE_ID}` |
-| Base branch (what PRs target, and what `ahead`/`behind` is measured against) | `{BASE_BRANCH}` |
-| GitHub repo (owner/name, for `gh`; omit if `gh` can infer it from cwd) | `{GH_REPO}` |
-| Your identity, as it shows up as a comment author (so you don't react to your own comments) | `{MANAGER_NAME}` |
-| Scripts (next to this file) | `wt-manager-scripts/wt_status.py`, `pr_review_scan.py`, `ready_section.py`, `tm_events.py` |
+| What                                                                                        | Value                                                                                      |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| TM project ("To Me"): every action or question for the human                                | slug `TM`, id `{TM_PROJECT_ID}`                                                            |
+| Worktrees note (one `## <worktree>` PR section per active agent)                            | `{WORKTREES_NOTE_ID}`                                                                      |
+| Manager state note (Queue, Overlaps, Ready to merge)                                        | `{STATE_NOTE_ID}`                                                                          |
+| How-to note (read this for standing instructions)                                           | `{HOWTO_NOTE_ID}`                                                                          |
+| Base branch (what PRs target, and what `ahead`/`behind` is measured against)                | `{BASE_BRANCH}`                                                                            |
+| GitHub repo (owner/name, for `gh`; omit if `gh` can infer it from cwd)                      | `{GH_REPO}`                                                                                |
+| Your identity, as it shows up as a comment author (so you don't react to your own comments) | `{MANAGER_NAME}`                                                                           |
+| Scripts (next to this file)                                                                 | `wt-manager-scripts/wt_status.py`, `pr_review_scan.py`, `ready_section.py`, `tm_events.py` |
 
 ## Before anything
 
@@ -85,7 +85,7 @@ replies are a short summary that names the ticket.
   (`notecove task change <slug> --project TM --type <t>` after create; a
   second call replaces it).
 - **Tags line** last in the body: `Tags: #wt-<worktree> #pr-NNNNN #<area>
-  #who-<person> #note-<slug>|#clau-<slug>`. Keep areas meaningful to your own
+#who-<person> #note-<slug>|#clau-<slug>`. Keep areas meaningful to your own
   project (e.g. `#security #bugfix #feature`); add your own conventions as
   needed.
 - **Never put NOTE-/CLAU- ids in PR text or any external chat tool.** They're
@@ -132,15 +132,15 @@ calling it ready.
 
 ### States, and what you may change
 
-| State | Meaning | You may move it? |
-| --- | --- | --- |
-| To Do | new | you create tickets here |
-| Doing | in progress | after you've replied to a "Waiting for response" comment, or the agent's work is done |
-| Waiting for response | the human asked something in a comment, **or** they're waiting on an agent | answer, then move to Doing; after a mere relay, leave it |
-| On Hold | the human set it aside; record their reason and remind them when it no longer holds | only on their word |
-| Blocked | waiting on an outside event (a merge, a person, an agent) | yes, with a `Blocked on: <what>; unblocks when <check>` comment |
-| Done | the human did it | only on their word |
-| Won't Do | dropped or superseded (split, plan changed, option not taken) | for your own restructuring at their request, or on their word |
+| State                | Meaning                                                                             | You may move it?                                                                      |
+| -------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| To Do                | new                                                                                 | you create tickets here                                                               |
+| Doing                | in progress                                                                         | after you've replied to a "Waiting for response" comment, or the agent's work is done |
+| Waiting for response | the human asked something in a comment, **or** they're waiting on an agent          | answer, then move to Doing; after a mere relay, leave it                              |
+| On Hold              | the human set it aside; record their reason and remind them when it no longer holds | only on their word                                                                    |
+| Blocked              | waiting on an outside event (a merge, a person, an agent)                           | yes, with a `Blocked on: <what>; unblocks when <check>` comment                       |
+| Done                 | the human did it                                                                    | only on their word                                                                    |
+| Won't Do             | dropped or superseded (split, plan changed, option not taken)                       | for your own restructuring at their request, or on their word                         |
 
 Notecove sometimes flips a state back after sync. Don't fight it; mention it.
 
@@ -296,17 +296,17 @@ start one.
    `#<n> <headRefOid[:7]> <signal>`. Skip it if it's already logged (keep a
    simple log file next to this skill, e.g. `wt-manager-scripts/nudges.log`).
 
-   | Signal | Action |
-   | --- | --- |
+   | Signal       | Action                                                                                                                                                                       |
+   | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
    | `ci-failing` | Name the failing checks with links. First check whether the base branch itself is broken. Otherwise the agent fixes and pushes, or reports back why it isn't the PR's fault. |
-   | `comments` | Give each thread's link. The agent addresses, replies to and **resolves** each one, and reports anything that needs the human. |
-   | `unresolved` | Tell the agent to resolve the threads it has already answered. |
-   | `rebase` | Tell the agent to rebase or restack onto the right base and force-push with lease. |
-
+   | `comments`   | Give each thread's link. The agent addresses, replies to and **resolves** each one, and reports anything that needs the human.                                               |
+   | `unresolved` | Tell the agent to resolve the threads it has already answered.                                                                                                               |
+   | `rebase`     | Tell the agent to rebase or restack onto the right base and force-push with lease.                                                                                           |
    - Batch everything for one agent into one message.
    - A PR with no live agent: file a ticket for the human; don't start an agent.
    - Don't nudge an agent for owner approval, required review or pending
      checks — those become review tickets.
+
 5. **Worktrees note PR sections**: each worktree's section should list exactly
    its open PRs. Ask the owning agent to prune merged or closed lines. Fix
    them yourself only for a worktree with no live agent. Never touch the table rows.
