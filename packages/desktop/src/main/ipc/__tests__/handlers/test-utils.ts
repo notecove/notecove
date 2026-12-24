@@ -59,6 +59,9 @@ export interface MockNoteDoc {
 export interface MockCRDTManager {
   loadNote: jest.Mock;
   unloadNote: jest.Mock;
+  loadChannel: jest.Mock;
+  unloadChannel: jest.Mock;
+  getChannelDoc: jest.Mock;
   applyUpdate: jest.Mock;
   waitForPendingUpdates: jest.Mock;
   loadFolderTree: jest.Mock;
@@ -313,6 +316,9 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
   return {
     loadNote: jest.fn().mockImplementation(() => Promise.resolve(new Y.Doc())),
     unloadNote: jest.fn(),
+    loadChannel: jest.fn().mockImplementation(() => Promise.resolve(new Y.Doc())),
+    unloadChannel: jest.fn().mockResolvedValue(undefined),
+    getChannelDoc: jest.fn().mockReturnValue(undefined),
     applyUpdate: jest.fn(),
     waitForPendingUpdates: jest.fn().mockResolvedValue(undefined),
     loadFolderTree: jest.fn().mockResolvedValue(folderTree),
