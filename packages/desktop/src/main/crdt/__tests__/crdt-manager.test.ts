@@ -1272,6 +1272,80 @@ describe('CRDTManagerImpl - checkCRDTLogExists with truncated files', () => {
   });
 });
 
+describe('CRDTManagerImpl - checkCRDTLogExists with chatChannel itemType', () => {
+  // Bug: the baseDir ternary for sharded storage only knew about 'task' and 'reference';
+  // 'chatChannel' fell through to the 'notes' baseDir, so checkCRDTLogExists always
+  // returned false for channels even when their log files existed under channels/.
+
+  let manager: CRDTManagerImpl;
+  let mockStorageManager: jest.Mocked<AppendLogManager>;
+  let tempDir: string;
+
+  beforeEach(async () => {
+    jest.useRealTimers();
+
+    const os = await import('os');
+    const path = await import('path');
+    const fs = await import('fs/promises');
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'crdt-test-'));
+
+    mockStorageManager = {
+      getInstanceId: jest.fn().mockReturnValue('test-instance'),
+      getSDPath: jest.fn().mockReturnValue(tempDir),
+      loadNote: jest.fn().mockResolvedValue({
+        doc: new Y.Doc(),
+        vectorClock: {},
+      }),
+      writeNoteUpdate: jest.fn().mockResolvedValue({
+        sequence: 1,
+        offset: 0,
+        file: 'test.crdtlog',
+      }),
+      loadFolderTree: jest.fn().mockResolvedValue({
+        doc: new Y.Doc(),
+      }),
+      writeFolderUpdate: jest.fn().mockResolvedValue(undefined),
+      saveNoteSnapshot: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<AppendLogManager>;
+
+    manager = new CRDTManagerImpl(mockStorageManager);
+  });
+
+  afterEach(async () => {
+    manager.destroy();
+    const fs = await import('fs/promises');
+    await fs.rm(tempDir, { recursive: true, force: true });
+  });
+
+  it('should find channel log files under channels/, not notes/', async () => {
+    const fs = await import('fs/promises');
+    const path = await import('path');
+    const { createLogFile } = await import('@shared/storage');
+
+    const channelId = 'test-channel-123';
+    const instanceId = 'remote-instance';
+    // Legacy (unsharded) path, matching checkCRDTLogExists's fallback lookup.
+    const logsDir = path.join(tempDir, 'channels', channelId, 'logs');
+    await fs.mkdir(logsDir, { recursive: true });
+
+    const completeLogFile = createLogFile([
+      { timestamp: Date.now(), sequence: 5, data: new Uint8Array([1, 2, 3]) },
+    ]);
+    const logFilename = `${instanceId}_${Date.now()}.crdtlog`;
+    await fs.writeFile(path.join(logsDir, logFilename), completeLogFile);
+
+    const result = await manager.checkCRDTLogExists(
+      channelId,
+      'test-sd',
+      instanceId,
+      5,
+      'chatChannel'
+    );
+
+    expect(result).toBe(true);
+  });
+});
+
 describe('CRDTManagerImpl - checkCRDTLogExists with compressed .crdtlog.zst files', () => {
   // Bug: checkCRDTLogExists called LogReader.readRecords without the decompress option.
   // For .crdtlog.zst files this throws "Compressed log file requires decompress option",

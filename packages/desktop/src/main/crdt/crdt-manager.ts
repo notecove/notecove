@@ -1098,6 +1098,34 @@ export class CRDTManagerImpl implements CRDTManager {
   }
 
   /**
+   * Reload a chat channel's CRDT document from disk (for cross-instance sync).
+   * Called by ActivitySync when a 'chatChannel' activity entry is detected.
+   * Merges new state into the existing in-memory doc, mirroring
+   * ReferenceManager.reloadReference - chatChannel has no SQLite cache to
+   * sync, unlike references.
+   *
+   * Unlike reloadReference, if the channel isn't currently loaded this is a
+   * no-op: loadChannel/unloadChannel are ref-counted (every load must be
+   * paired with an unload), so there's no in-memory doc to refresh here, and
+   * the next real loadChannel() call will read the latest state from disk anyway.
+   */
+  async reloadChannel(channelId: string, sdId: string): Promise<void> {
+    const entry = this.channelDocs.get(channelId);
+    if (!entry) {
+      return;
+    }
+
+    try {
+      const loadResult = await this.storageManager.loadChannel(sdId, channelId);
+      Y.applyUpdate(entry.doc.doc, Y.encodeStateAsUpdate(loadResult.doc), 'reload');
+      loadResult.doc.destroy();
+    } catch (error) {
+      console.error(`[CRDT Manager] Failed to reload channel ${channelId}:`, error);
+      throw error;
+    }
+  }
+
+  /**
    * Mark a note as dirty so flushSnapshots() will persist its current in-memory state.
    * Use this after calling noteDoc.updateMetadata() directly from the main process
    * (i.e., outside the normal IPC edit path that increments editCount automatically).
@@ -1245,9 +1273,15 @@ export class CRDTManagerImpl implements CRDTManager {
       // Smart folders are singleton CRDTs per SD at {SD}/virtual-folders/logs/
       logsPath = fsAdapter.joinPath(sdPath, VIRTUAL_FOLDERS_DIR_NAME, 'logs');
     } else {
-      // Notes, tasks, and references use sharded storage
+      // Notes, tasks, references, and chat channels use sharded storage
       const baseDir =
-        itemType === 'task' ? 'tasks' : itemType === 'reference' ? 'references' : 'notes';
+        itemType === 'task'
+          ? 'tasks'
+          : itemType === 'reference'
+            ? 'references'
+            : itemType === 'chatChannel'
+              ? 'channels'
+              : 'notes';
       const shardedRelativePath = getShardedPath(baseDir, itemId);
       logsPath = fsAdapter.joinPath(sdPath, shardedRelativePath, 'logs');
 

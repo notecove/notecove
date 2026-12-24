@@ -96,6 +96,7 @@ describe('createActivitySyncCallbacks', () => {
       getLoadedNotes: jest.fn().mockReturnValue([]),
       syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
       checkCRDTLogExists: jest.fn().mockResolvedValue(false),
+      reloadChannel: jest.fn().mockResolvedValue(undefined),
     };
     const database = {
       getNote: jest.fn().mockResolvedValue(null),
@@ -626,6 +627,47 @@ describe('createActivitySyncCallbacks', () => {
       const result = await callbacks.checkItemExists!('task', 'zz1234567890abcdef12345678');
 
       expect(result).toBe(false);
+    });
+
+    it('should check sharded channels path for chatChannel items', async () => {
+      const { context } = createMockContext({ sdPath: '/sd/root' });
+      mockExistsSync.mockReturnValue(true);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      const result = await callbacks.checkItemExists!('chatChannel', 'abcdef1234567890abcdef1234');
+
+      // Should check sharded path: channels/a/b/abcdef1234567890abcdef1234/, not notes/
+      expect(mockExistsSync).toHaveBeenCalledWith(
+        expect.stringContaining(nativePath('/sd/root/channels/a/b/abcdef1234567890abcdef1234'))
+      );
+      expect(result).toBe(true);
+    });
+  });
+
+  describe('reloadItem - chatChannel', () => {
+    it('should reload the channel CRDT and broadcast an update', async () => {
+      const { context, crdtManager } = createMockContext();
+      const channelId = 'test-channel-id-12345678';
+      const sdId = 'test-sd';
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chatChannel', channelId, sdId);
+
+      expect(crdtManager.reloadChannel).toHaveBeenCalledWith(channelId, sdId);
+      expect(safeBroadcast).toHaveBeenCalledWith('chatChannel.updated', {
+        sdId,
+        channelId,
+      });
+    });
+
+    it('should log and continue (not rethrow) if reloadChannel fails', async () => {
+      const { context, crdtManager } = createMockContext();
+      const channelId = 'test-channel-id-99999999';
+      const sdId = 'test-sd';
+      crdtManager.reloadChannel.mockRejectedValue(new Error('boom'));
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await expect(callbacks.reloadItem!('chatChannel', channelId, sdId)).resolves.not.toThrow();
     });
   });
 

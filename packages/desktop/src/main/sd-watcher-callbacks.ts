@@ -1026,6 +1026,16 @@ export function createActivitySyncCallbacks(
           console.error(`[ActivitySync] Error reloading reference ${itemId}:`, error);
           // Don't rethrow - log and continue
         }
+      } else if (itemType === 'chatChannel') {
+        // Chat channel reload - reload the per-channel chat CRDT
+        console.log(`[ActivitySync] Reloading chat channel ${itemId} from SD ${sdIdFromSync}`);
+        try {
+          await crdtManager.reloadChannel(itemId, sdIdFromSync);
+          safeBroadcast('chatChannel.updated', { sdId: sdIdFromSync, channelId: itemId });
+        } catch (error) {
+          console.error(`[ActivitySync] Error reloading chat channel ${itemId}:`, error);
+          // Don't rethrow - log and continue
+        }
       } else if (itemType === 'media-note' || itemType === 'media-task') {
         // Media files - signal that media may have been updated
         console.log(`[ActivitySync] Media update signaled for ${itemType} ${itemId}`);
@@ -1055,7 +1065,13 @@ export function createActivitySyncCallbacks(
       // Check if the item directory exists on disk using sharded paths
       // If it doesn't exist, the item was permanently deleted and we should skip syncing
       const baseDir =
-        itemType === 'task' ? 'tasks' : itemType === 'reference' ? 'references' : 'notes';
+        itemType === 'task'
+          ? 'tasks'
+          : itemType === 'reference'
+            ? 'references'
+            : itemType === 'chatChannel'
+              ? 'channels'
+              : 'notes';
       const shardedPath = getShardedPath(baseDir, itemId);
       // getShardedPath returns trailing slash, e.g. "tasks/2/1/taskId/" — join handles it
       const itemDirPath = join(sdPath, shardedPath);
