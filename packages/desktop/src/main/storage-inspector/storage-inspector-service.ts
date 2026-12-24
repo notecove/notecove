@@ -178,6 +178,8 @@ export class StorageInspectorService {
         'tasks',
         'folders',
         'projects',
+        'references',
+        'channels',
         VIRTUAL_FOLDERS_DIR_NAME,
         'activity',
         'profiles',

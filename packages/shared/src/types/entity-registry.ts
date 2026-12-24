@@ -117,7 +117,7 @@ export const SYNCABLE_ENTITY_TYPES: readonly SyncableEntityTypeEntry[] = [
     type: 'chatChannel',
     label: 'Chat Channel',
     singleton: false,
-    storagePath: 'chat-channels',
+    storagePath: 'channels',
     expectedSyncTestFiles: ['channel-sync.spec.ts', 'cross-machine-sloppy-channel-sync.spec.ts'],
   },
 ] as const;

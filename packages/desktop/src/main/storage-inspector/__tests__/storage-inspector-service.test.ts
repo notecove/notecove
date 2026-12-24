@@ -109,6 +109,40 @@ describe('StorageInspectorService', () => {
       expect(result.error).toContain('not exist');
     });
 
+    it('should list the channels and references directories when present', async () => {
+      // Pre-existing gap: 'references' was never added to topLevelItems when the
+      // reference entity shipped; 'channels' needs adding for chatChannel (gh#131).
+      mockFs.exists.mockResolvedValue(true);
+      mockFs.listFiles.mockImplementation(async (path: string) => {
+        if (path === '/test/sd/channels') {
+          return ['channel-1'];
+        }
+        if (path === '/test/sd/references') {
+          return ['ref-1'];
+        }
+        return [];
+      });
+      mockFs.stat.mockImplementation(async (path: string) => {
+        const isDir =
+          path === '/test/sd/channels' ||
+          path === '/test/sd/references' ||
+          path.includes('/channels/') ||
+          path.includes('/references/');
+        return {
+          isDirectory: isDir,
+          size: isDir ? 0 : 1024,
+          mtimeMs: new Date('2024-01-15T10:00:00Z').getTime(),
+          ctimeMs: new Date('2024-01-15T10:00:00Z').getTime(),
+        };
+      });
+
+      const result = await service.listSDContents('/test/sd');
+
+      const childNames = result.children.map((c) => c.name);
+      expect(childNames).toContain('channels');
+      expect(childNames).toContain('references');
+    });
+
     it('should detect file types correctly', async () => {
       mockFs.exists.mockResolvedValue(true);
       mockFs.listFiles.mockImplementation(async (path: string) => {
