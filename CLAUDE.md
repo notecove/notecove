@@ -76,6 +76,7 @@ Primary language is TypeScript. All new files should be .ts/.tsx unless there's 
   - `pnpm typecheck`
   - `pnpm test`
   - iOS build: `cd packages/ios && xcodebuild build -project NoteCove.xcodeproj -scheme NoteCove -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' -quiet` (OS pinned explicitly — `OS=latest` drifts forward as new Xcode/simulator runtimes are installed and can silently stop offering this device model)
+  - macOS companion app tests: `packages/macos/ci-local.sh` — always use this script, never a bare `xcodebuild test` invocation, for `NoteCoveMacShortcuts`/`NoteCoveMacShortcutsTests`. It bakes in `-test-timeouts-enabled YES` with per-test execution-time allowances, a hard harness-level watchdog needed because `NWListener` binding to a Unix-domain socket (used by the SSE transport tests) has been observed to hang indefinitely on an OS-level NECP retry loop that never surfaces a normal `.failed` state — a bare `xcodebuild test` run can hang CI for hours with no way to detect it from inside the test or production code.
 - **NEVER EVER** claim failures are "pre-existing" without verifying against previous commit
 - **NEVER EVER** skip tests without asking first
 - If tests are broken: FIX THEM, even if unrelated to current work

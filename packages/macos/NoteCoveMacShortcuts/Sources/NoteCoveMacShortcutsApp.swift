@@ -76,8 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
             let transport = NWConnectionTransport(socketPath: instance.socketPath)
 
-            if !authManager.isAuthorized {
-                logger.info("startCompanion: not authorized, performing auth")
+            if !authManager.isFullyAuthorized {
+                logger.info("startCompanion: not fully authorized (missing or under-scoped credentials), performing auth")
                 let unauthClient = CLIAPIClient(transport: transport, bearerToken: "")
                 try await authManager.performAuth(client: unauthClient, profileId: instance.profileId)
                 logger.info("startCompanion: auth complete")

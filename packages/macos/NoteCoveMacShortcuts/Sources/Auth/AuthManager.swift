@@ -15,6 +15,11 @@ public enum AuthError: Error {
 public struct NotecoveCredentials: Sendable {
     public let profileId: String
     public let sharedSecret: String
+    /// Whether the scope these credentials were authorized with included events:subscribe.
+    /// Defaults to false when decoding a pre-existing Keychain item written before this
+    /// field existed, so a stale cached token is correctly treated as under-scoped rather
+    /// than silently assumed to have access it never actually requested.
+    public let hasEventsAccess: Bool
 }
 
 /// Manages Keychain-backed credentials for the macOS companion app.
@@ -28,11 +33,28 @@ public final class AuthManager: Sendable {
 
     public var isAuthorized: Bool { loadCredentials() != nil }
 
+    /// True only when cached credentials exist AND already include every scope this app
+    /// currently requests (currently: events:subscribe). False covers both "never
+    /// authorized" and "authorized before events:subscribe was added to the requested
+    /// scope" — both cases must trigger `performAuth` again, not silently proceed with an
+    /// under-scoped cached token.
+    public var isFullyAuthorized: Bool {
+        loadCredentials()?.hasEventsAccess == true
+    }
+
+    private struct StoredCredentialsPayload: Codable {
+        let profileId: String
+        let sharedSecret: String
+        let hasEventsAccess: Bool?
+    }
+
     // MARK: - Keychain
 
-    public func saveCredentials(profileId: String, sharedSecret: String) throws {
-        // Encode as JSON so we can store both fields in one Keychain item
-        let payload = try JSONEncoder().encode(["profileId": profileId, "sharedSecret": sharedSecret])
+    public func saveCredentials(profileId: String, sharedSecret: String, hasEventsAccess: Bool) throws {
+        // Encode as JSON so we can store all fields in one Keychain item
+        let payload = try JSONEncoder().encode(
+            StoredCredentialsPayload(profileId: profileId, sharedSecret: sharedSecret, hasEventsAccess: hasEventsAccess)
+        )
 
         // Delete existing item first (SecItemUpdate is fussier about attributes)
         deleteCredentials()
@@ -61,10 +83,12 @@ public final class AuthManager: Sendable {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         guard status == errSecSuccess, let data = result as? Data else { return nil }
-        guard let dict = try? JSONDecoder().decode([String: String].self, from: data),
-              let profileId = dict["profileId"],
-              let sharedSecret = dict["sharedSecret"] else { return nil }
-        return NotecoveCredentials(profileId: profileId, sharedSecret: sharedSecret)
+        guard let payload = try? JSONDecoder().decode(StoredCredentialsPayload.self, from: data) else { return nil }
+        return NotecoveCredentials(
+            profileId: payload.profileId,
+            sharedSecret: payload.sharedSecret,
+            hasEventsAccess: payload.hasEventsAccess ?? false
+        )
     }
 
     @discardableResult
@@ -97,7 +121,8 @@ public final class AuthManager: Sendable {
         let scope: [String: Any] = [
             "projects": ["mode": "all", "allowedSlugs": [String]()],
             "storage": ["mode": "all"],
-            "sdAdmin": true
+            "sdAdmin": true,
+            "events": ["subscribe": true]
         ]
         let body: [String: Any] = [
             "scope": scope,
@@ -121,7 +146,9 @@ public final class AuthManager: Sendable {
         do {
             let auth = try JSONDecoder().decode(AuthResponse.self, from: response.body)
             authLogger.info("performAuth: decoded sharedSecret ok, saving credentials")
-            try saveCredentials(profileId: profileId, sharedSecret: auth.sharedSecret)
+            // The scope requested above always includes events:subscribe, so a successful
+            // auth here always grants it.
+            try saveCredentials(profileId: profileId, sharedSecret: auth.sharedSecret, hasEventsAccess: true)
             authLogger.info("performAuth: credentials saved successfully")
         } catch let error as AuthError {
             authLogger.error("performAuth: AuthError \(error)")
