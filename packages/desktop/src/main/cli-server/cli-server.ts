@@ -107,7 +107,7 @@ import {
   type SettingsOperationResult,
 } from './project-settings-operations';
 import { commentContentJsonFromInput, commentPlainText } from '@notecove/shared/comments';
-import { chatMessageContentJsonFromInput } from '@notecove/shared/chat';
+import { chatMessageContentJsonFromInput, chatMessageMarkdown } from '@notecove/shared/chat';
 import type { ChatChannelCache } from '@notecove/shared';
 import {
   projectCommentThread,
@@ -9647,6 +9647,122 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
   const DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT = 50;
 
+  const CHANNEL_EXPORT_FORMATS = ['markdown', 'json'] as const;
+  type ChannelExportFormat = (typeof CHANNEL_EXPORT_FORMATS)[number];
+
+  /** Rendered text for a transcript entry: the real content, or a deleted placeholder. */
+  function transcriptText(entry: { content: string; contentJson?: string | null }): string {
+    return chatMessageMarkdown(entry);
+  }
+
+  interface ChannelTranscriptReply {
+    id: string;
+    authorId: string;
+    authorName: string;
+    authorHandle: string;
+    created: number;
+    text: string;
+  }
+
+  interface ChannelTranscriptReaction {
+    emoji: string;
+    authorName: string;
+  }
+
+  interface ChannelTranscriptMessage {
+    id: string;
+    authorId: string;
+    authorName: string;
+    authorHandle: string;
+    created: number;
+    modified: number;
+    deleted: boolean;
+    deletedAt: number | null;
+    text: string;
+    replies: ChannelTranscriptReply[];
+    reactions: ChannelTranscriptReaction[];
+  }
+
+  async function buildChannelTranscript(
+    channel: ChatChannelCache
+  ): Promise<{ channel: ChatChannelCache; messages: ChannelTranscriptMessage[] }> {
+    const { database } = handlerContext!;
+    const chatChannelRepo = (database as SqliteDatabase).getChatChannelRepository();
+
+    const allMessages = await chatChannelRepo.getMessagesForChannel(channel.id);
+    const sorted = [...allMessages].sort(
+      (a, b) => a.created - b.created || a.id.localeCompare(b.id)
+    );
+
+    const messages = await Promise.all(
+      sorted.map(async (m): Promise<ChannelTranscriptMessage> => {
+        const [replies, reactions] = await Promise.all([
+          chatChannelRepo.getRepliesForMessage(m.id),
+          chatChannelRepo.getReactionsForTarget('message', m.id),
+        ]);
+        return {
+          id: m.id,
+          authorId: m.authorId,
+          authorName: m.authorName,
+          authorHandle: m.authorHandle,
+          created: m.created,
+          modified: m.modified,
+          deleted: m.deleted,
+          deletedAt: m.deletedAt,
+          text: m.deleted ? '[deleted]' : transcriptText(m),
+          replies: replies.map((r) => ({
+            id: r.id,
+            authorId: r.authorId,
+            authorName: r.authorName,
+            authorHandle: r.authorHandle,
+            created: r.created,
+            text: transcriptText(r),
+          })),
+          reactions: reactions.map((r) => ({ emoji: r.emoji, authorName: r.authorName })),
+        };
+      })
+    );
+
+    return { channel, messages };
+  }
+
+  function channelTranscriptToMarkdown(transcript: {
+    channel: ChatChannelCache;
+    messages: ChannelTranscriptMessage[];
+  }): string {
+    const lines: string[] = [`# ${transcript.channel.name}`, ''];
+    for (const m of transcript.messages) {
+      lines.push(`**${m.authorName}** (${new Date(m.created).toISOString()}):`);
+      lines.push(m.text);
+      for (const r of m.replies) {
+        lines.push(`  > **${r.authorName}** (${new Date(r.created).toISOString()}): ${r.text}`);
+      }
+      if (m.reactions.length > 0) {
+        lines.push(`  (${m.reactions.map((r) => r.emoji).join(' ')})`);
+      }
+      lines.push('');
+      lines.push('---');
+      lines.push('');
+    }
+    return lines.join('\n');
+  }
+
+  function channelTranscriptToJson(transcript: {
+    channel: ChatChannelCache;
+    messages: ChannelTranscriptMessage[];
+  }): string {
+    return JSON.stringify({
+      channel: {
+        id: transcript.channel.id,
+        name: transcript.channel.name,
+        participants: JSON.parse(transcript.channel.participantsJson) as string[],
+        created: transcript.channel.created,
+        modified: transcript.channel.modified,
+      },
+      messages: transcript.messages,
+    });
+  }
+
   // Create a chat channel
   assertMutatingEndpointInRegistry('POST', '/cli/channels');
   fastify.post<{
@@ -9953,6 +10069,57 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       );
 
       return { messages, nextCursor };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Export a chat channel to a transcript file (read-only — not a mutating
+  // endpoint, not in cli-endpoint-registry; same plumbing pattern as note
+  // export's requestBinary call, but with a markdown/json transcript
+  // converter written from scratch against the channel's message-list shape
+  // rather than note export's docx pipeline)
+  fastify.get<{
+    Params: { channelId: string; format: string };
+  }>('/cli/channels/:channelId/export/:format', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId, format } = request.params;
+    if (!CHANNEL_EXPORT_FORMATS.includes(format as ChannelExportFormat)) {
+      reply.code(400).send({
+        error: `Unsupported format "${format}". Supported: ${CHANNEL_EXPORT_FORMATS.join(', ')}`,
+      });
+      return;
+    }
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const transcript = await buildChannelTranscript(channel);
+      const body =
+        format === 'json'
+          ? channelTranscriptToJson(transcript)
+          : channelTranscriptToMarkdown(transcript);
+      const buffer = Buffer.from(body, 'utf8');
+
+      reply.header('Content-Type', format === 'json' ? 'application/json' : 'text/markdown');
+      reply.header('Content-Length', buffer.length);
+      reply.send(buffer);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
