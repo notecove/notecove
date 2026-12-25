@@ -47,6 +47,7 @@ describe('ChatChannelRepository', () => {
     editedAt: null,
     deleted: false,
     deletedAt: null,
+    embeddedLinksJson: null,
     ...overrides,
   });
 

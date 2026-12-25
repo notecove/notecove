@@ -1,4 +1,5 @@
-import { evaluateChatDeliveryGate } from '../chat-delivery-gate.js';
+import { evaluateChatDeliveryGate, evaluateMessageDeliveryStatus } from '../chat-delivery-gate.js';
+import type { EmbeddedLink } from '../../chat/embedded-links.js';
 
 describe('evaluateChatDeliveryGate', () => {
   it('is delivered when the receiver dominates the embedded clock (caught up)', () => {
@@ -45,5 +46,50 @@ describe('evaluateChatDeliveryGate', () => {
 
   it('treats two empty clocks as delivered (nothing to catch up on)', () => {
     expect(evaluateChatDeliveryGate({}, {})).toBe('delivered');
+  });
+});
+
+describe('evaluateMessageDeliveryStatus', () => {
+  it('is delivered when there are no embedded links', () => {
+    expect(evaluateMessageDeliveryStatus([], {})).toEqual({ status: 'delivered' });
+  });
+
+  it('is delivered when the receiver has caught up on every embedded link', () => {
+    const embeddedLinks: EmbeddedLink[] = [
+      { itemType: 'note', itemId: 'note-1', vectorClock: { 'desktop-1': 5 } },
+      { itemType: 'task', itemId: 'task-1', vectorClock: { 'desktop-1': 2 } },
+    ];
+    const receiverVectorClocks = {
+      'note:note-1': { 'desktop-1': 10 },
+      'task:task-1': { 'desktop-1': 2 },
+    };
+    expect(evaluateMessageDeliveryStatus(embeddedLinks, receiverVectorClocks)).toEqual({
+      status: 'delivered',
+    });
+  });
+
+  it('is catching-up with the gated links listed as pending when the receiver is behind on some', () => {
+    const embeddedLinks: EmbeddedLink[] = [
+      { itemType: 'note', itemId: 'note-1', vectorClock: { 'desktop-1': 5 } },
+      { itemType: 'task', itemId: 'task-1', vectorClock: { 'desktop-1': 2 } },
+    ];
+    const receiverVectorClocks = {
+      'note:note-1': { 'desktop-1': 10 },
+      'task:task-1': { 'desktop-1': 1 },
+    };
+    expect(evaluateMessageDeliveryStatus(embeddedLinks, receiverVectorClocks)).toEqual({
+      status: 'catching-up',
+      pending: [{ itemType: 'task', itemId: 'task-1', vectorClock: { 'desktop-1': 2 } }],
+    });
+  });
+
+  it('treats a missing receiver vector clock for a link as not yet seen (gated)', () => {
+    const embeddedLinks: EmbeddedLink[] = [
+      { itemType: 'folder', itemId: 'folder-1', vectorClock: { 'desktop-1': 1 } },
+    ];
+    expect(evaluateMessageDeliveryStatus(embeddedLinks, {})).toEqual({
+      status: 'catching-up',
+      pending: embeddedLinks,
+    });
   });
 });

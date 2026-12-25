@@ -11,6 +11,7 @@
  */
 
 import { compareVectorClocks, type VectorClock } from './vector-clock.js';
+import type { EmbeddedLink } from '../chat/embedded-links.js';
 
 export type ChatDeliveryGateResult = 'delivered' | 'gated';
 
@@ -24,4 +25,30 @@ export function evaluateChatDeliveryGate(
 ): ChatDeliveryGateResult {
   const comparison = compareVectorClocks(receiverVectorClock, embeddedVectorClock);
   return comparison === 'after' || comparison === 'equal' ? 'delivered' : 'gated';
+}
+
+export type MessageDeliveryStatus =
+  { status: 'delivered' } | { status: 'catching-up'; pending: EmbeddedLink[] };
+
+/**
+ * Evaluates a message's full set of embedded links against the receiver's
+ * current cached vector clock for each linked item, producing a single
+ * per-message status. A message with no embedded links is always delivered.
+ *
+ * @param embeddedLinks - the links stamped onto the message at send time
+ * @param receiverVectorClocks - the receiver's current cached vector clock for
+ *   each linked item, keyed by `${itemType}:${itemId}`; a missing entry is
+ *   treated as an empty clock (nothing seen yet).
+ */
+export function evaluateMessageDeliveryStatus(
+  embeddedLinks: EmbeddedLink[],
+  receiverVectorClocks: Record<string, VectorClock>
+): MessageDeliveryStatus {
+  const pending = embeddedLinks.filter((link) => {
+    const key = `${link.itemType}:${link.itemId}`;
+    const receiverVectorClock = receiverVectorClocks[key] ?? {};
+    return evaluateChatDeliveryGate(receiverVectorClock, link.vectorClock) === 'gated';
+  });
+
+  return pending.length === 0 ? { status: 'delivered' } : { status: 'catching-up', pending };
 }

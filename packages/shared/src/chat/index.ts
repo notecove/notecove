@@ -15,3 +15,10 @@ export {
   type ChatMessageContentFields,
   type ChatMessageInputFormat,
 } from './rich-content.js';
+
+export {
+  scanEmbeddedLinks,
+  type EmbeddedLinkItemType,
+  type ScannedLink,
+  type EmbeddedLink,
+} from './embedded-links.js';

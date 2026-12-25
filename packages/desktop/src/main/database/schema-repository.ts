@@ -490,6 +490,11 @@ export class SchemaRepository {
     if (fromVersion < 59) {
       await this.migrateToVersion59();
     }
+
+    // Migration v59 -> v60: Embedded-link delivery gating for chat messages (gh#131)
+    if (fromVersion < 60) {
+      await this.migrateToVersion60();
+    }
   }
 
   /**
@@ -1731,6 +1736,21 @@ export class SchemaRepository {
 
     await this.recordVersion(59, "Allowed 'chatChannel' in pending_item_sync.item_type (gh#131)");
     console.log('[Database] Migration to v59 complete');
+  }
+
+  /**
+   * Migration v59 -> v60:
+   * - Add chat_messages.embedded_links (JSON array of EmbeddedLink, stamped at
+   *   send time) for delivery gating.
+   * - Add the local-only chat_message_delivery_cache table (gh#131 Phase 3).
+   */
+  private async migrateToVersion60(): Promise<void> {
+    console.log('[Database] Migrating to v60: Adding chat message delivery gating');
+
+    await this.addColumnIfNotExists('chat_messages', 'embedded_links', 'TEXT');
+    await this.adapter.exec(SCHEMA_SQL.chatMessageDeliveryCache);
+
+    await this.recordVersion(60, 'Added chat message delivery gating (gh#131)');
   }
 
   // ===========================================================================

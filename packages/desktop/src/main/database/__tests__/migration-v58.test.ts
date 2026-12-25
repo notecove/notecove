@@ -80,6 +80,7 @@ describe('Migration v57 -> v58', () => {
       editedAt: null,
       deleted: false,
       deletedAt: null,
+      embeddedLinksJson: null,
     });
     await repo.upsertReply({
       id: 'reply-1',

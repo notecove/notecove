@@ -145,6 +145,7 @@ async function syncChatChannelToDb(
       editedAt: message.editedAt ?? null,
       deleted: message.deleted,
       deletedAt: message.deletedAt ?? null,
+      embeddedLinksJson: JSON.stringify(message.embeddedLinks),
     });
 
     for (const reply of channelDoc.getReplies(message.id)) {

@@ -62,6 +62,7 @@ import { ReferenceRepository } from './reference-repository';
 import { ReferenceSyncStateRepository } from './reference-sync-state-repository';
 import { ChatChannelRepository } from './chat-channel-repository';
 import { ChatChannelSyncStateRepository } from './chat-channel-sync-state-repository';
+import { ChatMessageDeliveryCacheRepository } from './chat-message-delivery-cache-repository';
 import { PomodoroRepository } from './pomodoro-repository';
 import { PeerPendingUpdatesRepository } from './peer-pending-updates-repository';
 import { PendingSdDeletionsRepository } from './pending-sd-deletions-repository';
@@ -95,6 +96,7 @@ export class SqliteDatabase implements Database {
   private readonly referenceSyncStateRepo: ReferenceSyncStateRepository;
   private readonly chatChannelRepo: ChatChannelRepository;
   private readonly chatChannelSyncStateRepo: ChatChannelSyncStateRepository;
+  private readonly chatMessageDeliveryCacheRepo: ChatMessageDeliveryCacheRepository;
   private readonly pomodoroRepo: PomodoroRepository;
   private readonly peerPendingUpdatesRepo: PeerPendingUpdatesRepository;
   private readonly pendingSdDeletionsRepo: PendingSdDeletionsRepository;
@@ -128,6 +130,7 @@ export class SqliteDatabase implements Database {
     this.referenceSyncStateRepo = new ReferenceSyncStateRepository(adapter);
     this.chatChannelRepo = new ChatChannelRepository(adapter);
     this.chatChannelSyncStateRepo = new ChatChannelSyncStateRepository(adapter);
+    this.chatMessageDeliveryCacheRepo = new ChatMessageDeliveryCacheRepository(adapter);
     this.pomodoroRepo = new PomodoroRepository(adapter);
     this.peerPendingUpdatesRepo = new PeerPendingUpdatesRepository(adapter);
     this.pendingSdDeletionsRepo = new PendingSdDeletionsRepository(adapter);
@@ -979,6 +982,14 @@ export class SqliteDatabase implements Database {
    */
   getChatChannelSyncStateRepository(): ChatChannelSyncStateRepository {
     return this.chatChannelSyncStateRepo;
+  }
+
+  /**
+   * Get the chat message delivery cache repository for direct access
+   * Used by embedded-link delivery gating evaluation (gh#131 Phase 3)
+   */
+  getChatMessageDeliveryCacheRepository(): ChatMessageDeliveryCacheRepository {
+    return this.chatMessageDeliveryCacheRepo;
   }
 
   // ===========================================================================

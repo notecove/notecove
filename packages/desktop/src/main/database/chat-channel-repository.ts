@@ -147,8 +147,8 @@ export class ChatChannelRepository {
     await this.adapter.exec(
       `INSERT INTO chat_messages (
         id, channel_id, author_id, author_name, author_handle, content, content_json,
-        created, modified, edited_at, deleted, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        created, modified, edited_at, deleted, deleted_at, embedded_links
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         channel_id = excluded.channel_id,
         author_id = excluded.author_id,
@@ -160,7 +160,8 @@ export class ChatChannelRepository {
         modified = excluded.modified,
         edited_at = excluded.edited_at,
         deleted = excluded.deleted,
-        deleted_at = excluded.deleted_at`,
+        deleted_at = excluded.deleted_at,
+        embedded_links = excluded.embedded_links`,
       [
         message.id,
         message.channelId,
@@ -174,6 +175,7 @@ export class ChatChannelRepository {
         message.editedAt,
         message.deleted ? 1 : 0,
         message.deletedAt,
+        message.embeddedLinksJson,
       ]
     );
   }
@@ -217,6 +219,7 @@ export class ChatChannelRepository {
       editedAt: row.edited_at,
       deleted: row.deleted === 1,
       deletedAt: row.deleted_at,
+      embeddedLinksJson: row.embedded_links ?? null,
     };
   }
 
@@ -389,6 +392,7 @@ interface MessageRow {
   edited_at: number | null;
   deleted: number;
   deleted_at: number | null;
+  embedded_links: string | null;
 }
 
 interface ReplyRow {

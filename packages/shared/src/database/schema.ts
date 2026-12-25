@@ -664,6 +664,12 @@ export interface ChatMessageCache {
   editedAt: number | null;
   deleted: boolean;
   deletedAt: number | null;
+  /**
+   * JSON-serialized array of EmbeddedLink (item links found in this message's
+   * content, each stamped with that item's vector clock as of send time).
+   * null for messages with no embedded links. @see gh#131
+   */
+  embeddedLinksJson: string | null;
 }
 
 /**
@@ -781,7 +787,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 59;
+export const SCHEMA_VERSION = 60;
 
 /**
  * SQL schema definitions
@@ -2040,5 +2046,21 @@ export const SCHEMA_SQL = {
     );
 
     CREATE INDEX IF NOT EXISTS idx_chat_message_reactions_target ON chat_message_reactions(target_type, target_id);
+  `,
+
+  /**
+   * Local-only cache (v60) of messages whose embedded links have been
+   * confirmed delivered: once a message's gating evaluation finds every
+   * embedded link caught up, its id is recorded here so it's never
+   * re-evaluated. Deliberately not synced (no sd_id/vector_clock) - it is a
+   * local observation about this instance's own catch-up state.
+   * @see gh#131
+   */
+  chatMessageDeliveryCache: `
+    CREATE TABLE IF NOT EXISTS chat_message_delivery_cache (
+      message_id    TEXT     PRIMARY KEY,
+      delivered_at  INTEGER  NOT NULL,
+      FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE
+    );
   `,
 };

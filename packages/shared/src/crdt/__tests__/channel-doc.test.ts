@@ -157,6 +157,48 @@ describe('ChannelDoc', () => {
       expect(message?.contentJson).toBe('{"type":"doc","content":[]}');
     });
 
+    it('should default embeddedLinks to an empty array when not provided', () => {
+      const doc = new ChannelDoc(testId);
+      doc.initialize(makeInput());
+
+      const now = Date.now();
+      const id = doc.addMessage({
+        channelId: testId,
+        authorId: 'user-1',
+        authorName: 'Alice',
+        authorHandle: '@alice',
+        content: 'hello',
+        created: now,
+        modified: now,
+      });
+
+      expect(doc.getMessage(id)?.embeddedLinks).toEqual([]);
+    });
+
+    it('should round-trip embeddedLinks through the Y.Map', () => {
+      const doc = new ChannelDoc(testId);
+      doc.initialize(makeInput());
+
+      const now = Date.now();
+      const embeddedLinks = [
+        { itemType: 'note' as const, itemId: 'note-1', vectorClock: { 'desktop-1': 5 } },
+        { itemType: 'task' as const, itemId: 'task-1', vectorClock: { 'desktop-1': 2 } },
+      ];
+      const id = doc.addMessage({
+        channelId: testId,
+        authorId: 'user-1',
+        authorName: 'Alice',
+        authorHandle: '@alice',
+        content: '',
+        contentJson: '{"type":"doc","content":[]}',
+        created: now,
+        modified: now,
+        embeddedLinks,
+      });
+
+      expect(doc.getMessage(id)?.embeddedLinks).toEqual(embeddedLinks);
+    });
+
     it('should preserve message insertion order', () => {
       const doc = new ChannelDoc(testId);
       doc.initialize(makeInput());

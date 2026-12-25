@@ -14,6 +14,7 @@ import * as Y from 'yjs';
 import type { EntityId } from '../types.js';
 import { generateCompactId } from '../utils/uuid-encoding.js';
 import type { UpdateOrigin } from './update-origin.js';
+import type { EmbeddedLink } from '../chat/embedded-links.js';
 
 export interface ChannelMetadata {
   id: EntityId;
@@ -51,12 +52,20 @@ export interface ChannelMessage {
   editedAt?: number;
   deleted: boolean;
   deletedAt?: number;
+  /**
+   * Items linked from this message's content ([[T:..]]/[[F:..]]/bare
+   * [[..]]/[[N:..]]), each stamped with that item's vector clock as of
+   * send time, for delivery gating (gh#131 Phase 3).
+   */
+  embeddedLinks: EmbeddedLink[];
 }
 
 export type CreateChannelMessageInput = Omit<
   ChannelMessage,
-  'id' | 'deleted' | 'deletedAt' | 'editedAt'
->;
+  'id' | 'deleted' | 'deletedAt' | 'editedAt' | 'embeddedLinks'
+> & {
+  embeddedLinks?: EmbeddedLink[];
+};
 
 export interface EditMessageInput {
   content?: string;
@@ -252,6 +261,7 @@ export class ChannelDoc {
       messageMap.set('created', message.created);
       messageMap.set('modified', message.modified);
       messageMap.set('deleted', false);
+      messageMap.set('embeddedLinks', JSON.stringify(message.embeddedLinks ?? []));
 
       messageMap.set('replies', new Y.Array<Y.Map<unknown>>());
       messageMap.set('reactions', new Y.Array<Y.Map<unknown>>());
@@ -442,6 +452,7 @@ export class ChannelDoc {
       created: map.get('created') as number,
       modified: map.get('modified') as number,
       deleted: (map.get('deleted') as boolean) ?? false,
+      embeddedLinks: this.parseEmbeddedLinks(map.get('embeddedLinks') as string | undefined),
     };
     const contentJson = map.get('contentJson') as string | undefined;
     if (contentJson !== undefined) {
@@ -456,6 +467,10 @@ export class ChannelDoc {
       message.deletedAt = deletedAt;
     }
     return message;
+  }
+
+  private parseEmbeddedLinks(raw: string | undefined): EmbeddedLink[] {
+    return raw ? (JSON.parse(raw) as EmbeddedLink[]) : [];
   }
 
   private mapToReply(map: Y.Map<unknown>): ChannelReply {

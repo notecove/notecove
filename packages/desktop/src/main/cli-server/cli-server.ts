@@ -111,8 +111,16 @@ import {
   chatMessageContentJsonFromInput,
   chatMessageMarkdown,
   chatMessagePlainText,
+  scanEmbeddedLinks,
+  type EmbeddedLink,
+  type ScannedLink,
 } from '@notecove/shared/chat';
 import type { ChatChannelCache } from '@notecove/shared';
+import {
+  toSimpleVectorClock,
+  evaluateMessageDeliveryStatus,
+  type VectorClock,
+} from '@notecove/shared';
 import {
   projectCommentThread,
   resolveCommentFields,
@@ -517,6 +525,112 @@ async function getPendingChannelHistoryUpdates(
     sequence: row.senderSequence,
     data: row.updateData,
   }));
+}
+
+/**
+ * Resolve each scanned link's current vector clock at send time, for chat
+ * delivery gating (gh#131 Phase 3). Notes/tasks resolve via the live CRDT doc
+ * (load -> getVectorClock -> unload, same idiom used for revision tags); a
+ * link whose target no longer exists is silently skipped (nothing to stamp).
+ *
+ * Folders have no per-item CRDT doc (one folder tree per SD) and no live-doc
+ * vector-clock accessor on CrdtManager, so folder links are stamped from the
+ * same cached folder_sync_state row that receiver-side gating reads -
+ * consistent stamping/gating sources, and acceptable staleness for a
+ * best-effort delivery indicator on infrequently-restructured folder trees.
+ */
+async function resolveEmbeddedLinks(
+  database: HandlerContext['database'],
+  crdtManager: HandlerContext['crdtManager'],
+  channelSdId: string,
+  scannedLinks: ScannedLink[]
+): Promise<EmbeddedLink[]> {
+  const db = database as SqliteDatabase;
+  const result: EmbeddedLink[] = [];
+
+  for (const link of scannedLinks) {
+    if (link.itemType === 'folder') {
+      const state = await db.getFolderSyncState(channelSdId);
+      if (!state) continue;
+      result.push({
+        itemType: 'folder',
+        itemId: link.itemId,
+        vectorClock: toSimpleVectorClock(JSON.parse(state.vectorClock)),
+      });
+      continue;
+    }
+
+    const resolved = await resolveHistoryItem(database, link.itemId);
+    if (!resolved) continue;
+
+    await crdtManager.loadNote(link.itemId, resolved.sdId, resolved.isTask);
+    try {
+      const richVc = crdtManager.getVectorClock(link.itemId);
+      if (richVc) {
+        result.push({
+          itemType: resolved.isTask ? 'task' : 'note',
+          itemId: link.itemId,
+          vectorClock: toSimpleVectorClock(richVc),
+        });
+      }
+    } finally {
+      await crdtManager.unloadNote(link.itemId);
+    }
+  }
+
+  return result;
+}
+
+/** The receiver's current cached vector clock for one embedded link's item, read from the appropriate per-item sync-state table (never a live doc load - see resolveMessageDelivered). */
+async function getCachedVectorClockForItem(
+  database: HandlerContext['database'],
+  channelSdId: string,
+  link: Pick<EmbeddedLink, 'itemType' | 'itemId'>
+): Promise<VectorClock | undefined> {
+  const db = database as SqliteDatabase;
+
+  if (link.itemType === 'folder') {
+    const state = await db.getFolderSyncState(channelSdId);
+    return state ? toSimpleVectorClock(JSON.parse(state.vectorClock)) : undefined;
+  }
+  if (link.itemType === 'task') {
+    const state = await db.getTaskSyncStateRepository().getTaskSyncState(link.itemId, channelSdId);
+    return state ? toSimpleVectorClock(JSON.parse(state.vectorClock)) : undefined;
+  }
+  const state = await db.getNoteSyncState(link.itemId, channelSdId);
+  return state ? toSimpleVectorClock(JSON.parse(state.vectorClock)) : undefined;
+}
+
+/**
+ * Whether a chat message's embedded links have all been delivered (gh#131
+ * Phase 3): cheap by design, reading only cached per-item vector clocks from
+ * SQL sync-state tables, never a live CRDT doc load. Once delivered, the
+ * result is cached locally (not synced) and never re-evaluated.
+ */
+async function resolveMessageDelivered(
+  database: HandlerContext['database'],
+  channelSdId: string,
+  messageId: string,
+  embeddedLinks: EmbeddedLink[]
+): Promise<boolean> {
+  if (embeddedLinks.length === 0) return true;
+
+  const db = database as SqliteDatabase;
+  const deliveryCache = db.getChatMessageDeliveryCacheRepository();
+  if (await deliveryCache.isDelivered(messageId)) return true;
+
+  const receiverVectorClocks: Record<string, VectorClock> = {};
+  for (const link of embeddedLinks) {
+    const vc = await getCachedVectorClockForItem(database, channelSdId, link);
+    if (vc) receiverVectorClocks[`${link.itemType}:${link.itemId}`] = vc;
+  }
+
+  const status = evaluateMessageDeliveryStatus(embeddedLinks, receiverVectorClocks);
+  if (status.status === 'delivered') {
+    await deliveryCache.markDelivered(messageId, Date.now());
+    return true;
+  }
+  return false;
 }
 
 /** Deep-clone a Y.XmlText or Y.XmlElement node for insertion into a different doc. */
@@ -9672,13 +9786,22 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     editedAt?: number | null;
     deleted: boolean;
     deletedAt?: number | null;
+    embeddedLinks: EmbeddedLink[];
   }
 
-  function toMessageResponse(
+  async function toMessageResponse(
     message: MessageResponseInput,
+    database: SqliteDatabase,
+    channelSdId: string,
     replies: unknown[],
     reactions: unknown[]
   ) {
+    const delivered = await resolveMessageDelivered(
+      database,
+      channelSdId,
+      message.id,
+      message.embeddedLinks
+    );
     const response: Record<string, unknown> = {
       id: message.id,
       channelId: message.channelId,
@@ -9691,9 +9814,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       modified: message.modified,
       deleted: message.deleted,
       deletedAt: message.deletedAt ?? null,
-      // Phase 3 (delivery gating) will replace this with a real per-recipient
-      // vector-clock check; until that lands every message reads as delivered.
-      delivered: true,
+      delivered,
       replies,
       reactions,
     };
@@ -10036,6 +10157,18 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         ? deriveHandle(bodyAuthorName)
         : ((await db.getState('user_handle')) ?? 'cli');
 
+      const plainText = chatMessagePlainText({
+        content: '',
+        contentJson: parsedContent.contentJson,
+      });
+      const scannedLinks = scanEmbeddedLinks(plainText);
+      const embeddedLinks = await resolveEmbeddedLinks(
+        database,
+        crdtManager,
+        channel.sdId,
+        scannedLinks
+      );
+
       await crdtManager.loadChannel(channelId, channel.sdId);
       try {
         const channelDoc = crdtManager.getChannelDoc(channelId);
@@ -10054,6 +10187,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           contentJson: parsedContent.contentJson,
           created: now,
           modified: now,
+          embeddedLinks,
         });
 
         const createdMessage = channelDoc.getMessage(messageId);
@@ -10071,13 +10205,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             editedAt: createdMessage.editedAt ?? null,
             deleted: createdMessage.deleted,
             deletedAt: createdMessage.deletedAt ?? null,
+            embeddedLinksJson: JSON.stringify(createdMessage.embeddedLinks),
           });
         }
 
         return {
           success: true,
           messageId,
-          message: createdMessage ? toMessageResponse(createdMessage, [], []) : null,
+          message: createdMessage
+            ? await toMessageResponse(createdMessage, db, channel.sdId, [], [])
+            : null,
         };
       } finally {
         await crdtManager.unloadChannel(channelId);
@@ -10153,7 +10290,10 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         page.map(async (m) => {
           const replies = await chatChannelRepo.getRepliesForMessage(m.id);
           const reactions = await chatChannelRepo.getReactionsForTarget('message', m.id);
-          return toMessageResponse(m, replies, reactions);
+          const embeddedLinks: EmbeddedLink[] = m.embeddedLinksJson
+            ? JSON.parse(m.embeddedLinksJson)
+            : [];
+          return toMessageResponse({ ...m, embeddedLinks }, db, channel.sdId, replies, reactions);
         })
       );
 
@@ -10930,6 +11070,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             editedAt: updatedMessage.editedAt ?? null,
             deleted: updatedMessage.deleted,
             deletedAt: updatedMessage.deletedAt ?? null,
+            embeddedLinksJson: JSON.stringify(updatedMessage.embeddedLinks),
           });
         }
 
@@ -10938,7 +11079,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
         return {
           success: true,
-          message: updatedMessage ? toMessageResponse(updatedMessage, replies, reactions) : null,
+          message: updatedMessage
+            ? await toMessageResponse(updatedMessage, db, channel.sdId, replies, reactions)
+            : null,
         };
       } finally {
         await crdtManager.unloadChannel(channelId);
@@ -11006,6 +11149,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             editedAt: updatedMessage.editedAt ?? null,
             deleted: updatedMessage.deleted,
             deletedAt: updatedMessage.deletedAt ?? null,
+            embeddedLinksJson: JSON.stringify(updatedMessage.embeddedLinks),
           });
         }
 
@@ -11014,7 +11158,9 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
         return {
           success: true,
-          message: updatedMessage ? toMessageResponse(updatedMessage, replies, reactions) : null,
+          message: updatedMessage
+            ? await toMessageResponse(updatedMessage, db, channel.sdId, replies, reactions)
+            : null,
         };
       } finally {
         await crdtManager.unloadChannel(channelId);

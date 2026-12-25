@@ -21,6 +21,7 @@ export * from './kanban-board-clone.js';
 export * from './wikilink-parser.js';
 export * from './folder-path.js';
 export * from './vector-clock.js';
+export * from './chat-delivery-gate.js';
 export * from './sharding.js';
 export * from './id-generation.js';
 export * from './prosemirror-to-markdown.js';

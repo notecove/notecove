@@ -69,6 +69,11 @@ function makeMessageCache(overrides: Record<string, unknown> = {}) {
     editedAt: null,
     deleted: false,
     deletedAt: null,
+    // Used both as a ChannelMessage (live-doc shape, read by channelDoc.getMessage)
+    // and a ChatMessageCache (SQL-cache shape, read by chatChannelRepo.getMessage);
+    // default both delivery-gating fields so neither shape crashes (gh#131 Phase 3).
+    embeddedLinks: [],
+    embeddedLinksJson: null,
     ...overrides,
   };
 }
@@ -208,6 +213,20 @@ function buildMockContext() {
     getReactionsForTarget: jest.fn().mockResolvedValue([]),
   };
 
+  // Delivery-gating dependencies (gh#131 Phase 3): resolveEmbeddedLinks resolves a
+  // scanned link's sdId/kind via getTaskRepository/getNoteRepository, then stamps its
+  // vector clock via crdtManager.loadNote/getVectorClock/unloadNote (or, for folders,
+  // getFolderSyncState); resolveMessageDelivered re-reads the receiver's cached vector
+  // clock from the same sync-state tables and the local delivery cache. None of the
+  // baseline tests below send a message containing a link, so these defaults (no task/
+  // note found, no cached sync state) are never exercised there; the "delivery gating"
+  // describe block below overrides them per-test.
+  const chatMessageDeliveryCacheRepo = {
+    isDelivered: jest.fn().mockResolvedValue(false),
+    markDelivered: jest.fn().mockResolvedValue(undefined),
+  };
+  const taskSyncStateRepo = { getTaskSyncState: jest.fn().mockResolvedValue(null) };
+
   const database = {
     getChatChannelRepository: jest.fn().mockReturnValue(chatChannelRepo),
     getState: jest.fn().mockImplementation((key: string) => {
@@ -215,6 +234,12 @@ function buildMockContext() {
       if (key === 'user_handle') return Promise.resolve('dbuser');
       return Promise.resolve(null);
     }),
+    getTaskRepository: jest.fn().mockReturnValue({ getTask: jest.fn().mockResolvedValue(null) }),
+    getNoteRepository: jest.fn().mockReturnValue({ getNote: jest.fn().mockResolvedValue(null) }),
+    getFolderSyncState: jest.fn().mockResolvedValue(null),
+    getNoteSyncState: jest.fn().mockResolvedValue(null),
+    getTaskSyncStateRepository: jest.fn().mockReturnValue(taskSyncStateRepo),
+    getChatMessageDeliveryCacheRepository: jest.fn().mockReturnValue(chatMessageDeliveryCacheRepo),
   };
 
   const crdtManager = {
@@ -222,6 +247,9 @@ function buildMockContext() {
     getChannelDoc: jest.fn().mockReturnValue(channelDoc),
     unloadChannel: jest.fn().mockResolvedValue(undefined),
     reloadChannel: jest.fn().mockResolvedValue(undefined),
+    loadNote: jest.fn().mockResolvedValue(undefined),
+    unloadNote: jest.fn().mockResolvedValue(undefined),
+    getVectorClock: jest.fn().mockReturnValue(undefined),
   };
 
   // Not stale by default: an empty disk doc merges into any live doc without
@@ -454,6 +482,134 @@ describe('chat channel CLI routes', () => {
         content: 'hi',
       });
       expect(res.statusCode).toBe(404);
+    });
+  });
+
+  describe('chat delivery gating (gh#131 Phase 3)', () => {
+    const TASK_LINK_ID = '7zjn42r72k7cgzy589m7jy7f7f';
+    const FOLDER_LINK_ID = 'abcdefghjkmnpqrstvwxyz012a';
+
+    it('stamps a sent message with the current vector clock of a linked task', async () => {
+      const { ctx, database, crdtManager, channelDoc } = buildMockContext();
+      database.getTaskRepository().getTask.mockResolvedValue({ id: TASK_LINK_ID, sdId: SD_ID });
+      crdtManager.getVectorClock.mockReturnValue({
+        'desktop-1': { sequence: 7, offset: 0, file: 'f' },
+      });
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/${CHANNEL_ID}/messages`, {
+        content: `see [[T:${TASK_LINK_ID}|My Task]]`,
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(crdtManager.loadNote).toHaveBeenCalledWith(TASK_LINK_ID, SD_ID, true);
+      expect(crdtManager.unloadNote).toHaveBeenCalledWith(TASK_LINK_ID);
+      const addMessageCall = channelDoc.addMessage.mock.calls.at(-1)?.[0];
+      expect(addMessageCall.embeddedLinks).toEqual([
+        { itemType: 'task', itemId: TASK_LINK_ID, vectorClock: { 'desktop-1': 7 } },
+      ]);
+    });
+
+    it('stamps a folder link from cached folder_sync_state instead of a live doc load', async () => {
+      const { ctx, database, crdtManager, channelDoc } = buildMockContext();
+      database.getFolderSyncState.mockResolvedValue({
+        sdId: SD_ID,
+        vectorClock: JSON.stringify({ 'desktop-1': { sequence: 3, offset: 0, file: 'f' } }),
+      });
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/${CHANNEL_ID}/messages`, {
+        content: `see [[F:${FOLDER_LINK_ID}|Invoices]]`,
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(database.getFolderSyncState).toHaveBeenCalledWith(SD_ID);
+      expect(crdtManager.loadNote).not.toHaveBeenCalled();
+      const addMessageCall = channelDoc.addMessage.mock.calls.at(-1)?.[0];
+      expect(addMessageCall.embeddedLinks).toEqual([
+        { itemType: 'folder', itemId: FOLDER_LINK_ID, vectorClock: { 'desktop-1': 3 } },
+      ]);
+    });
+
+    it('does not stamp a link whose target cannot be resolved', async () => {
+      const { ctx, database } = buildMockContext();
+      // getTaskRepository/getNoteRepository both resolve null by default (link target gone).
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/${CHANNEL_ID}/messages`, {
+        content: `see [[T:${TASK_LINK_ID}|Deleted Task]]`,
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.message.delivered).toBe(true);
+      expect(database.getTaskRepository().getTask).toHaveBeenCalledWith(TASK_LINK_ID);
+    });
+
+    it('reports delivered:false (catching up) when the receiver is behind an embedded link', async () => {
+      const { ctx, chatChannelRepo, database } = buildMockContext();
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([
+        makeMessageCache({
+          id: 'm1',
+          embeddedLinksJson: JSON.stringify([
+            { itemType: 'task', itemId: TASK_LINK_ID, vectorClock: { 'desktop-1': 5 } },
+          ]),
+        }),
+      ]);
+      database.getTaskSyncStateRepository().getTaskSyncState.mockResolvedValue({
+        vectorClock: JSON.stringify({ 'desktop-1': { sequence: 1, offset: 0, file: 'f' } }),
+      });
+      setCLIServerContext(ctx);
+
+      const res = await get(server, `/cli/channels/${CHANNEL_ID}/messages`);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().messages[0].delivered).toBe(false);
+    });
+
+    it('reports delivered:true once the receiver has caught up, and caches that outcome', async () => {
+      const { ctx, chatChannelRepo, database } = buildMockContext();
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([
+        makeMessageCache({
+          id: 'm1',
+          embeddedLinksJson: JSON.stringify([
+            { itemType: 'task', itemId: TASK_LINK_ID, vectorClock: { 'desktop-1': 5 } },
+          ]),
+        }),
+      ]);
+      database.getTaskSyncStateRepository().getTaskSyncState.mockResolvedValue({
+        vectorClock: JSON.stringify({ 'desktop-1': { sequence: 10, offset: 0, file: 'f' } }),
+      });
+      setCLIServerContext(ctx);
+
+      const res = await get(server, `/cli/channels/${CHANNEL_ID}/messages`);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().messages[0].delivered).toBe(true);
+      expect(database.getChatMessageDeliveryCacheRepository().markDelivered).toHaveBeenCalledWith(
+        'm1',
+        expect.any(Number)
+      );
+    });
+
+    it('never re-evaluates a message already cached as delivered', async () => {
+      const { ctx, chatChannelRepo, database } = buildMockContext();
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([
+        makeMessageCache({
+          id: 'm1',
+          embeddedLinksJson: JSON.stringify([
+            { itemType: 'task', itemId: TASK_LINK_ID, vectorClock: { 'desktop-1': 5 } },
+          ]),
+        }),
+      ]);
+      database.getChatMessageDeliveryCacheRepository().isDelivered.mockResolvedValue(true);
+      setCLIServerContext(ctx);
+
+      const res = await get(server, `/cli/channels/${CHANNEL_ID}/messages`);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().messages[0].delivered).toBe(true);
+      expect(database.getTaskSyncStateRepository().getTaskSyncState).not.toHaveBeenCalled();
     });
   });
 
