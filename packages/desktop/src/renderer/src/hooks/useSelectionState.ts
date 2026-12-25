@@ -16,6 +16,8 @@ interface SelectionStateResult {
   setSelectedNoteId: React.Dispatch<React.SetStateAction<string | null>>;
   selectedTaskId: string | null;
   setSelectedTaskId: React.Dispatch<React.SetStateAction<string | null>>;
+  selectedChannelId: string | null;
+  setSelectedChannelId: React.Dispatch<React.SetStateAction<string | null>>;
   pendingHeadingId: string | undefined;
   setPendingHeadingId: React.Dispatch<React.SetStateAction<string | undefined>>;
   selectedFolderId: string | null;
@@ -54,6 +56,7 @@ interface SelectionStateResult {
   setInitialImportFilePath: React.Dispatch<React.SetStateAction<string | null>>;
   handleNoteSelect: (noteId: string | null) => void;
   handleTaskSelect: (taskId: string | null) => void;
+  handleChannelSelect: (channelId: string | null) => void;
   handleNavigateToNote: (noteId: string, headingId?: string) => void;
   handleNoteLoaded: () => void;
   handleTagSelect: (tagId: string) => void;
@@ -88,6 +91,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
   // arrive later via window:configure IPC.
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(initialNoteId ?? null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialTaskId ?? null);
+  const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [pendingHeadingId, setPendingHeadingId] = useState<string | undefined>(
     initialHeadingId ?? undefined
   );
@@ -199,10 +203,12 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     if (entry.type === 'note') {
       setSelectedNoteId(entry.id);
       setSelectedTaskId(null);
+      setSelectedChannelId(null);
       setPendingHeadingId(entry.headingId);
     } else {
       setSelectedTaskId(entry.id);
       setSelectedNoteId(null);
+      setSelectedChannelId(null);
     }
     navigatingHistoryRef.current = false;
   }, [historyGoBack]);
@@ -214,10 +220,12 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     if (entry.type === 'note') {
       setSelectedNoteId(entry.id);
       setSelectedTaskId(null);
+      setSelectedChannelId(null);
       setPendingHeadingId(entry.headingId);
     } else {
       setSelectedTaskId(entry.id);
       setSelectedNoteId(null);
+      setSelectedChannelId(null);
     }
     navigatingHistoryRef.current = false;
   }, [historyGoForward]);
@@ -662,6 +670,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
       setSelectedNoteId(noteId);
       if (noteId) {
         setSelectedTaskId(null);
+        setSelectedChannelId(null);
         window.electronAPI.note.signalOpened(noteId);
       }
     },
@@ -676,11 +685,20 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
       setSelectedTaskId(taskId);
       if (taskId) {
         setSelectedNoteId(null);
+        setSelectedChannelId(null);
         window.electronAPI.task.signalOpened(taskId);
       }
     },
     [pushHistory]
   );
+
+  const handleChannelSelect = useCallback((channelId: string | null) => {
+    setSelectedChannelId(channelId);
+    if (channelId) {
+      setSelectedNoteId(null);
+      setSelectedTaskId(null);
+    }
+  }, []);
 
   const handleTagSelect = useCallback((tagId: string) => {
     setTagFilters((prev) => {
@@ -710,6 +728,8 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     setSelectedNoteId,
     selectedTaskId,
     setSelectedTaskId,
+    selectedChannelId,
+    setSelectedChannelId,
     pendingHeadingId,
     setPendingHeadingId,
     selectedFolderId,
@@ -742,6 +762,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     setInitialImportFilePath,
     handleNoteSelect,
     handleTaskSelect,
+    handleChannelSelect,
     handleNavigateToNote,
     handleNoteLoaded,
     handleTagSelect,

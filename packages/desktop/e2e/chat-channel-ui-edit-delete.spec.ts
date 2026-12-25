@@ -78,10 +78,13 @@ test.describe('Chat Channel UI - edited marker and edit/delete', () => {
     await window.locator(`[data-testid="chat-channel-item-${channelId}"]`).click();
 
     const messageList = window.locator('[data-testid="chat-message-list"]');
-    const messageItem = messageList.locator('[data-testid="chat-message-item"]', {
-      hasText: 'Original message content',
-    });
+    // Locate by position, not by content text: the message's text changes during
+    // this test (edited in place), so a hasText filter on the original content
+    // would stop matching once the text changes and every subsequent locator
+    // chain off it would resolve to zero elements.
+    const messageItem = messageList.locator('[data-testid="chat-message-item"]').first();
     await expect(messageItem).toBeVisible({ timeout: 15000 });
+    await expect(messageItem).toContainText('Original message content');
 
     await expect(
       messageItem.locator('[data-testid="chat-message-edited-marker"]')
@@ -100,9 +103,9 @@ test.describe('Chat Channel UI - edited marker and edit/delete', () => {
     await editComposer.locator('[data-testid="chat-message-edit-submit"]').click();
 
     await expect(messageItem).toContainText('Edited message content');
-    await expect(
-      messageItem.locator('[data-testid="chat-message-edited-marker"]')
-    ).toBeVisible({ timeout: 15000 });
+    await expect(messageItem.locator('[data-testid="chat-message-edited-marker"]')).toBeVisible({
+      timeout: 15000,
+    });
   });
 
   test('deleting a message asks for confirmation and renders a tombstone placeholder', async ({
@@ -124,10 +127,12 @@ test.describe('Chat Channel UI - edited marker and edit/delete', () => {
     await window.locator(`[data-testid="chat-channel-item-${channelId}"]`).click();
 
     const messageList = window.locator('[data-testid="chat-message-list"]');
-    const messageItem = messageList.locator('[data-testid="chat-message-item"]', {
-      hasText: 'Message to delete',
-    });
+    // Locate by position, not by content text: the message is soft-deleted (its
+    // text becomes a tombstone placeholder) during this test, so a hasText filter
+    // on the original content would stop matching once the text changes.
+    const messageItem = messageList.locator('[data-testid="chat-message-item"]').first();
     await expect(messageItem).toBeVisible({ timeout: 15000 });
+    await expect(messageItem).toContainText('Message to delete');
 
     await messageItem.locator('[data-testid="chat-message-delete-button"]').click();
 

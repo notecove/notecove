@@ -163,7 +163,8 @@ export class FileAttachmentStorage {
     if (this.getActivityLogger) {
       const logger = this.getActivityLogger(sdId);
       if (logger) {
-        const activityType = itemType === 'note' ? 'media-note' : 'media-task';
+        const activityType =
+          itemType === 'note' ? 'media-note' : itemType === 'task' ? 'media-task' : 'media-channel';
         await logger.recordMediaActivity(activityType, itemId, attachmentId);
       }
     }

@@ -64,6 +64,8 @@ export interface MockChannelDoc {
   getReplies?: jest.Mock;
   addReaction?: jest.Mock;
   getReactions?: jest.Mock;
+  editMessage?: jest.Mock;
+  deleteMessage?: jest.Mock;
   purgeChannel?: jest.Mock;
 }
 
@@ -315,6 +317,8 @@ export function createMockChannelDoc(overrides?: Partial<MockChannelDoc>): MockC
     getReplies: jest.fn().mockReturnValue([]),
     addReaction: jest.fn().mockReturnValue('mock-reaction-id'),
     getReactions: jest.fn().mockReturnValue([]),
+    editMessage: jest.fn(),
+    deleteMessage: jest.fn(),
     purgeChannel: jest.fn(),
     ...overrides,
   };

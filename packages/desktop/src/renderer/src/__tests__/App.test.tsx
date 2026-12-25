@@ -439,6 +439,37 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
   },
+  chatChannel: {
+    list: jest.fn().mockResolvedValue([]),
+    get: jest.fn().mockResolvedValue(null),
+    onCreated: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    getMessages: jest.fn().mockResolvedValue({ messages: [] }),
+    postMessage: jest.fn().mockResolvedValue(undefined),
+    addReply: jest.fn().mockResolvedValue(undefined),
+    addReaction: jest.fn().mockResolvedValue(undefined),
+    editMessage: jest.fn().mockResolvedValue(undefined),
+    deleteMessage: jest.fn().mockResolvedValue(undefined),
+    onMessageAdded: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onReplyAdded: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onReactionAdded: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onPermanentDeleted: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onMessageEdited: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onMessageDeleted: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+  },
   windowState: {
     reportCurrentNote: jest.fn().mockResolvedValue(undefined),
     reportCurrentTask: jest.fn().mockResolvedValue(undefined),

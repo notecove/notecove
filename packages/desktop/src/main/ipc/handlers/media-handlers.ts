@@ -8,6 +8,7 @@
  * Storage structure:
  * - Notes: {SD}/notes/{first}/{second}/{noteId}/attachments/{attachmentId}.{ext}
  * - Tasks: {SD}/tasks/{first}/{second}/{taskId}/attachments/{attachmentId}.{ext}
+ * - Channels: {SD}/channels/{first}/{second}/{channelId}/attachments/{attachmentId}.{ext}
  * - Metadata: {attachmentId}.meta.json
  *
  * @see ADR/Storage_Implementation_Tenets.md (Tenet 3: base32 attachment IDs)
@@ -52,17 +53,26 @@ export function registerMediaHandlers(
 ): void {
   ipcMain.handle('media:saveForNote', handleMediaSaveForNote(ctx, getActivityLogger));
   ipcMain.handle('media:saveForTask', handleMediaSaveForTask(ctx, getActivityLogger));
+  ipcMain.handle('media:saveForChannel', handleMediaSaveForChannel(ctx, getActivityLogger));
   ipcMain.handle('media:getDataUrlForNote', handleMediaGetDataUrlForNote(ctx));
   ipcMain.handle('media:getDataUrlForTask', handleMediaGetDataUrlForTask(ctx));
+  ipcMain.handle('media:getDataUrlForChannel', handleMediaGetDataUrlForChannel(ctx));
   ipcMain.handle('media:getPathForNote', handleMediaGetPathForNote(ctx));
   ipcMain.handle('media:getPathForTask', handleMediaGetPathForTask(ctx));
+  ipcMain.handle('media:getPathForChannel', handleMediaGetPathForChannel(ctx));
   ipcMain.handle('media:listForNote', handleMediaListForNote(ctx));
   ipcMain.handle('media:listForTask', handleMediaListForTask(ctx));
+  ipcMain.handle('media:listForChannel', handleMediaListForChannel(ctx));
   ipcMain.handle('media:deleteForNote', handleMediaDeleteForNote(ctx));
   ipcMain.handle('media:deleteForTask', handleMediaDeleteForTask(ctx));
+  ipcMain.handle('media:deleteForChannel', handleMediaDeleteForChannel(ctx));
   ipcMain.handle('media:getByRef', handleMediaGetByRef(ctx));
   ipcMain.handle('media:pickAndSaveForNote', handleMediaPickAndSaveForNote(ctx, getActivityLogger));
   ipcMain.handle('media:pickAndSaveForTask', handleMediaPickAndSaveForTask(ctx, getActivityLogger));
+  ipcMain.handle(
+    'media:pickAndSaveForChannel',
+    handleMediaPickAndSaveForChannel(ctx, getActivityLogger)
+  );
   ipcMain.handle(
     'media:downloadAndSaveForNote',
     handleMediaDownloadAndSaveForNote(ctx, getActivityLogger)
@@ -75,27 +85,34 @@ export function registerMediaHandlers(
 export function unregisterMediaHandlers(): void {
   ipcMain.removeHandler('media:saveForNote');
   ipcMain.removeHandler('media:saveForTask');
+  ipcMain.removeHandler('media:saveForChannel');
   ipcMain.removeHandler('media:getDataUrlForNote');
   ipcMain.removeHandler('media:getDataUrlForTask');
+  ipcMain.removeHandler('media:getDataUrlForChannel');
   ipcMain.removeHandler('media:getPathForNote');
   ipcMain.removeHandler('media:getPathForTask');
+  ipcMain.removeHandler('media:getPathForChannel');
   ipcMain.removeHandler('media:listForNote');
   ipcMain.removeHandler('media:listForTask');
+  ipcMain.removeHandler('media:listForChannel');
   ipcMain.removeHandler('media:deleteForNote');
   ipcMain.removeHandler('media:deleteForTask');
+  ipcMain.removeHandler('media:deleteForChannel');
   ipcMain.removeHandler('media:getByRef');
   ipcMain.removeHandler('media:pickAndSaveForNote');
   ipcMain.removeHandler('media:pickAndSaveForTask');
+  ipcMain.removeHandler('media:pickAndSaveForChannel');
   ipcMain.removeHandler('media:downloadAndSaveForNote');
 }
 
 /**
  * Parse a media reference string
- * Format: "notes_{noteId}_{attachmentId}" or "tasks_{taskId}_{attachmentId}"
+ * Format: "notes_{noteId}_{attachmentId}", "tasks_{taskId}_{attachmentId}",
+ * or "channels_{channelId}_{attachmentId}"
  * attachmentId can be a base32 ID (26-char) or a legacy ordinal ("0", "42")
  *
  * Delegates to the shared parseMediaRef — this wrapper only adapts the
- * 'notes'/'tasks' prefix to this module's 'note'/'task' MediaItemType.
+ * 'notes'/'tasks'/'channels' prefix to this module's 'note'/'task'/'channel' MediaItemType.
  */
 export function parseMediaRef(
   mediaRef: string
@@ -104,8 +121,10 @@ export function parseMediaRef(
   if (!parsed) {
     return null;
   }
+  const itemType: MediaItemType =
+    parsed.prefix === 'notes' ? 'note' : parsed.prefix === 'tasks' ? 'task' : 'channel';
   return {
-    itemType: parsed.prefix === 'notes' ? 'note' : 'task',
+    itemType,
     itemId: parsed.itemId,
     attachmentId: parsed.attachmentId,
   };
@@ -120,7 +139,8 @@ export function createMediaRef(
   itemId: string,
   attachmentId: string
 ): string {
-  return formatMediaRef(itemType === 'note' ? 'notes' : 'tasks', itemId, attachmentId);
+  const prefix = itemType === 'note' ? 'notes' : itemType === 'task' ? 'tasks' : 'channels';
+  return formatMediaRef(prefix, itemId, attachmentId);
 }
 
 // =============================================================================
@@ -255,6 +275,57 @@ function handleMediaSaveForTask(
   };
 }
 
+function handleMediaSaveForChannel(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    channelId: string,
+    data: Uint8Array,
+    mimeType: string,
+    originalFilename: string
+  ): Promise<SaveMediaForItemResult> => {
+    if (!isSupportedMimeType(mimeType)) {
+      throw new Error(`Unsupported media type: ${mimeType}`);
+    }
+
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    const result = await storage.mediaStorage.saveMedia(
+      'channel',
+      channelId,
+      data,
+      mimeType,
+      originalFilename
+    );
+
+    const mediaRef = createMediaRef('channel', channelId, result.attachmentId);
+
+    // Log activity for cross-instance sync
+    if (getActivityLogger) {
+      const logger = getActivityLogger(sdId);
+      if (logger) {
+        await logger.recordMediaActivity('media-channel', channelId, result.attachmentId);
+      }
+    }
+
+    console.log(`[Media] Saved media for channel: ${mediaRef}`);
+
+    return {
+      attachmentId: result.attachmentId,
+      ordinal: result.ordinal,
+      filename: result.filename,
+      metadataFilename: result.metadataFilename,
+      mediaRef,
+    };
+  };
+}
+
 // =============================================================================
 // Get Data URL Handlers
 // =============================================================================
@@ -296,6 +367,29 @@ function handleMediaGetDataUrlForTask(ctx: HandlerContext) {
     }
 
     const data = await storage.mediaStorage.readMedia('task', taskId, attachmentId, mimeType);
+    if (!data) {
+      return null;
+    }
+
+    const base64 = Buffer.from(data).toString('base64');
+    return `data:${mimeType};base64,${base64}`;
+  };
+}
+
+function handleMediaGetDataUrlForChannel(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    channelId: string,
+    attachmentId: string | number,
+    mimeType: string
+  ): Promise<string | null> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      return null;
+    }
+
+    const data = await storage.mediaStorage.readMedia('channel', channelId, attachmentId, mimeType);
     if (!data) {
       return null;
     }
@@ -353,6 +447,33 @@ function handleMediaGetPathForTask(ctx: HandlerContext) {
   };
 }
 
+function handleMediaGetPathForChannel(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    channelId: string,
+    attachmentId: string | number,
+    mimeType: string
+  ): Promise<string | null> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      return null;
+    }
+
+    const exists = await storage.mediaStorage.mediaExists(
+      'channel',
+      channelId,
+      attachmentId,
+      mimeType
+    );
+    if (!exists) {
+      return null;
+    }
+
+    return storage.mediaStorage.getMediaFilePath('channel', channelId, attachmentId, mimeType);
+  };
+}
+
 // =============================================================================
 // List Handlers
 // =============================================================================
@@ -376,6 +497,21 @@ function handleMediaListForTask(ctx: HandlerContext) {
     }
 
     return storage.mediaStorage.listMedia('task', taskId);
+  };
+}
+
+function handleMediaListForChannel(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    channelId: string
+  ): Promise<MediaInfo[]> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      return [];
+    }
+
+    return storage.mediaStorage.listMedia('channel', channelId);
   };
 }
 
@@ -416,6 +552,24 @@ function handleMediaDeleteForTask(ctx: HandlerContext) {
 
     await storage.mediaStorage.deleteMedia('task', taskId, attachmentId, mimeType);
     console.log(`[Media] Deleted media for task: tasks_${taskId}_${attachmentId}`);
+  };
+}
+
+function handleMediaDeleteForChannel(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    channelId: string,
+    attachmentId: string | number,
+    mimeType: string
+  ): Promise<void> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    await storage.mediaStorage.deleteMedia('channel', channelId, attachmentId, mimeType);
+    console.log(`[Media] Deleted media for channel: channels_${channelId}_${attachmentId}`);
   };
 }
 
@@ -754,6 +908,90 @@ function handleMediaPickAndSaveForTask(
         }
 
         console.log(`[Media] Picked and saved for task: ${mediaRef}`);
+      } catch (err) {
+        ctx.logger.error(
+          `[Media] Failed to save picked file ${filePath}`,
+          err instanceof Error ? err : undefined
+        );
+      }
+    }
+
+    return mediaRefs;
+  };
+}
+
+/**
+ * Handle opening file picker and saving images for a chat channel (gh#131)
+ * Returns array of mediaRefs (e.g., ["channels_abc123_0", "channels_abc123_1"])
+ */
+function handleMediaPickAndSaveForChannel(
+  ctx: HandlerContext,
+  getActivityLogger?: (sdId: string) => ActivityLogger | undefined
+) {
+  return async (_event: IpcMainInvokeEvent, sdId: string, channelId: string): Promise<string[]> => {
+    const storage = await createMediaStorage(ctx, sdId);
+    if (!storage) {
+      throw new Error(`Storage directory not found: ${sdId}`);
+    }
+
+    // Show file picker dialog
+    const result = await dialog.showOpenDialog({
+      title: 'Select Images',
+      buttonLabel: 'Insert',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        {
+          name: 'Images',
+          extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'heif'],
+        },
+      ],
+    });
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return [];
+    }
+
+    const mediaRefs: string[] = [];
+
+    // Process each selected file
+    for (const filePath of result.filePaths) {
+      try {
+        // Read file data
+        const data = await fs.readFile(filePath);
+
+        // Determine MIME type from extension
+        const ext = filePath.split('.').pop()?.toLowerCase() ?? '';
+        const mimeType = getMimeTypeFromExtension(ext);
+
+        if (!mimeType || !isSupportedMimeType(mimeType)) {
+          ctx.logger.warn(`[Media] Skipping unsupported file type: ${filePath}`);
+          continue;
+        }
+
+        // Get original filename
+        const originalFilename = filePath.split('/').pop() ?? `image.${ext}`;
+
+        // Save the media
+        const saveResult = await storage.mediaStorage.saveMedia(
+          'channel',
+          channelId,
+          new Uint8Array(data),
+          mimeType,
+          originalFilename
+        );
+
+        const mediaRef = createMediaRef('channel', channelId, saveResult.attachmentId);
+        mediaRefs.push(mediaRef);
+
+        // Log activity for cross-instance sync
+        if (getActivityLogger) {
+          const logger = getActivityLogger(sdId);
+          if (logger) {
+            await logger.recordMediaActivity('media-channel', channelId, saveResult.attachmentId);
+          }
+        }
+
+        console.log(`[Media] Picked and saved for channel: ${mediaRef}`);
       } catch (err) {
         ctx.logger.error(
           `[Media] Failed to save picked file ${filePath}`,

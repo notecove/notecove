@@ -28,7 +28,7 @@ describe('activity entity type consistency', () => {
       }
     );
 
-    it.each(['media-note', 'media-task'] as const)(
+    it.each(['media-note', 'media-task', 'media-channel'] as const)(
       'should parse media type "%s" with legacy integer sequence',
       (mediaType) => {
         const line = `${mediaType}|media-id-456|7`;
@@ -40,7 +40,7 @@ describe('activity entity type consistency', () => {
       }
     );
 
-    it.each(['media-note', 'media-task'] as const)(
+    it.each(['media-note', 'media-task', 'media-channel'] as const)(
       'should parse media type "%s" with string attachmentId per ADR',
       (mediaType) => {
         const line = `${mediaType}|media-id-456|abc123def456ghi789`;

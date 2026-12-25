@@ -106,6 +106,31 @@ export const mediaApi = {
     ) as Promise<SaveMediaResult>,
 
   /**
+   * Save media for a chat channel (gh#131)
+   * @param sdId Storage directory ID
+   * @param channelId Channel ID
+   * @param data Media binary data
+   * @param mimeType MIME type (e.g., 'image/png', 'image/jpeg')
+   * @param originalFilename Original filename from user
+   * @returns { attachmentId, filename, metadataFilename, mediaRef }
+   */
+  saveForChannel: (
+    sdId: string,
+    channelId: string,
+    data: Uint8Array,
+    mimeType: string,
+    originalFilename: string
+  ): Promise<SaveMediaResult> =>
+    ipcRenderer.invoke(
+      'media:saveForChannel',
+      sdId,
+      channelId,
+      data,
+      mimeType,
+      originalFilename
+    ) as Promise<SaveMediaResult>,
+
+  /**
    * Get media data URL for a note
    * @param sdId Storage directory ID
    * @param noteId Note ID
@@ -140,6 +165,28 @@ export const mediaApi = {
     ipcRenderer.invoke('media:getDataUrlForTask', sdId, taskId, attachmentId, mimeType) as Promise<
       string | null
     >,
+
+  /**
+   * Get media data URL for a chat channel (gh#131)
+   * @param sdId Storage directory ID
+   * @param channelId Channel ID
+   * @param attachmentId Attachment ID (base32 or ordinal string/number)
+   * @param mimeType MIME type (e.g., 'image/png', 'image/jpeg')
+   * @returns Base64 data URL or null if not found
+   */
+  getDataUrlForChannel: (
+    sdId: string,
+    channelId: string,
+    attachmentId: string | number,
+    mimeType: string
+  ): Promise<string | null> =>
+    ipcRenderer.invoke(
+      'media:getDataUrlForChannel',
+      sdId,
+      channelId,
+      attachmentId,
+      mimeType
+    ) as Promise<string | null>,
 
   /**
    * Get media file path for a note
@@ -178,6 +225,28 @@ export const mediaApi = {
     >,
 
   /**
+   * Get media file path for a chat channel (gh#131)
+   * @param sdId Storage directory ID
+   * @param channelId Channel ID
+   * @param attachmentId Attachment ID (base32 or ordinal string/number)
+   * @param mimeType MIME type
+   * @returns File path or null if not found
+   */
+  getPathForChannel: (
+    sdId: string,
+    channelId: string,
+    attachmentId: string | number,
+    mimeType: string
+  ): Promise<string | null> =>
+    ipcRenderer.invoke(
+      'media:getPathForChannel',
+      sdId,
+      channelId,
+      attachmentId,
+      mimeType
+    ) as Promise<string | null>,
+
+  /**
    * List all media for a note
    * @param sdId Storage directory ID
    * @param noteId Note ID
@@ -194,6 +263,15 @@ export const mediaApi = {
    */
   listForTask: (sdId: string, taskId: string): Promise<MediaInfo[]> =>
     ipcRenderer.invoke('media:listForTask', sdId, taskId) as Promise<MediaInfo[]>,
+
+  /**
+   * List all media for a chat channel (gh#131)
+   * @param sdId Storage directory ID
+   * @param channelId Channel ID
+   * @returns Array of media info
+   */
+  listForChannel: (sdId: string, channelId: string): Promise<MediaInfo[]> =>
+    ipcRenderer.invoke('media:listForChannel', sdId, channelId) as Promise<MediaInfo[]>,
 
   /**
    * Delete media for a note
@@ -238,6 +316,27 @@ export const mediaApi = {
     ) as Promise<void>,
 
   /**
+   * Delete media for a chat channel (gh#131)
+   * @param sdId Storage directory ID
+   * @param channelId Channel ID
+   * @param attachmentId Attachment ID (base32 or ordinal string/number)
+   * @param mimeType MIME type
+   */
+  deleteForChannel: (
+    sdId: string,
+    channelId: string,
+    attachmentId: string | number,
+    mimeType: string
+  ): Promise<void> =>
+    ipcRenderer.invoke(
+      'media:deleteForChannel',
+      sdId,
+      channelId,
+      attachmentId,
+      mimeType
+    ) as Promise<void>,
+
+  /**
    * Get media by reference string
    * Supports new format (notes_{noteId}_{attachmentId}), ordinal format, and legacy hash format
    * @param sdId Storage directory ID
@@ -264,6 +363,15 @@ export const mediaApi = {
    */
   pickAndSaveForTask: (sdId: string, taskId: string): Promise<string[]> =>
     ipcRenderer.invoke('media:pickAndSaveForTask', sdId, taskId) as Promise<string[]>,
+
+  /**
+   * Open file picker and save selected images for a chat channel (gh#131)
+   * @param sdId Storage directory ID
+   * @param channelId Channel ID
+   * @returns Array of media references
+   */
+  pickAndSaveForChannel: (sdId: string, channelId: string): Promise<string[]> =>
+    ipcRenderer.invoke('media:pickAndSaveForChannel', sdId, channelId) as Promise<string[]>,
 
   /**
    * Download image from URL and save as Phase 12 media for a note

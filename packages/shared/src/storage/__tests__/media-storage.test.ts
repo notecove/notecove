@@ -149,6 +149,11 @@ describe('MediaStorage', () => {
       const path = mediaStorage.getItemMediaPath('note', 'AB123');
       expect(path).toBe('/test/sd/notes/a/b/AB123/attachments');
     });
+
+    it('should return sharded path for channel media (gh#131)', () => {
+      const path = mediaStorage.getItemMediaPath('channel', 'chn789-uvw012');
+      expect(path).toBe('/test/sd/channels/c/h/chn789-uvw012/attachments');
+    });
   });
 
   describe('getMediaFilePath', () => {

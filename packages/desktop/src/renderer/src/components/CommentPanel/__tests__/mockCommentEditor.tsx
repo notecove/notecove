@@ -63,7 +63,7 @@ export const CommentEditor = ({
   autoFocus?: boolean;
   disabled?: boolean;
   itemId?: string | null;
-  itemType?: 'note' | 'task';
+  itemType?: 'note' | 'task' | 'channel';
   minRows?: number;
   maxRows?: number;
   sx?: object;

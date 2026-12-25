@@ -1211,6 +1211,13 @@ declare global {
           mimeType: string,
           originalFilename: string
         ) => Promise<MediaSaveResult>;
+        saveForChannel: (
+          sdId: string,
+          channelId: string,
+          data: Uint8Array,
+          mimeType: string,
+          originalFilename: string
+        ) => Promise<MediaSaveResult>;
         getDataUrlForNote: (
           sdId: string,
           noteId: string,
@@ -1220,6 +1227,12 @@ declare global {
         getDataUrlForTask: (
           sdId: string,
           taskId: string,
+          attachmentId: string | number,
+          mimeType: string
+        ) => Promise<string | null>;
+        getDataUrlForChannel: (
+          sdId: string,
+          channelId: string,
           attachmentId: string | number,
           mimeType: string
         ) => Promise<string | null>;
@@ -1235,8 +1248,15 @@ declare global {
           attachmentId: string | number,
           mimeType: string
         ) => Promise<string | null>;
+        getPathForChannel: (
+          sdId: string,
+          channelId: string,
+          attachmentId: string | number,
+          mimeType: string
+        ) => Promise<string | null>;
         listForNote: (sdId: string, noteId: string) => Promise<MediaListItem[]>;
         listForTask: (sdId: string, taskId: string) => Promise<MediaListItem[]>;
+        listForChannel: (sdId: string, channelId: string) => Promise<MediaListItem[]>;
         deleteForNote: (
           sdId: string,
           noteId: string,
@@ -1249,9 +1269,16 @@ declare global {
           ordinal: number,
           mimeType: string
         ) => Promise<void>;
+        deleteForChannel: (
+          sdId: string,
+          channelId: string,
+          ordinal: number,
+          mimeType: string
+        ) => Promise<void>;
         getByRef: (sdId: string, mediaRef: string) => Promise<MediaRefResult | null>;
         pickAndSaveForNote: (sdId: string, noteId: string) => Promise<string[]>;
         pickAndSaveForTask: (sdId: string, taskId: string) => Promise<string[]>;
+        pickAndSaveForChannel: (sdId: string, channelId: string) => Promise<string[]>;
         downloadAndSaveForNote: (sdId: string, noteId: string, url: string) => Promise<string>;
       };
 
@@ -1368,7 +1395,7 @@ declare global {
         deleteVideo: (attachmentId: string) => Promise<void>;
         // File attachment methods
         addFile: (
-          itemType: 'note' | 'task',
+          itemType: 'note' | 'task' | 'channel',
           itemId: string,
           sdId: string,
           sourcePath: string,
@@ -1381,7 +1408,7 @@ declare global {
           size: number;
         }>;
         pickAndAddFile: (
-          itemType: 'note' | 'task',
+          itemType: 'note' | 'task' | 'channel',
           itemId: string,
           sdId: string
         ) => Promise<{
@@ -1392,13 +1419,13 @@ declare global {
           size: number;
         } | null>;
         getFilePath: (
-          itemType: 'note' | 'task',
+          itemType: 'note' | 'task' | 'channel',
           itemId: string,
           sdId: string,
           attachmentId: string
         ) => Promise<string | null>;
         exportFile: (
-          itemType: 'note' | 'task',
+          itemType: 'note' | 'task' | 'channel',
           itemId: string,
           sdId: string,
           attachmentId: string
@@ -1554,6 +1581,24 @@ declare global {
           reaction?: ChatMessageReactionResponse;
           error?: string;
         }>;
+        editMessage: (
+          channelId: string,
+          messageId: string,
+          input: { content: string; format?: string }
+        ) => Promise<{
+          success: boolean;
+          message?: ChatMessageResponse;
+          error?: string;
+        }>;
+        deleteMessage: (
+          channelId: string,
+          messageId: string
+        ) => Promise<{
+          success: boolean;
+          message?: ChatMessageResponse;
+          error?: string;
+        }>;
+        onCreated: (callback: (channelId: string, sdId: string) => void) => () => void;
         onMessageAdded: (callback: (channelId: string, messageId: string) => void) => () => void;
         onReplyAdded: (
           callback: (channelId: string, messageId: string, replyId: string) => void
@@ -1562,6 +1607,8 @@ declare global {
           callback: (channelId: string, messageId: string, reactionId: string) => void
         ) => () => void;
         onPermanentDeleted: (callback: (channelId: string) => void) => () => void;
+        onMessageEdited: (callback: (channelId: string, messageId: string) => void) => () => void;
+        onMessageDeleted: (callback: (channelId: string, messageId: string) => void) => () => void;
       };
 
       user: {

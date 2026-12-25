@@ -139,7 +139,7 @@ interface CommentEditorProps {
   /** Parent note/task id; comment images live in its attachment store */
   itemId?: string | null | undefined;
   /** Whether itemId refers to a note or a task (default: 'note') */
-  itemType?: 'note' | 'task';
+  itemType?: 'note' | 'task' | 'channel';
   placeholder?: string;
   /** Accessible name; a placeholder is not a name (WCAG 4.1.2). Defaults to "Comment". */
   ariaLabel?: string;
@@ -241,7 +241,7 @@ async function saveDroppedFiles(
   view: EditorView,
   files: File[],
   itemId: string | null,
-  itemType: 'note' | 'task',
+  itemType: 'note' | 'task' | 'channel',
   onError?: (message: string) => void
 ): Promise<void> {
   if (!itemId) {
@@ -299,7 +299,7 @@ async function saveImageFiles(
   view: EditorView,
   files: File[],
   itemId: string | null,
-  itemType: 'note' | 'task',
+  itemType: 'note' | 'task' | 'channel',
   onError?: (message: string) => void
 ): Promise<void> {
   let sdId: string | null;

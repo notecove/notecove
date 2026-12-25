@@ -36,6 +36,7 @@ export type ActivityItemType =
   | 'virtual-folder'
   | 'media-note'
   | 'media-task'
+  | 'media-channel'
   | 'reference'
   | 'chatChannel';
 
@@ -283,6 +284,7 @@ export function parseActivityLine(line: string): ParsedActivityLine | null {
     'virtual-folder',
     'media-note',
     'media-task',
+    'media-channel',
     'reference',
     'chatChannel',
   ];
@@ -298,7 +300,8 @@ export function parseActivityLine(line: string): ParsedActivityLine | null {
 
     if (!itemId) return null;
 
-    const isMedia = itemType === 'media-note' || itemType === 'media-task';
+    const isMedia =
+      itemType === 'media-note' || itemType === 'media-task' || itemType === 'media-channel';
     const sequence = parseInt(thirdField, 10);
 
     // For media entries, third field can be a string attachmentId (per ADR supplemental.md)
@@ -694,7 +697,11 @@ export class ActivitySync {
               if (!this.pendingSyncs.has(itemId)) {
                 this.startSyncChain(itemId, itemType, forInitialSync);
               }
-            } else if (itemType === 'media-note' || itemType === 'media-task') {
+            } else if (
+              itemType === 'media-note' ||
+              itemType === 'media-task' ||
+              itemType === 'media-channel'
+            ) {
               // Media items signal file availability - call reloadItem to notify
               if (this.callbacks.reloadItem) {
                 try {

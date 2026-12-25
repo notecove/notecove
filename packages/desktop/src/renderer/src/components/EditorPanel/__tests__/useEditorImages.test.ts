@@ -14,6 +14,7 @@ import { useEditorImages, savePastedImage } from '../useEditorImages';
 const mockGetActive = jest.fn();
 const mockPickAndSaveForNote = jest.fn();
 const mockPickAndSaveForTask = jest.fn();
+const mockPickAndSaveForChannel = jest.fn();
 const mockSaveForNote = jest.fn();
 const mockSaveForTask = jest.fn();
 const mockImageSave = jest.fn();
@@ -27,6 +28,7 @@ beforeAll(() => {
       media: {
         pickAndSaveForNote: mockPickAndSaveForNote,
         pickAndSaveForTask: mockPickAndSaveForTask,
+        pickAndSaveForChannel: mockPickAndSaveForChannel,
         saveForNote: mockSaveForNote,
         saveForTask: mockSaveForTask,
       },
@@ -168,6 +170,25 @@ describe('useEditorImages itemType routing (Finding #9a)', () => {
 
     expect(mockPickAndSaveForTask).toHaveBeenCalledWith('sd-1', 'task-1');
     expect(mockPickAndSaveForNote).not.toHaveBeenCalled();
+    expect(editor.view.dispatch).toHaveBeenCalled();
+    dom.remove();
+  });
+
+  it('routes the keyboard-shortcut file picker to channel storage when itemType is channel (gh#131)', async () => {
+    const dom = document.createElement('div');
+    document.body.appendChild(dom);
+    const editor = createMockEditorWithSchema(dom);
+    mockGetActive.mockResolvedValue('sd-1');
+    mockPickAndSaveForChannel.mockResolvedValue(['channels_channel-1_0']);
+
+    const ref = { current: dom.parentElement as HTMLDivElement };
+    renderHook(() => useEditorImages(editor, ref, 'channel-1', 'channel'));
+
+    await pressInsertImagesShortcut(dom);
+
+    expect(mockPickAndSaveForChannel).toHaveBeenCalledWith('sd-1', 'channel-1');
+    expect(mockPickAndSaveForNote).not.toHaveBeenCalled();
+    expect(mockPickAndSaveForTask).not.toHaveBeenCalled();
     expect(editor.view.dispatch).toHaveBeenCalled();
     dom.remove();
   });

@@ -27,6 +27,7 @@ export type ItemType =
   | 'virtual-folder'
   | 'media-note'
   | 'media-task'
+  | 'media-channel'
   | 'reference'
   | 'chatChannel';
 
@@ -98,6 +99,7 @@ const KNOWN_ITEM_TYPES = new Set([
   'virtual-folder',
   'media-note',
   'media-task',
+  'media-channel',
   'reference',
   'chatChannel',
 ]);
@@ -513,11 +515,12 @@ export class ActivityLogger {
   /**
    * Record media activity with attachment ID per ADR supplemental.md
    *
-   * Format: media-note|{noteId}|{attachmentId} or media-task|{taskId}|{attachmentId}
+   * Format: media-note|{noteId}|{attachmentId}, media-task|{taskId}|{attachmentId},
+   * or media-channel|{channelId}|{attachmentId}
    * The third field is the attachment ID (string), not a sequence number.
    */
   async recordMediaActivity(
-    itemType: 'media-note' | 'media-task',
+    itemType: 'media-note' | 'media-task' | 'media-channel',
     itemId: string,
     attachmentId: string
   ): Promise<void> {

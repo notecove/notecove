@@ -1122,7 +1122,11 @@ export function createActivitySyncCallbacks(
           console.error(`[ActivitySync] Error reloading chat channel ${itemId}:`, error);
           // Don't rethrow - log and continue
         }
-      } else if (itemType === 'media-note' || itemType === 'media-task') {
+      } else if (
+        itemType === 'media-note' ||
+        itemType === 'media-task' ||
+        itemType === 'media-channel'
+      ) {
         // Media files - signal that media may have been updated
         console.log(`[ActivitySync] Media update signaled for ${itemType} ${itemId}`);
         // Broadcast media updated event so UI can refresh if needed
@@ -1151,11 +1155,11 @@ export function createActivitySyncCallbacks(
       // Check if the item directory exists on disk using sharded paths
       // If it doesn't exist, the item was permanently deleted and we should skip syncing
       const baseDir =
-        itemType === 'task'
+        itemType === 'task' || itemType === 'media-task'
           ? 'tasks'
           : itemType === 'reference'
             ? 'references'
-            : itemType === 'chatChannel'
+            : itemType === 'chatChannel' || itemType === 'media-channel'
               ? 'channels'
               : 'notes';
       const shardedPath = getShardedPath(baseDir, itemId);

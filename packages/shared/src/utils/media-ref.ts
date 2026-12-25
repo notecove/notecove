@@ -11,7 +11,7 @@
  * rather than silently extracted — see gh#106.
  */
 
-export type MediaRefPrefix = 'notes' | 'tasks';
+export type MediaRefPrefix = 'notes' | 'tasks' | 'channels';
 
 export interface MediaRef {
   prefix: MediaRefPrefix;
@@ -19,7 +19,7 @@ export interface MediaRef {
   attachmentId: string;
 }
 
-const MEDIA_REF_PATTERN = /^(notes|tasks)_(.+)_([a-zA-Z0-9]+)$/;
+const MEDIA_REF_PATTERN = /^(notes|tasks|channels)_(.+)_([a-zA-Z0-9]+)$/;
 
 /** Parse a media reference string, or null if it doesn't match the expected format. */
 export function parseMediaRef(ref: string): MediaRef | null {

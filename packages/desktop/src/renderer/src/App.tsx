@@ -31,6 +31,7 @@ import { SmartFolderItemDragLayer } from './components/NotesListPanel/SmartFolde
 import { ProjectItemDragLayer } from './components/FolderPanel/ProjectItemDragLayer';
 import { EditorPanel } from './components/EditorPanel/EditorPanel';
 import { TaskDetailPanel } from './components/TaskDetailPanel';
+import { ChatChannelView } from './components/ChatPanel/ChatChannelView';
 import { SettingsDialog } from './components/Settings/SettingsDialog';
 import { FeatureFlagsDialog } from './components/FeatureFlagsDialog';
 import { CliDialog } from './components/Settings/CliDialog';
@@ -75,6 +76,7 @@ import { useMenuHandlers } from './hooks/useMenuHandlers';
 import { usePanelLayout } from './hooks/usePanelLayout';
 import { useProgressDialogs } from './hooks/useProgressDialogs';
 import { useSelectionState } from './hooks/useSelectionState';
+import { useChatMessages } from './hooks/useChatMessages';
 import { useTheme } from './hooks/useTheme';
 import { useSystemTheme } from './hooks/useSystemTheme';
 import { useWindowMode } from './hooks/useWindowMode';
@@ -147,6 +149,8 @@ function App(): React.ReactElement | null {
     setSelectedNoteId,
     selectedTaskId,
     pendingHeadingId,
+    selectedChannelId,
+    handleChannelSelect,
     selectedFolderId,
     setSelectedFolderId,
     activeSdId,
@@ -192,6 +196,14 @@ function App(): React.ReactElement | null {
     initialFolderId,
     initialTaskId,
   });
+
+  const {
+    messages: chatMessages,
+    loading: chatMessagesLoading,
+    postMessage: postChatMessage,
+    editMessage: editChatMessage,
+    deleteMessage: deleteChatMessage,
+  } = useChatMessages(selectedChannelId);
 
   // Dialog state (settings, feature flags, CLI, auth)
   const {
@@ -1146,6 +1158,8 @@ function App(): React.ReactElement | null {
                             setAdvancedSearchEditId(smartFolderId);
                             setAdvancedSearchOpen(true);
                           }}
+                          selectedChannelId={selectedChannelId}
+                          onChannelSelect={handleChannelSelect}
                         />
                       }
                       middlePanel={
@@ -1170,7 +1184,16 @@ function App(): React.ReactElement | null {
                         />
                       }
                       rightPanel={
-                        selectedTaskId ? (
+                        selectedChannelId ? (
+                          <ChatChannelView
+                            channelId={selectedChannelId}
+                            messages={chatMessages}
+                            loading={chatMessagesLoading}
+                            onPostMessage={postChatMessage}
+                            onEditMessage={editChatMessage}
+                            onDeleteMessage={deleteChatMessage}
+                          />
+                        ) : selectedTaskId ? (
                           <TaskDetailPanel
                             taskId={selectedTaskId}
                             onTaskClick={handleTaskSelect}

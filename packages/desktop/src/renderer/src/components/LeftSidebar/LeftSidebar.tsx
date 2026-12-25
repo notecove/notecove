@@ -8,6 +8,8 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import { FolderPanel } from '../FolderPanel/FolderPanel';
+import { ChatChannelList } from '../ChatPanel/ChatChannelList';
+import { useChatChannels } from '../../hooks/useChatChannels';
 
 interface LeftSidebarProps {
   onOpenSettings?: () => void;
@@ -26,6 +28,10 @@ interface LeftSidebarProps {
   initialSectionSizes?: number[];
   /** Callback to edit a smart folder (opens Advanced Search dialog) */
   onEditSmartFolder?: (smartFolderId: string) => void;
+  /** Currently selected chat channel ID (gh#131 Phase 4) */
+  selectedChannelId?: string | null;
+  /** Callback when chat channel selection changes */
+  onChannelSelect?: (channelId: string) => void;
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
@@ -40,7 +46,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   onSectionLayoutChange,
   initialSectionSizes,
   onEditSmartFolder,
+  selectedChannelId = null,
+  onChannelSelect,
 }) => {
+  const { channels } = useChatChannels(activeSdId);
   // Build FolderPanel props conditionally to avoid passing undefined
   const folderPanelProps: {
     onOpenSettings?: () => void;
@@ -74,6 +83,15 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       <Box sx={{ flex: 1, overflow: 'hidden' }}>
         <FolderPanel {...folderPanelProps} />
       </Box>
+      {onChannelSelect && (
+        <Box sx={{ borderTop: 1, borderColor: 'divider', overflow: 'auto', maxHeight: '40%' }}>
+          <ChatChannelList
+            channels={channels}
+            selectedChannelId={selectedChannelId}
+            onChannelSelect={onChannelSelect}
+          />
+        </Box>
+      )}
     </Box>
   );
 };

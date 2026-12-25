@@ -10,6 +10,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Typography, Box } from '@mui/material';
+import { getFileIconCategory, type FileIconCategory } from '@notecove/shared';
 import { useLinkOpenMenu } from '../LinkContextMenu';
 import { CommentContent, parseCommentContent, type ChipMenuHandlers } from './CommentContent';
 
@@ -34,6 +35,15 @@ interface RichCommentContentProps {
   onOpenNote?: (noteId: string, headingId?: string) => void;
   onOpenTask?: (taskId: string) => void;
   variant?: 'body1' | 'body2' | 'caption';
+  /** Parent item, needed to resolve file attachments (notecoveFile nodes) for click-to-open */
+  itemId?: string | null | undefined;
+  itemType?: 'note' | 'task' | 'channel';
+}
+
+/** Context needed to resolve/open notecoveFile attachments; itemType defaults to 'note' (see RichCommentContentProps). */
+interface FileRenderContext {
+  itemId: string | null;
+  itemType: 'note' | 'task' | 'channel';
 }
 
 const SAFE_PROTOCOLS = ['http:', 'https:', 'mailto:', 'notecove:'];
@@ -119,6 +129,99 @@ const CommentImage: React.FC<{ imageId: string; sdId: string | null; alt: string
   );
 };
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+}
+
+function iconForFileCategory(category: FileIconCategory): string {
+  switch (category) {
+    case 'document':
+      return '📄';
+    case 'spreadsheet':
+      return '📊';
+    case 'presentation':
+      return '📽';
+    case 'archive':
+      return '🗜';
+    case 'audio':
+      return '🎵';
+    case 'text':
+      return '📝';
+    case 'code':
+      return '💻';
+    default:
+      return '📎';
+  }
+}
+
+/**
+ * Read-only file-attachment chip. Clicking resolves a local path for the attachment
+ * (scoped to the parent item) and opens it via the OS, mirroring NotecoveFile's live
+ * editable node view.
+ */
+const CommentFile: React.FC<{
+  attachmentId: string;
+  sdId: string | null;
+  filename: string;
+  mimeType: string | null;
+  size: number | null;
+  itemId: string | null;
+  itemType: 'note' | 'task' | 'channel';
+}> = ({ attachmentId, sdId, filename, mimeType, size, itemId, itemType }) => {
+  const [opening, setOpening] = useState(false);
+  const category = mimeType ? getFileIconCategory(mimeType) : 'generic';
+
+  const handleClick = (): void => {
+    if (!itemId || !sdId || opening) return;
+    setOpening(true);
+    void (async () => {
+      try {
+        const filePath = await window.electronAPI.attachment.getFilePath(
+          itemType,
+          itemId,
+          sdId,
+          attachmentId
+        );
+        if (filePath) await window.electronAPI.shell.openPath(filePath);
+      } finally {
+        setOpening(false);
+      }
+    })();
+  };
+
+  return (
+    <Box
+      component="span"
+      onClick={handleClick}
+      sx={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 0.75,
+        px: 1,
+        py: 0.5,
+        borderRadius: 1,
+        bgcolor: 'action.hover',
+        cursor: itemId && sdId ? 'pointer' : 'default',
+        alignSelf: 'flex-start',
+        '&:hover': itemId && sdId ? { bgcolor: 'action.selected' } : undefined,
+      }}
+    >
+      <span aria-hidden="true">{iconForFileCategory(category)}</span>
+      <Typography variant="body2" component="span">
+        {filename}
+      </Typography>
+      {typeof size === 'number' && (
+        <Typography variant="caption" color="text.secondary" component="span">
+          {formatFileSize(size)}
+        </Typography>
+      )}
+    </Box>
+  );
+};
+
 /** Wrap already-rendered inline content in the node's marks (outermost mark last). */
 function applyMarks(node: PMNode, inner: React.ReactNode, key: string): React.ReactNode {
   let out = inner;
@@ -173,11 +276,21 @@ function applyMarks(node: PMNode, inner: React.ReactNode, key: string): React.Re
   return out;
 }
 
-function renderChildren(node: PMNode, menu: ChipMenuHandlers, prefix: string): React.ReactNode[] {
-  return (node.content ?? []).map((child, i) => renderNode(child, menu, `${prefix}.${i}`));
+function renderChildren(
+  node: PMNode,
+  menu: ChipMenuHandlers,
+  prefix: string,
+  fileCtx: FileRenderContext
+): React.ReactNode[] {
+  return (node.content ?? []).map((child, i) => renderNode(child, menu, `${prefix}.${i}`, fileCtx));
 }
 
-function renderNode(node: PMNode, menu: ChipMenuHandlers, key: string): React.ReactNode {
+function renderNode(
+  node: PMNode,
+  menu: ChipMenuHandlers,
+  key: string,
+  fileCtx: FileRenderContext
+): React.ReactNode {
   switch (node.type) {
     case 'text': {
       const text = node.text ?? '';
@@ -195,7 +308,7 @@ function renderNode(node: PMNode, menu: ChipMenuHandlers, key: string): React.Re
     case 'paragraph':
       return (
         <Box key={key} component="p" sx={{ m: 0, whiteSpace: 'pre-wrap' }}>
-          {renderChildren(node, menu, key)}
+          {renderChildren(node, menu, key, fileCtx)}
         </Box>
       );
     case 'heading': {
@@ -207,36 +320,36 @@ function renderNode(node: PMNode, menu: ChipMenuHandlers, key: string): React.Re
           component={`h${level}` as 'h1'}
           sx={{ m: 0, fontSize: `${Math.max(1.3 - (level - 1) * 0.1, 1)}em`, fontWeight: 600 }}
         >
-          {renderChildren(node, menu, key)}
+          {renderChildren(node, menu, key, fileCtx)}
         </Box>
       );
     }
     case 'bulletList':
       return (
         <Box key={key} component="ul" sx={{ m: 0, pl: 2.5 }}>
-          {renderChildren(node, menu, key)}
+          {renderChildren(node, menu, key, fileCtx)}
         </Box>
       );
     case 'orderedList':
       return (
         <Box key={key} component="ol" sx={{ m: 0, pl: 2.5 }}>
-          {renderChildren(node, menu, key)}
+          {renderChildren(node, menu, key, fileCtx)}
         </Box>
       );
     case 'taskList':
       return (
         <Box key={key} component="ul" sx={{ m: 0, pl: 0, listStyle: 'none' }}>
-          {renderChildren(node, menu, key)}
+          {renderChildren(node, menu, key, fileCtx)}
         </Box>
       );
     case 'listItem':
-      return <li key={key}>{renderChildren(node, menu, key)}</li>;
+      return <li key={key}>{renderChildren(node, menu, key, fileCtx)}</li>;
     case 'taskItem': {
       const checked = node.attrs?.['checked'] === true;
       return (
         <Box key={key} component="li" sx={{ display: 'flex', gap: 0.75, alignItems: 'baseline' }}>
           <input type="checkbox" checked={checked} disabled readOnly />
-          <div>{renderChildren(node, menu, key)}</div>
+          <div>{renderChildren(node, menu, key, fileCtx)}</div>
         </Box>
       );
     }
@@ -247,7 +360,7 @@ function renderNode(node: PMNode, menu: ChipMenuHandlers, key: string): React.Re
           component="blockquote"
           sx={{ m: 0, pl: 1.5, borderLeft: 3, borderColor: 'divider', color: 'text.secondary' }}
         >
-          {renderChildren(node, menu, key)}
+          {renderChildren(node, menu, key, fileCtx)}
         </Box>
       );
     case 'codeBlock':
@@ -279,16 +392,16 @@ function renderNode(node: PMNode, menu: ChipMenuHandlers, key: string): React.Re
               '& td, & th': { border: 1, borderColor: 'divider', px: 1, py: 0.25 },
             }}
           >
-            <tbody>{renderChildren(node, menu, key)}</tbody>
+            <tbody>{renderChildren(node, menu, key, fileCtx)}</tbody>
           </Box>
         </Box>
       );
     case 'tableRow':
-      return <tr key={key}>{renderChildren(node, menu, key)}</tr>;
+      return <tr key={key}>{renderChildren(node, menu, key, fileCtx)}</tr>;
     case 'tableHeader':
-      return <th key={key}>{renderChildren(node, menu, key)}</th>;
+      return <th key={key}>{renderChildren(node, menu, key, fileCtx)}</th>;
     case 'tableCell':
-      return <td key={key}>{renderChildren(node, menu, key)}</td>;
+      return <td key={key}>{renderChildren(node, menu, key, fileCtx)}</td>;
     case 'notecoveImage': {
       const imageId = node.attrs?.['imageId'];
       if (typeof imageId !== 'string' || !imageId) return null;
@@ -303,6 +416,26 @@ function renderNode(node: PMNode, menu: ChipMenuHandlers, key: string): React.Re
         />
       );
     }
+    case 'notecoveFile': {
+      const attachmentId = node.attrs?.['attachmentId'];
+      if (typeof attachmentId !== 'string' || !attachmentId) return null;
+      const sdId = node.attrs?.['sdId'];
+      const filename = node.attrs?.['filename'];
+      const mimeType = node.attrs?.['mimeType'];
+      const size = node.attrs?.['size'];
+      return (
+        <CommentFile
+          key={key}
+          attachmentId={attachmentId}
+          sdId={typeof sdId === 'string' && sdId ? sdId : null}
+          filename={typeof filename === 'string' && filename ? filename : 'Attachment'}
+          mimeType={typeof mimeType === 'string' ? mimeType : null}
+          size={typeof size === 'number' ? size : null}
+          itemId={fileCtx.itemId}
+          itemType={fileCtx.itemType}
+        />
+      );
+    }
     case 'inlineMath':
     case 'blockMath': {
       const latex = node.attrs?.['latex'];
@@ -314,7 +447,7 @@ function renderNode(node: PMNode, menu: ChipMenuHandlers, key: string): React.Re
     }
     default:
       // Unknown node: keep whatever text it contains
-      return <React.Fragment key={key}>{renderChildren(node, menu, key)}</React.Fragment>;
+      return <React.Fragment key={key}>{renderChildren(node, menu, key, fileCtx)}</React.Fragment>;
   }
 }
 
@@ -324,7 +457,10 @@ export const RichCommentContent: React.FC<RichCommentContentProps> = ({
   onOpenNote,
   onOpenTask,
   variant = 'body2',
+  itemId = null,
+  itemType = 'note',
 }) => {
+  const fileCtx: FileRenderContext = { itemId, itemType };
   const { onContextMenu, onKeyDown, onClick, menu } = useLinkOpenMenu({
     openOnActivate: true,
     canOpen: (target) => (target.kind === 'task' ? !!onOpenTask : !!onOpenNote),
@@ -352,7 +488,7 @@ export const RichCommentContent: React.FC<RichCommentContentProps> = ({
       component="div"
       sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, overflowWrap: 'anywhere' }}
     >
-      {renderChildren(doc, { onContextMenu, onKeyDown, onClick }, 'n')}
+      {renderChildren(doc, { onContextMenu, onKeyDown, onClick }, 'n', fileCtx)}
       {menu}
     </Typography>
   );

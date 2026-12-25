@@ -658,6 +658,36 @@ describe('createActivitySyncCallbacks', () => {
       );
       expect(result).toBe(true);
     });
+
+    it('should check sharded task path (not notes) for media-task items (bug fix)', async () => {
+      const { context } = createMockContext({ sdPath: '/sd/root' });
+      mockExistsSync.mockReturnValue(true);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      const result = await callbacks.checkItemExists!('media-task', 'abcdef1234567890abcdef1234');
+
+      // media-task's itemId is the owning task's id — must check tasks/, not notes/
+      expect(mockExistsSync).toHaveBeenCalledWith(
+        expect.stringContaining(nativePath('/sd/root/tasks/a/b/abcdef1234567890abcdef1234'))
+      );
+      expect(result).toBe(true);
+    });
+
+    it('should check sharded channels path for media-channel items (gh#131)', async () => {
+      const { context } = createMockContext({ sdPath: '/sd/root' });
+      mockExistsSync.mockReturnValue(true);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      const result = await callbacks.checkItemExists!(
+        'media-channel',
+        'abcdef1234567890abcdef1234'
+      );
+
+      expect(mockExistsSync).toHaveBeenCalledWith(
+        expect.stringContaining(nativePath('/sd/root/channels/a/b/abcdef1234567890abcdef1234'))
+      );
+      expect(result).toBe(true);
+    });
   });
 
   describe('reloadItem - chatChannel', () => {

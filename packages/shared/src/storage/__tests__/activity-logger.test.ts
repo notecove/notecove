@@ -195,6 +195,16 @@ describe('ActivityLogger', () => {
       expect(text).toBe('media-task|task-999|xyz789ghi012\n');
     });
 
+    it('should record media-channel activity with attachmentId (gh#131)', async () => {
+      const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
+
+      await logger.recordMediaActivity('media-channel', 'channel-111', 'att222');
+
+      const finalContents = await mockFs.readFile(logPath);
+      const text = new TextDecoder().decode(finalContents);
+      expect(text).toBe('media-channel|channel-111|att222\n');
+    });
+
     it('should append multiple different item types', async () => {
       const logPath = `${activityDir}/${profileId}.${instanceId}.log`;
 

@@ -17,6 +17,14 @@ describe('parseMediaRef', () => {
     });
   });
 
+  it('parses a channels_ prefixed ref (gh#131)', () => {
+    expect(parseMediaRef('channels_channelid123_att456')).toEqual({
+      prefix: 'channels',
+      itemId: 'channelid123',
+      attachmentId: 'att456',
+    });
+  });
+
   it('parses a legacy numeric ordinal attachmentId', () => {
     expect(parseMediaRef('notes_noteid_0')).toEqual({
       prefix: 'notes',
@@ -57,6 +65,10 @@ describe('formatMediaRef', () => {
 
   it('formats a tasks ref', () => {
     expect(formatMediaRef('tasks', 'taskid', 'att1')).toBe('tasks_taskid_att1');
+  });
+
+  it('formats a channels ref (gh#131)', () => {
+    expect(formatMediaRef('channels', 'channelid', 'att1')).toBe('channels_channelid_att1');
   });
 
   it('round-trips through parseMediaRef', () => {

@@ -9758,7 +9758,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     if (denyUnlessSdAuthorized(request, reply, sdId)) return;
 
     try {
-      const { database, crdtManager } = handlerContext;
+      const { database, crdtManager, broadcastToAll } = handlerContext;
       const db = database as SqliteDatabase;
       const chatChannelRepo = db.getChatChannelRepository();
 
@@ -9797,6 +9797,8 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           created: metadata.created,
           modified: metadata.modified,
         });
+
+        broadcastToAll('channel.created', { channelId, sdId });
 
         return {
           success: true,

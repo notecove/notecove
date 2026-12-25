@@ -758,6 +758,8 @@ export const CommentPanel: React.FC<CommentPanelProps> = ({
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <ThreadContentView
                           thread={thread}
+                          itemId={noteId}
+                          itemType="note"
                           {...(onOpenNote && { onOpenNote })}
                           {...(onOpenTask && { onOpenTask })}
                         />

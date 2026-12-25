@@ -12,11 +12,14 @@ import { RichCommentContent } from '../RichCommentContent';
 const mockOpenExternal = jest.fn();
 const mockGetByRef = jest.fn();
 const mockGetDataUrl = jest.fn();
+const mockGetFilePath = jest.fn();
+const mockOpenPath = jest.fn();
 Object.defineProperty(window, 'electronAPI', {
   value: {
-    shell: { openExternal: mockOpenExternal },
+    shell: { openExternal: mockOpenExternal, openPath: mockOpenPath },
     media: { getByRef: mockGetByRef },
     image: { getDataUrl: mockGetDataUrl },
+    attachment: { getFilePath: mockGetFilePath },
   },
   writable: true,
 });
@@ -34,6 +37,8 @@ beforeEach(() => {
   mockOpenExternal.mockClear();
   mockGetByRef.mockReset();
   mockGetDataUrl.mockReset();
+  mockGetFilePath.mockReset();
+  mockOpenPath.mockReset();
 });
 
 describe('RichCommentContent', () => {
@@ -334,6 +339,64 @@ describe('RichCommentContent', () => {
     it('never loads an image node that lacks an id', () => {
       renderRich(<RichCommentContent content="" contentJson={imageDoc({ alt: 'x' })} />);
       expect(mockGetByRef).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('file attachments (gh#131)', () => {
+    const fileDoc = (attrs: Record<string, unknown>) => doc({ type: 'notecoveFile', attrs });
+
+    it('renders a file node as a chip showing its filename and size', () => {
+      renderRich(
+        <RichCommentContent
+          content=""
+          contentJson={fileDoc({
+            attachmentId: 'att1',
+            sdId: 'sd1',
+            filename: 'report.pdf',
+            mimeType: 'application/pdf',
+            size: 2048,
+          })}
+        />
+      );
+      expect(screen.getByText('report.pdf')).toBeInTheDocument();
+      expect(screen.getByText('2.0 KB')).toBeInTheDocument();
+    });
+
+    it('opens the file via shell when the chip is clicked, using itemId/itemType', async () => {
+      mockGetFilePath.mockResolvedValue('/tmp/report.pdf');
+      mockOpenPath.mockResolvedValue('');
+      renderRich(
+        <RichCommentContent
+          content=""
+          contentJson={fileDoc({
+            attachmentId: 'att1',
+            sdId: 'sd1',
+            filename: 'report.pdf',
+            mimeType: 'application/pdf',
+            size: 2048,
+          })}
+          itemId="channel-1"
+          itemType="channel"
+        />
+      );
+      fireEvent.click(screen.getByText('report.pdf'));
+      await waitFor(() => {
+        expect(mockGetFilePath).toHaveBeenCalledWith('channel', 'channel-1', 'sd1', 'att1');
+      });
+      await waitFor(() => {
+        expect(mockOpenPath).toHaveBeenCalledWith('/tmp/report.pdf');
+      });
+    });
+
+    it('does nothing when a file node lacks an attachmentId', () => {
+      renderRich(
+        <RichCommentContent
+          content=""
+          contentJson={fileDoc({ sdId: 'sd1', filename: 'x', mimeType: null, size: null })}
+        />
+      );
+      expect(screen.queryByText('x')).not.toBeInTheDocument();
+      expect(mockGetFilePath).not.toHaveBeenCalled();
     });
   });
 });

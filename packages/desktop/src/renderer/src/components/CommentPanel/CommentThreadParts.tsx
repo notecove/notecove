@@ -19,6 +19,8 @@ import { CommentEditor, type CommentDraft } from './CommentEditor';
 
 interface ThreadContentViewProps {
   thread: CommentContentFields;
+  itemId: string | null | undefined;
+  itemType: 'note' | 'task';
   onOpenNote?: (noteId: string, headingId?: string) => void;
   onOpenTask?: (taskId: string) => void;
 }
@@ -26,6 +28,8 @@ interface ThreadContentViewProps {
 /** Read-view gate: renders the comment's rich content, or an empty-state message. */
 export const ThreadContentView: React.FC<ThreadContentViewProps> = ({
   thread,
+  itemId,
+  itemType,
   onOpenNote,
   onOpenTask,
 }) => {
@@ -43,6 +47,8 @@ export const ThreadContentView: React.FC<ThreadContentViewProps> = ({
     <RichCommentContent
       content={thread.content}
       contentJson={thread.contentJson}
+      itemId={itemId}
+      itemType={itemType}
       {...(onOpenNote && { onOpenNote })}
       {...(onOpenTask && { onOpenTask })}
     />

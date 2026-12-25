@@ -162,7 +162,59 @@ export const chatChannelApi = {
       error?: string;
     }>,
 
+  /**
+   * Edit an existing message's content in-place
+   * @param channelId Channel ID
+   * @param messageId Message ID being edited
+   * @param input New content and optional format ("markdown" or "prosemirror"; defaults to markdown)
+   */
+  editMessage: (
+    channelId: EntityId,
+    messageId: EntityId,
+    input: { content: string; format?: string }
+  ): Promise<{
+    success: boolean;
+    message?: ChatMessageResponse;
+    error?: string;
+  }> =>
+    ipcRenderer.invoke('chatChannel:editMessage', channelId, messageId, input) as Promise<{
+      success: boolean;
+      message?: ChatMessageResponse;
+      error?: string;
+    }>,
+
+  /**
+   * Soft-delete a message, replacing its content with a tombstone
+   * @param channelId Channel ID
+   * @param messageId Message ID being deleted
+   */
+  deleteMessage: (
+    channelId: EntityId,
+    messageId: EntityId
+  ): Promise<{
+    success: boolean;
+    message?: ChatMessageResponse;
+    error?: string;
+  }> =>
+    ipcRenderer.invoke('chatChannel:deleteMessage', channelId, messageId) as Promise<{
+      success: boolean;
+      message?: ChatMessageResponse;
+      error?: string;
+    }>,
+
   // Event listeners for chat-channel updates broadcast from the main process
+  onCreated: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { channelId: EntityId; sdId: string }
+    ): void => {
+      callback(data.channelId, data.sdId);
+    };
+    ipcRenderer.on('channel.created', listener);
+    return () => {
+      ipcRenderer.removeListener('channel.created', listener);
+    };
+  },
   onMessageAdded: (callback: (channelId: EntityId, messageId: string) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
@@ -215,6 +267,32 @@ export const chatChannelApi = {
     ipcRenderer.on('chatChannel:permanentDeleted', listener);
     return () => {
       ipcRenderer.removeListener('chatChannel:permanentDeleted', listener);
+    };
+  },
+  onMessageEdited: (callback: (channelId: EntityId, messageId: string) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      channelId: EntityId,
+      messageId: string
+    ): void => {
+      callback(channelId, messageId);
+    };
+    ipcRenderer.on('chatChannel:messageEdited', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel:messageEdited', listener);
+    };
+  },
+  onMessageDeleted: (callback: (channelId: EntityId, messageId: string) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      channelId: EntityId,
+      messageId: string
+    ): void => {
+      callback(channelId, messageId);
+    };
+    ipcRenderer.on('chatChannel:messageDeleted', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel:messageDeleted', listener);
     };
   },
 };

@@ -424,6 +424,8 @@ function CommentThread({
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <ThreadContentView
                 thread={thread}
+                itemId={taskId}
+                itemType="task"
                 {...(onOpenNote && { onOpenNote })}
                 {...(onOpenTask && { onOpenTask })}
               />

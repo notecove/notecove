@@ -25,6 +25,7 @@ import {
   type AttachmentItemType,
   type ActivityLogger,
   type MediaMetadata,
+  type MediaItemType,
 } from '@notecove/shared';
 import { getSdFileSystem } from '../../storage/sd-file-system';
 import { PDFStorageService, type StorePDFResult } from '../../services/pdf-storage';
@@ -1055,7 +1056,7 @@ function handleAddFile(
 ) {
   return async (
     _event: IpcMainInvokeEvent,
-    itemType: 'note' | 'task',
+    itemType: MediaItemType,
     itemId: string,
     sdId: string,
     filePath: string,
@@ -1110,7 +1111,7 @@ function handlePickAndAddFile(
 ) {
   return async (
     _event: IpcMainInvokeEvent,
-    itemType: 'note' | 'task',
+    itemType: MediaItemType,
     itemId: string,
     sdId: string
   ): Promise<StoreFileResult | null> => {
@@ -1172,7 +1173,7 @@ function handlePickAndAddFile(
 function handleGetFilePath(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    itemType: 'note' | 'task',
+    itemType: MediaItemType,
     itemId: string,
     sdId: string,
     attachmentId: string
@@ -1245,9 +1246,8 @@ function handleGetFilePath(ctx: HandlerContext) {
       return null;
     }
 
-    const itemPaths =
-      itemType === 'note' ? sdStructure.getNotePaths(itemId) : sdStructure.getTaskPaths(itemId);
-    const attachmentsPath = fsAdapter.joinPath(itemPaths.root, 'attachments');
+    const mediaStorageForPath = new MediaStorage(fsAdapter, sdStructure);
+    const attachmentsPath = mediaStorageForPath.getItemMediaPath(itemType, itemId);
 
     // Derive extension from filename
     const ext = attachment.filename.includes('.') ? attachment.filename.split('.').pop()! : 'bin';
@@ -1265,7 +1265,7 @@ function handleGetFilePath(ctx: HandlerContext) {
 function handleExportFile(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
-    itemType: 'note' | 'task',
+    itemType: MediaItemType,
     itemId: string,
     sdId: string,
     attachmentId: string

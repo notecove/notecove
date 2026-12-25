@@ -59,6 +59,8 @@ export function registerChatChannelHandlers(ctx: HandlerContext): void {
   ipcMain.handle('chatChannel:postMessage', handlePostMessage(ctx));
   ipcMain.handle('chatChannel:addReply', handleAddReply(ctx));
   ipcMain.handle('chatChannel:addReaction', handleAddReaction(ctx));
+  ipcMain.handle('chatChannel:editMessage', handleEditMessage(ctx));
+  ipcMain.handle('chatChannel:deleteMessage', handleDeleteMessage(ctx));
 }
 
 /**
@@ -73,6 +75,8 @@ export function unregisterChatChannelHandlers(): void {
   ipcMain.removeHandler('chatChannel:postMessage');
   ipcMain.removeHandler('chatChannel:addReply');
   ipcMain.removeHandler('chatChannel:addReaction');
+  ipcMain.removeHandler('chatChannel:editMessage');
+  ipcMain.removeHandler('chatChannel:deleteMessage');
 }
 
 // =============================================================================
@@ -380,6 +384,156 @@ function handleAddReaction(ctx: HandlerContext) {
         ctx.broadcastToAll('chatChannel:reactionAdded', channelId, messageId, reactionId);
 
         return { success: true, reactionId, reaction: createdReaction ?? null };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+function handleEditMessage(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId,
+    messageId: EntityId,
+    input: { content: string; format?: string }
+  ): Promise<{ success: boolean; message?: unknown; error?: string }> => {
+    const { database, crdtManager } = ctx;
+    const db = database as SqliteDatabase;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    if (!input.content || input.content.trim().length === 0) {
+      return { success: false, error: 'Message content is required' };
+    }
+    const parsedContent = parseChatMessageInput(input.content, input.format);
+    if (!parsedContent.ok) {
+      return { success: false, error: parsedContent.error };
+    }
+
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        return { success: false, error: 'Message not found' };
+      }
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          return { success: false, error: 'Failed to load channel document' };
+        }
+
+        channelDoc.editMessage(messageId, {
+          content: '',
+          contentJson: parsedContent.contentJson,
+        });
+
+        const updatedMessage = channelDoc.getMessage(messageId);
+        if (updatedMessage) {
+          await chatChannelRepo.upsertMessage({
+            id: updatedMessage.id,
+            channelId: updatedMessage.channelId,
+            authorId: updatedMessage.authorId,
+            authorName: updatedMessage.authorName,
+            authorHandle: updatedMessage.authorHandle,
+            content: updatedMessage.content,
+            contentJson: updatedMessage.contentJson ?? null,
+            created: updatedMessage.created,
+            modified: updatedMessage.modified,
+            editedAt: updatedMessage.editedAt ?? null,
+            deleted: updatedMessage.deleted,
+            deletedAt: updatedMessage.deletedAt ?? null,
+            embeddedLinksJson: JSON.stringify(updatedMessage.embeddedLinks),
+          });
+        }
+
+        const replies = await chatChannelRepo.getRepliesForMessage(messageId);
+        const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
+
+        ctx.broadcastToAll('chatChannel:messageEdited', channelId, messageId);
+
+        return {
+          success: true,
+          message: updatedMessage
+            ? await toMessageResponse(updatedMessage, db, channel.sdId, replies, reactions)
+            : null,
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+function handleDeleteMessage(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId,
+    messageId: EntityId
+  ): Promise<{ success: boolean; message?: unknown; error?: string }> => {
+    const { database, crdtManager } = ctx;
+    const db = database as SqliteDatabase;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        return { success: false, error: 'Message not found' };
+      }
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          return { success: false, error: 'Failed to load channel document' };
+        }
+
+        channelDoc.deleteMessage(messageId);
+
+        const updatedMessage = channelDoc.getMessage(messageId);
+        if (updatedMessage) {
+          await chatChannelRepo.upsertMessage({
+            id: updatedMessage.id,
+            channelId: updatedMessage.channelId,
+            authorId: updatedMessage.authorId,
+            authorName: updatedMessage.authorName,
+            authorHandle: updatedMessage.authorHandle,
+            content: updatedMessage.content,
+            contentJson: updatedMessage.contentJson ?? null,
+            created: updatedMessage.created,
+            modified: updatedMessage.modified,
+            editedAt: updatedMessage.editedAt ?? null,
+            deleted: updatedMessage.deleted,
+            deletedAt: updatedMessage.deletedAt ?? null,
+            embeddedLinksJson: JSON.stringify(updatedMessage.embeddedLinks),
+          });
+        }
+
+        const replies = await chatChannelRepo.getRepliesForMessage(messageId);
+        const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
+
+        ctx.broadcastToAll('chatChannel:messageDeleted', channelId, messageId);
+
+        return {
+          success: true,
+          message: updatedMessage
+            ? await toMessageResponse(updatedMessage, db, channel.sdId, replies, reactions)
+            : null,
+        };
       } finally {
         await crdtManager.unloadChannel(channelId);
       }

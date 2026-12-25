@@ -49,7 +49,7 @@ interface NotecoveFileOptions {
     onDelete: () => void
   ) => void;
   /** Get current item type (note or task) */
-  getItemType?: () => 'note' | 'task';
+  getItemType?: () => 'note' | 'task' | 'channel';
   /** Get current item ID (note ID or task ID) */
   getItemId?: () => string | null;
 }

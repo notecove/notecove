@@ -5,6 +5,7 @@
  * Storage structure (Phase 8: Base32 attachment IDs):
  * - Notes: {SD}/notes/{first}/{second}/{noteId}/attachments/{attachmentId}.{ext}
  * - Tasks: {SD}/tasks/{first}/{second}/{taskId}/attachments/{attachmentId}.{ext}
+ * - Channels: {SD}/channels/{first}/{second}/{channelId}/attachments/{attachmentId}.{ext}
  * - Metadata: {attachmentId}.meta.json with {"filename": "photo.jpg"}
  *
  * Attachment IDs are 26-character Crockford base32 for concurrency safety.
@@ -27,7 +28,7 @@ import { generateBase32Id } from '../utils/id-generation.js';
 /**
  * Item types that can have media attached
  */
-export type MediaItemType = 'note' | 'task';
+export type MediaItemType = 'note' | 'task' | 'channel';
 
 /**
  * Supported media MIME types and their file extensions

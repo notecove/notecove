@@ -328,7 +328,7 @@ export const attachmentApi = {
    * Add a generic file attachment from file path
    */
   addFile: (
-    itemType: 'note' | 'task',
+    itemType: 'note' | 'task' | 'channel',
     itemId: string,
     sdId: string,
     sourcePath: string,
@@ -359,7 +359,7 @@ export const attachmentApi = {
    * Pick and add file via file picker
    */
   pickAndAddFile: (
-    itemType: 'note' | 'task',
+    itemType: 'note' | 'task' | 'channel',
     itemId: string,
     sdId: string
   ): Promise<{
@@ -381,7 +381,7 @@ export const attachmentApi = {
    * Get file path for a generic file attachment
    */
   getFilePath: (
-    itemType: 'note' | 'task',
+    itemType: 'note' | 'task' | 'channel',
     itemId: string,
     sdId: string,
     attachmentId: string
@@ -394,7 +394,7 @@ export const attachmentApi = {
    * Export file to user-selected location
    */
   exportFile: (
-    itemType: 'note' | 'task',
+    itemType: 'note' | 'task' | 'channel',
     itemId: string,
     sdId: string,
     attachmentId: string

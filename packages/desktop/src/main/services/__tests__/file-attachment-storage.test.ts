@@ -5,6 +5,9 @@
  * Full integration tests with real file I/O are handled by e2e tests.
  */
 
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
 import { FileAttachmentStorage } from '../file-attachment-storage';
 import type { Database, ActivityLogger } from '@notecove/shared';
 import { createMockDatabaseAsReal, createMockActivityLogger } from '../../__tests__/test-utils';
@@ -61,6 +64,40 @@ describe('FileAttachmentStorage', () => {
           mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         })
       ).rejects.toThrow('Storage directory not found: invalid-sd');
+    });
+
+    it('should record media-channel activity when itemType is channel (gh#131)', async () => {
+      const sdRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'nc-file-attach-'));
+      const sourcePath = path.join(sdRoot, 'readme.txt');
+      await fs.writeFile(sourcePath, 'hello world');
+
+      mockDatabase.getStorageDir.mockResolvedValue({
+        id: 'sd-123',
+        path: sdRoot,
+        name: 'Test SD',
+        uuid: null,
+        created: Date.now(),
+        isActive: true,
+      });
+      mockDatabase.upsertAttachment.mockResolvedValue(undefined);
+
+      try {
+        await service.storeFile({
+          itemType: 'channel',
+          itemId: 'channel-abc',
+          sdId: 'sd-123',
+          filePath: sourcePath,
+          mimeType: 'text/plain',
+        });
+      } finally {
+        await fs.rm(sdRoot, { recursive: true, force: true });
+      }
+
+      expect(mockActivityLogger.recordMediaActivity).toHaveBeenCalledWith(
+        'media-channel',
+        'channel-abc',
+        expect.any(String)
+      );
     });
 
     it('should throw error for blocked file extensions (.exe)', async () => {

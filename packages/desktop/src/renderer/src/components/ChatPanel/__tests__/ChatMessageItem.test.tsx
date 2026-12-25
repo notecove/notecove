@@ -1,0 +1,133 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import type { ChatMessageResponse } from '../../../types/electron';
+
+jest.mock('../../CommentPanel/CommentEditor', () =>
+  jest.requireActual('../../CommentPanel/__tests__/mockCommentEditor')
+);
+
+import { ChatMessageItem } from '../ChatMessageItem';
+
+function makeMessage(overrides: Partial<ChatMessageResponse> = {}): ChatMessageResponse {
+  return {
+    id: 'msg1',
+    channelId: 'channel1',
+    authorId: 'alice',
+    authorName: 'Alice',
+    authorHandle: '@alice',
+    content: 'Hello world',
+    contentJson: JSON.stringify({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello world' }] }],
+    }),
+    created: Date.now(),
+    modified: Date.now(),
+    deleted: false,
+    deletedAt: null,
+    delivered: true,
+    replies: [],
+    reactions: [],
+    ...overrides,
+  };
+}
+
+function formatDate(): string {
+  return 'just now';
+}
+
+describe('ChatMessageItem', () => {
+  it('renders author name and content', () => {
+    render(
+      <ChatMessageItem
+        message={makeMessage()}
+        channelId="channel1"
+        onEdit={jest.fn()}
+        onDelete={jest.fn()}
+        formatDate={formatDate}
+      />
+    );
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+    expect(screen.getByText('Hello world')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-message-edited-marker')).not.toBeInTheDocument();
+  });
+
+  it('shows the edited marker when editedAt is set', () => {
+    render(
+      <ChatMessageItem
+        message={makeMessage({ editedAt: Date.now() })}
+        channelId="channel1"
+        onEdit={jest.fn()}
+        onDelete={jest.fn()}
+        formatDate={formatDate}
+      />
+    );
+    expect(screen.getByTestId('chat-message-edited-marker')).toBeInTheDocument();
+  });
+
+  it('renders a tombstone placeholder instead of content when deleted', () => {
+    render(
+      <ChatMessageItem
+        message={makeMessage({ deleted: true, content: '' })}
+        channelId="channel1"
+        onEdit={jest.fn()}
+        onDelete={jest.fn()}
+        formatDate={formatDate}
+      />
+    );
+    expect(screen.getByTestId('chat-message-deleted-placeholder')).toBeInTheDocument();
+    expect(screen.queryByText('Hello world')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('chat-message-edit-button')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('chat-message-delete-button')).not.toBeInTheDocument();
+  });
+
+  it('shows an edit composer in place when the edit button is clicked, and submits the edit', async () => {
+    const onEdit = jest.fn().mockResolvedValue(undefined);
+    render(
+      <ChatMessageItem
+        message={makeMessage()}
+        channelId="channel1"
+        onEdit={onEdit}
+        onDelete={jest.fn()}
+        formatDate={formatDate}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('chat-message-edit-button'));
+    const composer = await screen.findByTestId('chat-message-edit-composer');
+    const textarea = composer.querySelector('textarea');
+    expect(textarea).not.toBeNull();
+
+    fireEvent.change(textarea as HTMLTextAreaElement, { target: { value: 'Updated content' } });
+    fireEvent.click(screen.getByTestId('chat-message-edit-submit'));
+
+    await waitFor(() => {
+      expect(onEdit).toHaveBeenCalledWith('msg1', expect.stringContaining('Updated content'));
+    });
+  });
+
+  it('asks for confirmation before deleting, and calls onDelete only when confirmed', async () => {
+    const onDelete = jest.fn().mockResolvedValue(undefined);
+    render(
+      <ChatMessageItem
+        message={makeMessage()}
+        channelId="channel1"
+        onEdit={jest.fn()}
+        onDelete={onDelete}
+        formatDate={formatDate}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('chat-message-delete-button'));
+    const cancelButton = await screen.findByTestId('chat-message-delete-cancel-button');
+    fireEvent.click(cancelButton);
+    expect(onDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('chat-message-delete-button'));
+    const confirmButton = await screen.findByTestId('chat-message-delete-confirm-button');
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => {
+      expect(onDelete).toHaveBeenCalledWith('msg1');
+    });
+  });
+});

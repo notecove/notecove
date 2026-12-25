@@ -47,15 +47,15 @@ export function getImageMimeType(file: File): string | null {
 }
 
 /**
- * Whether an editor item is a note or a task — determines which IPC
- * namespace (`media.saveForNote` vs. `media.saveForTask`, etc.) a save
- * routes to.
+ * Whether an editor item is a note, a task, or a channel — determines which
+ * IPC namespace (`media.saveForNote` vs. `media.saveForTask` vs.
+ * `media.saveForChannel`, etc.) a save routes to.
  */
-export type ItemType = 'note' | 'task';
+export type ItemType = 'note' | 'task' | 'channel';
 
 /**
- * Save media to the note's or task's own ordinal-based attachment storage,
- * routing to whichever IPC method matches itemType.
+ * Save media to the note's, task's or channel's own ordinal-based attachment
+ * storage, routing to whichever IPC method matches itemType.
  */
 export function saveMediaForItem(
   sdId: string,
@@ -65,9 +65,13 @@ export function saveMediaForItem(
   mimeType: string,
   originalFilename: string
 ) {
-  return itemType === 'task'
-    ? window.electronAPI.media.saveForTask(sdId, itemId, data, mimeType, originalFilename)
-    : window.electronAPI.media.saveForNote(sdId, itemId, data, mimeType, originalFilename);
+  if (itemType === 'task') {
+    return window.electronAPI.media.saveForTask(sdId, itemId, data, mimeType, originalFilename);
+  }
+  if (itemType === 'channel') {
+    return window.electronAPI.media.saveForChannel(sdId, itemId, data, mimeType, originalFilename);
+  }
+  return window.electronAPI.media.saveForNote(sdId, itemId, data, mimeType, originalFilename);
 }
 
 /**
@@ -95,13 +99,17 @@ export async function savePastedImage(
 }
 
 /**
- * Open the file picker and save selected images to the note's or task's own
- * ordinal-based attachment storage, routing to whichever IPC method matches itemType.
+ * Open the file picker and save selected images to the note's, task's or channel's
+ * own ordinal-based attachment storage, routing to whichever IPC method matches itemType.
  */
 export function pickAndSaveMediaForItem(sdId: string, itemId: string, itemType: ItemType) {
-  return itemType === 'task'
-    ? window.electronAPI.media.pickAndSaveForTask(sdId, itemId)
-    : window.electronAPI.media.pickAndSaveForNote(sdId, itemId);
+  if (itemType === 'task') {
+    return window.electronAPI.media.pickAndSaveForTask(sdId, itemId);
+  }
+  if (itemType === 'channel') {
+    return window.electronAPI.media.pickAndSaveForChannel(sdId, itemId);
+  }
+  return window.electronAPI.media.pickAndSaveForNote(sdId, itemId);
 }
 
 /**
@@ -117,7 +125,7 @@ export function pickAndSaveMediaForItem(sdId: string, itemId: string, itemType: 
  * @param editor - TipTap editor instance
  * @param editorContainerRef - Ref to the scrollable editor container (drop zone)
  * @param itemId - Note or task ID for ordinal-based media storage (optional, falls back to legacy)
- * @param itemType - Whether itemId refers to a note or a task (default: 'note')
+ * @param itemType - Whether itemId refers to a note, a task, or a channel (default: 'note')
  * @param onError - Called with a user-facing message when a drop/paste/picker action fails
  */
 export function useEditorImages(

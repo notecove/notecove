@@ -57,6 +57,15 @@ describe('Media Handlers - Reference Parsing', () => {
       });
     });
 
+    it('should parse channel media reference with base32 attachmentId (gh#131)', () => {
+      const result = parseMediaRef('channels_channel-xyz_9v8w7x6y5z4a3b2c1d0e9f8g7h');
+      expect(result).toEqual({
+        itemType: 'channel',
+        itemId: 'channel-xyz',
+        attachmentId: '9v8w7x6y5z4a3b2c1d0e9f8g7h',
+      });
+    });
+
     it('should parse note ref with hyphenated noteId and base32 attachmentId', () => {
       const result = parseMediaRef('notes_5Xwulp7vQOCoGo-BCzIxFA_0a1b2c3d4e5f6g7h8j9kmn0pqr');
       expect(result).toEqual({
@@ -139,6 +148,11 @@ describe('Media Handlers - Reference Parsing', () => {
     it('should create task media reference with base32 attachmentId', () => {
       const ref = createMediaRef('task', 'task-xyz', '9v8w7x6y5z4a3b2c1d0e9f8g7h');
       expect(ref).toBe('tasks_task-xyz_9v8w7x6y5z4a3b2c1d0e9f8g7h');
+    });
+
+    it('should create channel media reference with base32 attachmentId (gh#131)', () => {
+      const ref = createMediaRef('channel', 'channel-xyz', '9v8w7x6y5z4a3b2c1d0e9f8g7h');
+      expect(ref).toBe('channels_channel-xyz_9v8w7x6y5z4a3b2c1d0e9f8g7h');
     });
 
     it('should create note media reference with ordinal string (backward compat)', () => {
