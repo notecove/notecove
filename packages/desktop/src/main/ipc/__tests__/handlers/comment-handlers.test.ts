@@ -514,6 +514,22 @@ describe('Comment Handlers', () => {
         'reply-1',
       ]);
     });
+
+    it('also deletes reactions orphaned by the reply deletion from the DB cache (gh#131 fix-now item)', async () => {
+      mockNoteDoc.deleteReply!.mockReturnValue(['reaction-1', 'reaction-2']);
+
+      const result = await invokeHandler<any>(
+        'comment:deleteReply',
+        mockEvent,
+        'note-1',
+        'thread-1',
+        'reply-1'
+      );
+
+      expect(result.success).toBe(true);
+      expect(mocks.database.deleteCommentReaction).toHaveBeenCalledWith('reaction-1');
+      expect(mocks.database.deleteCommentReaction).toHaveBeenCalledWith('reaction-2');
+    });
   });
 
   describe('comment:getReplies', () => {

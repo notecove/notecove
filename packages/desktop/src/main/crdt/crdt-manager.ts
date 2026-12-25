@@ -2153,5 +2153,6 @@ export class CRDTManagerImpl implements CRDTManager {
     this.folderTreeManager.destroy();
     this.projectsManager.destroy();
     this.smartFolderManager.destroy();
+    this.referenceManager.destroy();
   }
 }

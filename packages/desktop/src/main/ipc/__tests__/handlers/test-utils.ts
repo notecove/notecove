@@ -274,7 +274,7 @@ export function createMockNoteDoc(overrides?: Partial<MockNoteDoc>): MockNoteDoc
     deleteCommentThread: jest.fn(),
     addReply: jest.fn().mockReturnValue('mock-reply-id'),
     updateReply: jest.fn(),
-    deleteReply: jest.fn(),
+    deleteReply: jest.fn().mockReturnValue([]),
     getReplies: jest.fn().mockReturnValue([]),
     getReactions: jest.fn().mockReturnValue([]),
     addReaction: jest.fn().mockReturnValue('mock-reaction-id'),

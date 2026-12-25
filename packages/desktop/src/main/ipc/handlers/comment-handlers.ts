@@ -290,10 +290,13 @@ function handleDeleteCommentReply(ctx: HandlerContext) {
         return { success: false, error: 'Note not loaded' };
       }
 
-      noteDoc.deleteReply(threadId, replyId);
+      const orphanedReactionIds = noteDoc.deleteReply(threadId, replyId);
 
       // Update database cache
       await database.deleteCommentReply(replyId);
+      for (const reactionId of orphanedReactionIds) {
+        await database.deleteCommentReaction(reactionId);
+      }
 
       // Broadcast the update
       broadcastToAll('comment:replyDeleted', noteId, threadId, replyId);

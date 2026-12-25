@@ -9,6 +9,7 @@
 
 import * as Y from 'yjs';
 import { AppendLogManager } from '../append-log-manager.js';
+import { ReferenceStorageManager } from '../reference-storage-manager.js';
 import type { FileSystemAdapter, FileStats } from '../types.js';
 import type { NoteSyncState, FolderSyncState } from '../../database/schema.js';
 
@@ -414,6 +415,40 @@ describe('AppendLogManager', () => {
 
       // Shutdown should not throw
       await manager.shutdown();
+    });
+
+    it('should finalize reference storage managers (gh#131 fix-now item)', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+
+      const manager = new AppendLogManager(fs, db, profileId, instanceId);
+      manager.registerSD('sd-123', '/storage/sd-123');
+
+      const finalizeSpy = jest.spyOn(ReferenceStorageManager.prototype, 'finalize');
+      await manager.writeReferenceUpdate('sd-123', 'ref-abc', new Uint8Array([1, 2, 3]));
+
+      await manager.shutdown();
+
+      expect(finalizeSpy).toHaveBeenCalled();
+      finalizeSpy.mockRestore();
+    });
+  });
+
+  describe('drainWriteQueues', () => {
+    it('should drain reference storage managers (gh#131 fix-now item)', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+
+      const manager = new AppendLogManager(fs, db, profileId, instanceId);
+      manager.registerSD('sd-123', '/storage/sd-123');
+
+      const drainSpy = jest.spyOn(ReferenceStorageManager.prototype, 'drainWriteQueues');
+      await manager.writeReferenceUpdate('sd-123', 'ref-abc', new Uint8Array([1, 2, 3]));
+
+      await manager.drainWriteQueues();
+
+      expect(drainSpy).toHaveBeenCalled();
+      drainSpy.mockRestore();
     });
   });
 });

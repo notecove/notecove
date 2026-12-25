@@ -1039,6 +1039,9 @@ export class AppendLogManager {
     for (const manager of this.channelManagers.values()) {
       drains.push(manager.drainWriteQueues());
     }
+    for (const manager of this.referenceManagers.values()) {
+      drains.push(manager.drainWriteQueues());
+    }
     await Promise.allSettled(drains);
   }
 
@@ -1073,6 +1076,11 @@ export class AppendLogManager {
 
     // Finalize all channel managers
     for (const manager of this.channelManagers.values()) {
+      await manager.finalize();
+    }
+
+    // Finalize all reference managers
+    for (const manager of this.referenceManagers.values()) {
       await manager.finalize();
     }
   }

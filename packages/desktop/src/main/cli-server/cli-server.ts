@@ -505,6 +505,20 @@ async function getPendingHistoryUpdates(
   }));
 }
 
+async function getPendingChannelHistoryUpdates(
+  database: HandlerContext['database'],
+  channelId: string
+): Promise<HistoryUpdate[]> {
+  const repo = (database as SqliteDatabase).getPeerPendingUpdatesRepository();
+  const rows = await repo.getByItem(channelId, 'chat_channel');
+  return rows.map((row) => ({
+    instanceId: row.senderInstanceId,
+    timestamp: row.receivedAt,
+    sequence: row.senderSequence,
+    data: row.updateData,
+  }));
+}
+
 /** Deep-clone a Y.XmlText or Y.XmlElement node for insertion into a different doc. */
 function cloneXmlNode(node: Y.XmlText | Y.XmlElement): Y.XmlText | Y.XmlElement {
   if (node instanceof Y.XmlText) {
@@ -10211,12 +10225,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
   // the same way the channel export route above is — fetch the channel first,
   // then denyUnlessSdAuthorized against its sdId.
   //
-  // They also omit the pending-updates merge step note/task history gets
-  // (getPendingHistoryUpdates): PeerPendingUpdateItemType (peer-pending-
-  // updates-repository.ts) only has 'note' | 'task' | 'folder' | 'project' —
-  // chat channels were never wired into that table at all. That's a pre-
-  // existing gap outside this task's scope; buildHistoricalDoc's
-  // pendingUpdates param is optional, so it's simply omitted here.
+  // They do get the same pending-updates merge step note/task history gets
+  // (getPendingChannelHistoryUpdates, the channel-itemType analogue of
+  // getPendingHistoryUpdates): no live code path inserts 'chat_channel' rows
+  // into peer_pending_updates yet (MPC/nearby sync only produces 'note'/
+  // 'task' rows today), so this is forward-compatible parity rather than a
+  // fix for a currently-reachable data-loss bug.
   // ---------------------------------------------------------------------------
 
   // List history sessions for a channel
@@ -10241,9 +10255,16 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const sdPath = handlerContext.storageManager.getSDPath(channel.sdId);
       const logsDir = getChannelHistoryLogsDir(sdPath, channelId);
+      const pendingUpdates = await getPendingChannelHistoryUpdates(
+        handlerContext.database,
+        channelId
+      );
       const fsAdapter = getSdFileSystem();
       const timelineBuilder = new TimelineBuilder(fsAdapter);
-      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(logsDir);
+      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(
+        logsDir,
+        pendingUpdates
+      );
       return sessions.map(toHistorySession);
     } catch (error: unknown) {
       reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
@@ -10285,8 +10306,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       const sdPath = handlerContext.storageManager.getSDPath(channel.sdId);
       const logsDir = getChannelHistoryLogsDir(sdPath, channelId);
-      const docA = await buildHistoricalDoc(logsDir, fromTs);
-      const docB = await buildHistoricalDoc(logsDir, toTs);
+      const pendingUpdates = await getPendingChannelHistoryUpdates(
+        handlerContext.database,
+        channelId
+      );
+      const docA = await buildHistoricalDoc(logsDir, fromTs, pendingUpdates);
+      const docB = await buildHistoricalDoc(logsDir, toTs, pendingUpdates);
       const diff: DiffResult = computeChannelHistoryDiff(docA, docB, channelId);
       return diff;
     } catch (error: unknown) {
@@ -10377,7 +10402,11 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         if (atTs !== undefined) {
           const sdPath = storageManager.getSDPath(channel.sdId);
           const logsDir = getChannelHistoryLogsDir(sdPath, channelId);
-          const historicalDoc = await buildHistoricalDoc(logsDir, atTs);
+          const pendingUpdates = await getPendingChannelHistoryUpdates(
+            handlerContext.database,
+            channelId
+          );
+          const historicalDoc = await buildHistoricalDoc(logsDir, atTs, pendingUpdates);
           stateVector = Y.encodeStateVector(historicalDoc);
         } else {
           stateVector = Y.encodeStateVector(channelDoc.doc);

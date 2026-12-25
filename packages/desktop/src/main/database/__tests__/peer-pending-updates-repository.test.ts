@@ -5,7 +5,10 @@
  */
 
 import { createTestDatabase, cleanupTestDatabase, type TestDatabaseContext } from './test-utils';
-import { PeerPendingUpdatesRepository } from '../peer-pending-updates-repository';
+import {
+  PeerPendingUpdatesRepository,
+  type PeerPendingUpdateItemType,
+} from '../peer-pending-updates-repository';
 import type { DatabaseAdapter } from '@notecove/shared';
 
 describe('PeerPendingUpdatesRepository', () => {
@@ -27,7 +30,7 @@ describe('PeerPendingUpdatesRepository', () => {
     overrides: Partial<{
       id: string;
       itemId: string;
-      itemType: 'note' | 'task' | 'folder' | 'project';
+      itemType: PeerPendingUpdateItemType;
       senderInstanceId: string;
       senderSequence: number;
       updateData: Uint8Array;
@@ -63,8 +66,8 @@ describe('PeerPendingUpdatesRepository', () => {
       expect(row!.updateData).toEqual(data);
     });
 
-    it('should support all four item types', async () => {
-      for (const itemType of ['note', 'task', 'folder', 'project'] as const) {
+    it('should support all five item types', async () => {
+      for (const itemType of ['note', 'task', 'folder', 'project', 'chat_channel'] as const) {
         await repo.insert(makeRow({ id: `row-${itemType}`, itemId: `item-${itemType}`, itemType }));
         const rows = await repo.getByItem(`item-${itemType}`, itemType);
         expect(rows).toHaveLength(1);

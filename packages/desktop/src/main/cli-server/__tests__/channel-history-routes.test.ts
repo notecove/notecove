@@ -30,12 +30,13 @@ jest.mock('../../sync-note-indexes.js', () => ({
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { mkdir, rm } from 'fs/promises';
+import * as Y from 'yjs';
 import { createCLIServer, setCLIServerContext } from '../cli-server';
 import { BetterSqliteAdapter } from '../../database/adapter';
 import { SqliteDatabase } from '../../database/database';
 import { CRDTManagerImpl } from '../../crdt/crdt-manager';
 import { NodeFileSystemAdapter } from '../../storage/node-fs-adapter';
-import { AppendLogManager, type AppendLogManagerDb } from '@notecove/shared';
+import { AppendLogManager, ChannelDoc, type AppendLogManagerDb } from '@notecove/shared';
 import type { HandlerContext } from '../../ipc/handlers/types';
 import type { FastifyInstance } from 'fastify';
 import { testSocketPath } from './test-socket-path';
@@ -357,6 +358,59 @@ describe('Channel history CLI server routes', () => {
         headers: { authorization: AUTH_HEADER },
       });
       expect(res.statusCode).toBe(404);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Pending peer updates merge (gh#131 fix-now item)
+  // ---------------------------------------------------------------------------
+
+  describe('pending peer updates merge (gh#131 fix-now item)', () => {
+    it('merges a pending peer update into the diff result', async () => {
+      // Simulate an update that arrived via peer sync and landed in
+      // peer_pending_updates but hasn't yet been folded into the channel's
+      // own append-log files — the same situation note/task history already
+      // handles via getPendingHistoryUpdates.
+      const pendingDoc = new Y.Doc();
+      const pendingChannelDoc = new ChannelDoc(channelId, pendingDoc);
+      pendingChannelDoc.initialize({
+        id: channelId,
+        sdId,
+        name: 'Test Channel',
+        participants: [],
+        deleted: false,
+      });
+      pendingChannelDoc.addMessage({
+        channelId,
+        authorId: 'author-2',
+        authorName: 'Author Two',
+        authorHandle: '@author2',
+        content: 'pending message',
+        created: timestampBeforeModify + 1,
+        modified: timestampBeforeModify + 1,
+      });
+      const pendingUpdateBytes = Y.encodeStateAsUpdate(pendingDoc);
+
+      const repo = database.getPeerPendingUpdatesRepository();
+      await repo.insert({
+        id: 'pending-row-1',
+        itemId: channelId,
+        itemType: 'chat_channel',
+        senderInstanceId: 'peer-instance-1',
+        senderSequence: 1,
+        updateData: pendingUpdateBytes,
+        receivedAt: timestampBeforeModify + 1,
+      });
+
+      const res = await server.inject({
+        method: 'GET',
+        url: `/cli/channels/${channelId}/history/diff?from=${timestampBeforeModify}&to=${timestampAfterModify}`,
+        headers: { authorization: AUTH_HEADER },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body) as { textB: string };
+      expect(body.textB).toContain('pending message');
     });
   });
 });

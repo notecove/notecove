@@ -227,6 +227,35 @@ describe('NoteDoc Comments', () => {
         noteDoc.addReply('non-existent', createTestReply());
       }).toThrow();
     });
+
+    it('should remove reactions targeting a reply when the reply is deleted (gh#131 fix-now item)', () => {
+      const replyId = noteDoc.addReply(threadId, createTestReply());
+
+      const orphanedReactionId = noteDoc.addReaction(threadId, {
+        targetType: 'reply',
+        targetId: replyId,
+        emoji: '👍',
+        authorId: 'reactor-123',
+        authorName: 'Reactor',
+        created: Date.now(),
+      });
+      const threadReactionId = noteDoc.addReaction(threadId, {
+        targetType: 'thread',
+        targetId: threadId,
+        emoji: '❤️',
+        authorId: 'reactor-456',
+        authorName: 'Reactor 2',
+        created: Date.now(),
+      });
+
+      const removedReactionIds = noteDoc.deleteReply(threadId, replyId);
+
+      expect(removedReactionIds).toEqual([orphanedReactionId]);
+
+      const remainingReactionIds = noteDoc.getReactions(threadId).map((r) => r.id);
+      expect(remainingReactionIds).not.toContain(orphanedReactionId);
+      expect(remainingReactionIds).toContain(threadReactionId);
+    });
   });
 
   describe('reaction CRUD', () => {

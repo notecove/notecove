@@ -410,22 +410,46 @@ export class NoteDoc {
   }
 
   /**
-   * Delete a reply.
+   * Delete a reply, along with any reactions targeting it (which would
+   * otherwise be orphaned — permanently referencing a reply that no longer
+   * exists).
+   * @returns The IDs of any reactions removed along with the reply, so
+   * callers can clean up their own caches (e.g. a SQLite mirror).
    */
-  deleteReply(threadId: string, replyId: string): void {
+  deleteReply(threadId: string, replyId: string): string[] {
     const threadMap = this.comments.get(threadId);
-    if (!threadMap) return;
+    if (!threadMap) return [];
 
     const repliesArray = threadMap.get('replies') as Y.Array<Y.Map<unknown>> | undefined;
-    if (!repliesArray) return;
+    if (!repliesArray) return [];
 
-    for (let i = 0; i < repliesArray.length; i++) {
-      const replyMap = repliesArray.get(i);
-      if (replyMap.get('id') === replyId) {
-        repliesArray.delete(i, 1);
-        break;
+    const removedReactionIds: string[] = [];
+
+    this.doc.transact(() => {
+      for (let i = 0; i < repliesArray.length; i++) {
+        const replyMap = repliesArray.get(i);
+        if (replyMap.get('id') === replyId) {
+          repliesArray.delete(i, 1);
+          break;
+        }
       }
-    }
+
+      const reactionsArray = threadMap.get('reactions') as Y.Array<Y.Map<unknown>> | undefined;
+      if (reactionsArray) {
+        for (let i = reactionsArray.length - 1; i >= 0; i--) {
+          const reactionMap = reactionsArray.get(i);
+          if (
+            reactionMap.get('targetType') === 'reply' &&
+            reactionMap.get('targetId') === replyId
+          ) {
+            removedReactionIds.push(reactionMap.get('id') as string);
+            reactionsArray.delete(i, 1);
+          }
+        }
+      }
+    }, 'user');
+
+    return removedReactionIds.reverse();
   }
 
   /**

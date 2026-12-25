@@ -280,6 +280,16 @@ describe('CRDTManagerImpl', () => {
       manager.destroy();
       manager.destroy(); // Should not throw
     });
+
+    it('should destroy loaded reference docs (gh#131 fix-now item)', async () => {
+      await manager.loadReferenceDoc('sd-1', 'ref-1');
+      const refDoc = manager.getReferenceDoc('ref-1');
+      expect(refDoc).toBeDefined();
+
+      manager.destroy();
+
+      expect(refDoc!.doc.isDestroyed).toBe(true);
+    });
   });
 
   describe('unloadNote', () => {
