@@ -22,6 +22,12 @@ export type Channel = z.infer<typeof ChannelSchema>;
 
 export const ChannelListResponseSchema = z.array(ChannelSchema);
 
+export const ChannelCreateResultSchema = z.strictObject({
+  success: z.boolean(),
+  channelId: z.string(),
+  channel: ChannelSchema,
+});
+
 /**
  * An item (task/note/folder) embedded as a link in a chat message, captured
  * with the sender's vector clock at send time so gating can tell whether

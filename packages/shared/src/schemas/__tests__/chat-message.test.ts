@@ -1,8 +1,12 @@
 import {
   MessageSchema,
   MessageListResponseSchema,
+  MessagePostResultSchema,
+  MessageListWithCursorResponseSchema,
   ReplySchema,
+  ReplyResultSchema,
   ReactionSchema,
+  ReactionResultSchema,
 } from '../chat-message.js';
 
 function validReaction(targetType: 'message' | 'reply' = 'message'): unknown {
@@ -129,5 +133,58 @@ describe('MessageSchema', () => {
 describe('MessageListResponseSchema', () => {
   it('parses an array of messages', () => {
     expect(() => MessageListResponseSchema.parse([validMessage()])).not.toThrow();
+  });
+});
+
+describe('MessagePostResultSchema', () => {
+  it('parses a successful post result', () => {
+    const data = { success: true, messageId: 'message-1', message: validMessage() };
+    expect(() => MessagePostResultSchema.parse(data)).not.toThrow();
+  });
+
+  it('parses a result with a null message', () => {
+    const data = { success: true, messageId: 'message-1', message: null };
+    expect(() => MessagePostResultSchema.parse(data)).not.toThrow();
+  });
+
+  it('rejects an object with an extra undeclared key', () => {
+    const data = { success: true, messageId: 'message-1', message: null, extra: 'leak' };
+    expect(() => MessagePostResultSchema.parse(data)).toThrow();
+  });
+});
+
+describe('MessageListWithCursorResponseSchema', () => {
+  it('parses a page of messages with a cursor', () => {
+    const data = { messages: [validMessage()], nextCursor: '1700000000000:message-1' };
+    expect(() => MessageListWithCursorResponseSchema.parse(data)).not.toThrow();
+  });
+
+  it('parses a final page with a null cursor', () => {
+    const data = { messages: [validMessage()], nextCursor: null };
+    expect(() => MessageListWithCursorResponseSchema.parse(data)).not.toThrow();
+  });
+});
+
+describe('ReplyResultSchema', () => {
+  it('parses a successful reply result', () => {
+    const data = { success: true, replyId: 'reply-1', reply: validReply() };
+    expect(() => ReplyResultSchema.parse(data)).not.toThrow();
+  });
+
+  it('parses a result with a null reply', () => {
+    const data = { success: true, replyId: 'reply-1', reply: null };
+    expect(() => ReplyResultSchema.parse(data)).not.toThrow();
+  });
+});
+
+describe('ReactionResultSchema', () => {
+  it('parses a successful reaction result', () => {
+    const data = { success: true, reactionId: 'reaction-1', reaction: validReaction() };
+    expect(() => ReactionResultSchema.parse(data)).not.toThrow();
+  });
+
+  it('parses a result with a null reaction', () => {
+    const data = { success: true, reactionId: 'reaction-1', reaction: null };
+    expect(() => ReactionResultSchema.parse(data)).not.toThrow();
   });
 });

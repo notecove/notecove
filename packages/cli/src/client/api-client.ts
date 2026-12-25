@@ -24,6 +24,7 @@ import type {
   SortConfigSchema,
   SmartFolderQueryResponseSchema,
 } from '@notecove/shared/schemas';
+import type { Channel, Message, Reply, Reaction } from '@notecove/shared/schemas';
 
 type SearchAdvancedResult = z.infer<typeof SearchAdvancedResponseSchema>[number];
 type FilterConfig = z.infer<typeof FilterConfigSchema>;
@@ -529,6 +530,92 @@ export class APIClient {
       'PATCH',
       `/cli/notes/${noteId}/comments/${threadId}`,
       { resolved: false }
+    );
+  }
+
+  // Chat channel operations
+  async createChannel(params: {
+    sdId: string;
+    name: string;
+    participants?: string[];
+  }): Promise<{ success: boolean; channelId: string; channel: Channel }> {
+    return this.request<{ success: boolean; channelId: string; channel: Channel }>(
+      'POST',
+      '/cli/channels',
+      params
+    );
+  }
+
+  async listChannels(sdId: string): Promise<Channel[]> {
+    return this.request<Channel[]>('GET', `/cli/channels?sdId=${encodeURIComponent(sdId)}`);
+  }
+
+  async getChannel(channelId: string): Promise<Channel> {
+    return this.request<Channel>('GET', `/cli/channels/${channelId}`);
+  }
+
+  async postChannelMessage(
+    channelId: string,
+    content: string,
+    authorName?: string,
+    format?: CommentInputFormat
+  ): Promise<{ success: boolean; messageId: string; message: Message | null }> {
+    return this.request<{ success: boolean; messageId: string; message: Message | null }>(
+      'POST',
+      `/cli/channels/${channelId}/messages`,
+      {
+        content,
+        ...(authorName !== undefined ? { authorName } : {}),
+        ...(format !== undefined ? { format } : {}),
+      }
+    );
+  }
+
+  async listChannelMessages(
+    channelId: string,
+    options?: { since?: string; limit?: number }
+  ): Promise<{ messages: Message[]; nextCursor: string | null }> {
+    const params = new URLSearchParams();
+    if (options?.since !== undefined) params.set('since', options.since);
+    if (options?.limit !== undefined) params.set('limit', String(options.limit));
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return this.request<{ messages: Message[]; nextCursor: string | null }>(
+      'GET',
+      `/cli/channels/${channelId}/messages${query}`
+    );
+  }
+
+  async replyToChannelMessage(
+    channelId: string,
+    messageId: string,
+    content: string,
+    authorName?: string,
+    format?: CommentInputFormat
+  ): Promise<{ success: boolean; replyId: string; reply: Reply | null }> {
+    return this.request<{ success: boolean; replyId: string; reply: Reply | null }>(
+      'POST',
+      `/cli/channels/${channelId}/messages/${messageId}/replies`,
+      {
+        content,
+        ...(authorName !== undefined ? { authorName } : {}),
+        ...(format !== undefined ? { format } : {}),
+      }
+    );
+  }
+
+  async reactToChannelMessage(
+    channelId: string,
+    messageId: string,
+    emoji: string,
+    authorName?: string
+  ): Promise<{ success: boolean; reactionId: string; reaction: Reaction | null }> {
+    return this.request<{ success: boolean; reactionId: string; reaction: Reaction | null }>(
+      'POST',
+      `/cli/channels/${channelId}/messages/${messageId}/reactions`,
+      {
+        emoji,
+        ...(authorName !== undefined ? { authorName } : {}),
+      }
     );
   }
 

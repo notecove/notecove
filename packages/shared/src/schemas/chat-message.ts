@@ -22,6 +22,12 @@ export const ReactionSchema = z.strictObject({
 
 export type Reaction = z.infer<typeof ReactionSchema>;
 
+export const ReactionResultSchema = z.strictObject({
+  success: z.boolean(),
+  reactionId: z.string(),
+  reaction: ReactionSchema.nullable(),
+});
+
 export const ReplySchema = z.strictObject({
   id: z.string(),
   messageId: z.string(),
@@ -35,6 +41,12 @@ export const ReplySchema = z.strictObject({
 });
 
 export type Reply = z.infer<typeof ReplySchema>;
+
+export const ReplyResultSchema = z.strictObject({
+  success: z.boolean(),
+  replyId: z.string(),
+  reply: ReplySchema.nullable(),
+});
 
 export const MessageSchema = z.strictObject({
   id: z.string(),
@@ -57,3 +69,14 @@ export const MessageSchema = z.strictObject({
 export type Message = z.infer<typeof MessageSchema>;
 
 export const MessageListResponseSchema = z.array(MessageSchema);
+
+export const MessagePostResultSchema = z.strictObject({
+  success: z.boolean(),
+  messageId: z.string(),
+  message: MessageSchema.nullable(),
+});
+
+export const MessageListWithCursorResponseSchema = z.strictObject({
+  messages: z.array(MessageSchema),
+  nextCursor: z.string().nullable(),
+});

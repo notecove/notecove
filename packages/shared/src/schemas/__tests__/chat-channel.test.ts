@@ -1,4 +1,9 @@
-import { ChannelSchema, ChannelListResponseSchema, EmbeddedLinkSchema } from '../chat-channel.js';
+import {
+  ChannelSchema,
+  ChannelListResponseSchema,
+  ChannelCreateResultSchema,
+  EmbeddedLinkSchema,
+} from '../chat-channel.js';
 
 function validChannel(): unknown {
   return {
@@ -46,6 +51,27 @@ describe('ChannelSchema', () => {
 describe('ChannelListResponseSchema', () => {
   it('parses an array of channels', () => {
     expect(() => ChannelListResponseSchema.parse([validChannel()])).not.toThrow();
+  });
+});
+
+describe('ChannelCreateResultSchema', () => {
+  it('parses a successful create result', () => {
+    const data = {
+      success: true,
+      channelId: 'chan-1',
+      channel: validChannel(),
+    };
+    expect(() => ChannelCreateResultSchema.parse(data)).not.toThrow();
+  });
+
+  it('rejects an object with an extra undeclared key', () => {
+    const data = {
+      success: true,
+      channelId: 'chan-1',
+      channel: validChannel(),
+      extra: 'leak',
+    };
+    expect(() => ChannelCreateResultSchema.parse(data)).toThrow();
   });
 });
 

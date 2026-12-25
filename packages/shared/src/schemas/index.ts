@@ -30,6 +30,29 @@ export {
   type CommentThread,
 } from './comment-thread.js';
 
+export {
+  ChannelSchema,
+  ChannelListResponseSchema,
+  ChannelCreateResultSchema,
+  EmbeddedLinkSchema,
+  type Channel,
+  type EmbeddedLink,
+} from './chat-channel.js';
+
+export {
+  ReactionSchema,
+  ReactionResultSchema,
+  ReplySchema,
+  ReplyResultSchema,
+  MessageSchema,
+  MessageListResponseSchema,
+  MessagePostResultSchema,
+  MessageListWithCursorResponseSchema,
+  type Reaction,
+  type Reply,
+  type Message,
+} from './chat-message.js';
+
 export { SuccessResultSchema, type SuccessResult } from './success-result.js';
 
 export {
