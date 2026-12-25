@@ -562,6 +562,39 @@ heartbeat/backoff state is independent of every other remote's — see "Failure 
 
 ---
 
+## Post-Quantum Key Exchange (SSH Transport) (added 2026-12-24, PQ migration Phase 4)
+
+**No new crypto code — delegated entirely to the system `ssh` binary.** The `ssh-frame`
+Transport only shells out to the system's `ssh` binary (see "Wire Protocol" above); `notecove
+link`/`notecove sync-agent` never negotiate a key exchange themselves. Post-quantum protection for
+this transport is therefore a property of the `ssh` binary installed on both ends, not something
+this codebase implements or can implement — there is no NoteCove-side KEX code to migrate.
+
+**Already protected on a current OpenSSH.** OpenSSH has shipped the hybrid PQ key exchange
+`sntrup761x25519-sha512` as a default-preferred algorithm since 9.0 (2022), and the
+NIST-standardized hybrid `mlkem768x25519-sha256` since 9.9 (2024) — both rank ahead of classical
+ECDH in OpenSSH's default algorithm preference order when both ends support them, with no
+configuration needed. So once both the machine running `notecove link` and the machine running
+`notecove sync-agent` (or the headless daemon) are on OpenSSH 9.0+, their connection already
+negotiates a post-quantum-safe key exchange automatically — upgrading OpenSSH itself is the entire
+migration for this transport. See `website/src/content/howto/access-remotely.md` and
+`website/src/content/howto/set-up-headless-daemon.md` for the operator-facing recommendation to keep
+OpenSSH current on both ends.
+
+**Client-side warning, not enforcement.** Because the actual KEX algorithm is entirely the
+operator's OpenSSH install, not something NoteCove can control or fix, `notecove link --ssh` and
+`notecove serve --ssh` perform a one-time, non-fatal check of the local `ssh -V` version string at
+startup and print a warning if it predates OpenSSH 9.9 (the version that added the
+NIST-standardized `mlkem768x25519-sha256`): a client on 9.0–9.8 still gets the non-standard
+`sntrup761x25519-sha512` hybrid, while anything older than 9.0 falls back to classical ECDH with no
+post-quantum protection at all. This check is advisory only — it never blocks a connection, runs
+once per process startup (not per sync pass), and says nothing about the remote side's version,
+which this process has no way to see without actually connecting. It reuses the same
+`SCRIPT_DIR`/version-probe style already established for other one-shot environment checks in this
+codebase (e.g. `install-cli`'s remote-path probe, above) rather than introducing a new pattern.
+
+---
+
 ## Local-fs Transport (Same-Machine Replication)
 
 `notecove link --local <path>` replicates against a second local SD path with no network hop:

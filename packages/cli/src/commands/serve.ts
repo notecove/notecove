@@ -9,6 +9,7 @@ import { getConfigOrFail } from '../utils/index.js';
 import type { NotecoveConfig } from '../config/types.js';
 import { findRepoRoot } from '../lib/find-repo-root.js';
 import { installCliOnRemote } from '../lib/remote-cli-provision.js';
+import { warnIfSshPredatesPqKex } from '../lib/ssh-pq-kex-warning.js';
 import chalk from 'chalk';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -536,6 +537,8 @@ async function runSSHMode(
     reconnectAttempts?: number;
   }
 ): Promise<void> {
+  await warnIfSshPredatesPqKex();
+
   const { config } = getConfigOrFail();
   const instance = await findLocalInstance(config.profileId);
 

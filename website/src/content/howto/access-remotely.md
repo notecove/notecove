@@ -73,3 +73,7 @@ Then inside the container, run the `notecove init` command printed by `serve` an
 ## Print-only mode
 
 Run `notecove serve` without `--ssh` to print the manual SSH commands instead of automating them — useful for non-standard tunnel setups.
+
+## Post-quantum key exchange
+
+`notecove serve --ssh` shells out to your system's `ssh` binary, so its key exchange security comes entirely from your OpenSSH install, not from NoteCove. OpenSSH has preferred a post-quantum-safe hybrid key exchange by default since version 9.0 (2022), and the NIST-standardized `mlkem768x25519-sha256` since 9.9 (2024) — keep OpenSSH current on both the local and remote machine and your connections are already post-quantum-protected, with nothing to configure. If your local `ssh` predates 9.9, `notecove serve --ssh` prints a one-time, non-fatal warning at startup recommending an upgrade.

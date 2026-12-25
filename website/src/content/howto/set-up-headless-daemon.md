@@ -298,6 +298,10 @@ alongside any previous ones (nothing is deleted), the running service is stopped
 symlink is swapped to the new version, and the service is restarted. There's no separate
 "upgrade" step or flag — re-running the install command is the upgrade path.
 
+## Post-quantum key exchange
+
+`notecove link --ssh` and `notecove install-headless --ssh` shell out to your system's `ssh` binary, so their key exchange security comes entirely from your OpenSSH install, not from NoteCove. OpenSSH has preferred a post-quantum-safe hybrid key exchange by default since version 9.0 (2022), and the NIST-standardized `mlkem768x25519-sha256` since 9.9 (2024) — keep OpenSSH current on both your Mac and the remote machine and your sync traffic is already post-quantum-protected, with nothing to configure. If your local `ssh` predates 9.9, `notecove link --ssh` prints a one-time, non-fatal warning at startup recommending an upgrade.
+
 ## Related documentation
 
 - [Sync Storage Directories via SSH or Locally](/docs/howto/sync-storage-directories) — `notecove link` / `notecove sync-agent` in full, including multi-SD configuration

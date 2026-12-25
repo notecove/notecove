@@ -94,6 +94,7 @@ import {
   type LinkConfigFile,
 } from '../sync/link-config.js';
 import { parseSSHOpts } from './serve.js';
+import { warnIfSshPredatesPqKex } from '../lib/ssh-pq-kex-warning.js';
 
 interface LinkCliOptions {
   ssh: string[];
@@ -1149,6 +1150,10 @@ async function runLinkFromConfig(
   const logEvent = (sdId: string, host: string, event: SyncLinkEvent): void =>
     logger.log({ sdId, host, ...event });
 
+  if (config.sds.some((entry) => entry.destinations.some((d) => d.type === 'ssh'))) {
+    await warnIfSshPredatesPqKex(options.sshCommand);
+  }
+
   const results = await Promise.all(
     config.sds.map((entry) =>
       runConfigSdEntry(entry, {
@@ -1468,6 +1473,10 @@ async function runLink(options: LinkCliOptions): Promise<void> {
   };
   const logger = createSyncLinkLogger();
   const sshArgs = parseSSHOpts(options.sshOpts);
+
+  if (targets.length > 0) {
+    await warnIfSshPredatesPqKex(options.sshCommand);
+  }
 
   const setupResult = await setupSdLinkSessions(
     { root, sdId, dbPath, localTargets, remoteTargets: targets },
