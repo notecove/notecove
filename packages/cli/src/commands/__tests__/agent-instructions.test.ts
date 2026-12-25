@@ -542,6 +542,79 @@ describe('agent-instructions', () => {
     });
   });
 
+  describe('channelMessaging', () => {
+    it('buildAgentInstructions includes channelMessaging section', () => {
+      const data = buildAgentInstructions();
+      expect(data.channelMessaging).toBeDefined();
+    });
+
+    it('channelMessaging lists the channel subcommands', () => {
+      const data = buildAgentInstructions();
+      const text = JSON.stringify(data.channelMessaging);
+      expect(text).toMatch(/channel create/);
+      expect(text).toMatch(/channel list/);
+      expect(text).toMatch(/channel post/);
+      expect(text).toMatch(/channel messages/);
+      expect(text).toMatch(/channel reply/);
+      expect(text).toMatch(/channel react/);
+      expect(text).toMatch(/channel history/);
+    });
+
+    it('channelMessaging documents the --since <cursor> polling idiom', () => {
+      const data = buildAgentInstructions();
+      expect(data.channelMessaging.pollingPattern).toContain('--since');
+      expect(data.channelMessaging.pollingPattern).toMatch(/cursor/i);
+    });
+
+    it('channelMessaging explains the durable cursor is not the in-memory event bus', () => {
+      const data = buildAgentInstructions();
+      expect(data.channelMessaging.description).toMatch(/durable/i);
+      expect(data.channelMessaging.description).toMatch(/long-lived connection|event bus/i);
+    });
+
+    it('channelMessaging includes an example tool call using --since', () => {
+      const data = buildAgentInstructions();
+      expect(data.channelMessaging.example).toContain('channel');
+      expect(data.channelMessaging.example).toContain('--since');
+    });
+
+    it('default human-readable output includes Channels section', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync([], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      expect(output).toMatch(/channel/i);
+      expect(output).toContain('--since');
+    });
+
+    it('--json output includes channelMessaging field', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync(['--json'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      const parsed = JSON.parse(output) as { channelMessaging?: unknown };
+      expect(parsed).toHaveProperty('channelMessaging');
+    });
+
+    it('--json output validates against AgentInstructionsDataSchema with channelMessaging present', async () => {
+      const cmd = createAgentInstructionsCommand();
+      const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+      await cmd.parseAsync(['--json'], { from: 'user' });
+      const output = (consoleLogSpy.mock.calls as string[][])
+        .map((args) => args.join(' '))
+        .join('\n');
+      consoleLogSpy.mockRestore();
+      const parsed: unknown = JSON.parse(output);
+      expect(() => AgentInstructionsDataSchema.parse(parsed)).not.toThrow();
+    });
+  });
+
   describe('noteFormats', () => {
     it('buildAgentInstructions includes noteFormats section', () => {
       const data = buildAgentInstructions();

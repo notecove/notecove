@@ -43,6 +43,13 @@ describe('MCP server', () => {
     expect(tools[0].inputSchema).toBeDefined();
   });
 
+  it('documents the channel subcommand family and its --since <cursor> polling idiom (gh#131)', async () => {
+    const { tools } = await client.listTools();
+    expect(tools[0].description).toMatch(/channel\s+- /);
+    expect(tools[0].description).toContain('["channel", "messages", "<channel-id>", "--since"');
+    expect(tools[0].description).toMatch(/channel.*messages.*--since.*cursor/is);
+  });
+
   it('calls notecove tool and returns output', async () => {
     const result = await client.callTool({
       name: 'notecove',

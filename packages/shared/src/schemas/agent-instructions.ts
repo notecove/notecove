@@ -39,6 +39,12 @@ export const AgentInstructionsDataSchema = z.strictObject({
   noteFormats: z.strictObject({
     markdownWithComments: z.string(),
   }),
+  channelMessaging: z.strictObject({
+    description: z.string(),
+    commands: z.array(z.strictObject({ command: z.string(), description: z.string() })),
+    pollingPattern: z.string(),
+    example: z.string(),
+  }),
   inlineComments: z.strictObject({
     lineCountingWorkflow: z.string(),
     flags: z.array(z.strictObject({ flag: z.string(), description: z.string() })),

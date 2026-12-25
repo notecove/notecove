@@ -24,6 +24,12 @@ function valid(): unknown {
       noLimitCommands: ['a'],
     },
     noteFormats: { markdownWithComments: 'x' },
+    channelMessaging: {
+      description: 'x',
+      commands: [{ command: 'channel messages <id> --since <cursor>', description: 'x' }],
+      pollingPattern: 'x',
+      example: 'x',
+    },
     inlineComments: {
       lineCountingWorkflow: 'x',
       flags: [{ flag: '--line', description: 'x' }],

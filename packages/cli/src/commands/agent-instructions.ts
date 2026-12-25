@@ -40,6 +40,12 @@ interface AgentInstructionsData {
   noteFormats: {
     markdownWithComments: string;
   };
+  channelMessaging: {
+    description: string;
+    commands: Array<{ command: string; description: string }>;
+    pollingPattern: string;
+    example: string;
+  };
   inlineComments: {
     lineCountingWorkflow: string;
     flags: Array<{ flag: string; description: string }>;
@@ -174,6 +180,59 @@ export function buildAgentInstructions(): AgentInstructionsData {
         'in a single call. This replaces the two-call pattern of fetching markdown then ' +
         'JSON separately. The response content field contains the note markdown followed ' +
         'by a "## Comments" section with each thread: author, text, line number, and replies.',
+    },
+    channelMessaging: {
+      description:
+        'Chat channels are SD-scoped message streams. New messages are polled with a ' +
+        'durable, opaque cursor (the nextCursor field from a previous response) — not the ' +
+        'in-memory event bus, which is not durable across restarts and cannot support a ' +
+        "long-lived connection anyway, since MCP tools can't hold one.",
+      commands: [
+        { command: 'channel create <name> --sd <ref>', description: 'Create a channel' },
+        { command: 'channel list --sd <ref>', description: 'List channels in a storage dir' },
+        { command: 'channel show <channel-id>', description: 'Show channel details' },
+        { command: 'channel post <channel-id> <content>', description: 'Post a message' },
+        {
+          command: 'channel messages <channel-id> --since <cursor>',
+          description: 'List messages after the given cursor (polling idiom, see below)',
+        },
+        {
+          command: 'channel reply <channel-id> <message-id> <content>',
+          description: 'Reply to a message',
+        },
+        {
+          command: 'channel react <channel-id> <message-id> <emoji>',
+          description: 'Add an emoji reaction to a message',
+        },
+        {
+          command: 'channel edit-message <channel-id> <message-id> <content>',
+          description: 'Edit a message (marks it "(edited)")',
+        },
+        {
+          command: 'channel delete-message <channel-id> <message-id>',
+          description: 'Soft-delete a message',
+        },
+        { command: 'channel delete <channel-id>', description: 'Soft-delete a channel' },
+        { command: 'channel restore <channel-id>', description: 'Restore a soft-deleted channel' },
+        { command: 'channel purge <channel-id>', description: 'Permanently delete a channel' },
+        {
+          command: 'channel export <channel-id> --format markdown|json',
+          description: 'Export a channel transcript to a file',
+        },
+        {
+          command: 'channel history list|diff|tag <channel-id>',
+          description:
+            'View channel edit history (list sessions, diff between two points, manage tags). ' +
+            'No restore/duplicate for channels (dropped — too disruptive for a live multi-party transcript).',
+        },
+      ],
+      pollingPattern:
+        'Same spirit as the "events recent --since" idiom above: ' +
+        '1. Call channel messages <id> --json to get current state. ' +
+        '2. Record the nextCursor value from the response. ' +
+        '3. Call channel messages <id> --since <cursor> --json to get only new messages. ' +
+        'The cursor is opaque — do not parse or construct it, only pass back what the server returned.',
+      example: '["channel", "messages", "<channel-id>", "--since", "<cursor>", "--json"]',
     },
     inlineComments: {
       lineCountingWorkflow:
@@ -390,6 +449,20 @@ function renderHumanReadable(data: AgentInstructionsData): string {
   lines.push('## Note formats');
   lines.push('');
   lines.push(`  ${data.noteFormats.markdownWithComments}`);
+
+  lines.push('');
+  lines.push('## Channels');
+  lines.push('');
+  lines.push(`  ${data.channelMessaging.description}`);
+  lines.push('');
+  lines.push('  Commands:');
+  for (const { command, description } of data.channelMessaging.commands) {
+    lines.push(`    ${command}  — ${description}`);
+  }
+  lines.push('');
+  lines.push(`  Polling pattern: ${data.channelMessaging.pollingPattern}`);
+  lines.push('');
+  lines.push(`  Example: ${data.channelMessaging.example}`);
 
   lines.push('');
   lines.push('## Inline comments');

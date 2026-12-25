@@ -15,6 +15,8 @@ Available top-level commands:
   search   - full-text search across notes and tasks
   open     - open a note or task in the desktop app
   events   - subscribe to the event stream or poll recent events
+  channel  - list, create, show, post, messages, reply, react, edit-message, delete-message,
+             delete, restore, purge, export, history (list, diff, tag)
   profiles - list available profiles
 
 ## Event stream
@@ -43,6 +45,31 @@ Typical polling pattern:
 Event types include: task.created, task.modified, task.deleted, note.created, note.modified,
 note.deleted, folder.updated, project.created, project.modified, project.deleted,
 smart_folder.item_matched, smart_folder.item_unmatched, sync.completed
+
+## Channel messages
+
+MCP tools can't hold a long-lived connection, so new chat messages are polled with a
+durable, opaque cursor — the same spirit as "events recent --since" above, but this is
+a separate, per-channel cursor (the nextCursor field), not the event bus's seq number.
+
+  ["channel", "messages", "<channel-id>", "--json"]
+    Returns current messages as JSON, including a nextCursor field.
+
+  ["channel", "messages", "<channel-id>", "--since", "<cursor>", "--json"]
+    Returns only messages posted after the given cursor. The cursor is opaque:
+    pass back exactly what a previous response's nextCursor field returned.
+
+Typical polling pattern:
+  1. Call ["channel", "messages", "<channel-id>", "--json"] to get current state
+  2. Record the nextCursor value from the response
+  3. Call ["channel", "messages", "<channel-id>", "--since", "<cursor>", "--json"] for new messages
+
+Other channel commands:
+  ["channel", "create", "<name>", "--sd", "<ref>"]
+  ["channel", "post", "<channel-id>", "<content>"]
+  ["channel", "reply", "<channel-id>", "<message-id>", "<content>"]
+  ["channel", "react", "<channel-id>", "<message-id>", "<emoji>"]
+  ["channel", "history", "list", "<channel-id>"]   (edit history: list/diff/tag only — no restore/duplicate)
 
 ## Discovering output schemas
 
