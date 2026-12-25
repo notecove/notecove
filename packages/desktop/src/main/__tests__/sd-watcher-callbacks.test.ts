@@ -81,13 +81,24 @@ describe('createActivitySyncCallbacks', () => {
     };
   }
 
+  function createMockChatChannelRepo() {
+    return {
+      upsertChannel: jest.fn().mockResolvedValue(undefined),
+      upsertMessage: jest.fn().mockResolvedValue(undefined),
+      upsertReply: jest.fn().mockResolvedValue(undefined),
+      upsertReaction: jest.fn().mockResolvedValue(undefined),
+    };
+  }
+
   function createMockContext(overrides?: Partial<ActivityCallbackContext>): {
     context: ActivityCallbackContext;
     crdtManager: any;
     database: any;
     taskRepo: ReturnType<typeof createMockTaskRepo>;
+    chatChannelRepo: ReturnType<typeof createMockChatChannelRepo>;
   } {
     const taskRepo = createMockTaskRepo();
+    const chatChannelRepo = createMockChatChannelRepo();
     const crdtManager = {
       loadNote: jest.fn().mockResolvedValue(undefined),
       unloadNote: jest.fn().mockResolvedValue(undefined),
@@ -97,6 +108,9 @@ describe('createActivitySyncCallbacks', () => {
       syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
       checkCRDTLogExists: jest.fn().mockResolvedValue(false),
       reloadChannel: jest.fn().mockResolvedValue(undefined),
+      loadChannel: jest.fn().mockResolvedValue(undefined),
+      unloadChannel: jest.fn().mockResolvedValue(undefined),
+      getChannelDoc: jest.fn().mockReturnValue(undefined),
     };
     const database = {
       getNote: jest.fn().mockResolvedValue(null),
@@ -104,6 +118,7 @@ describe('createActivitySyncCallbacks', () => {
       getLinksToNote: jest.fn().mockResolvedValue([]),
       getNotes: jest.fn().mockResolvedValue([]),
       getTaskRepository: jest.fn().mockReturnValue(taskRepo),
+      getChatChannelRepository: jest.fn().mockReturnValue(chatChannelRepo),
       getNotificationRuleRepository: jest
         .fn()
         .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
@@ -120,6 +135,7 @@ describe('createActivitySyncCallbacks', () => {
       crdtManager,
       database,
       taskRepo,
+      chatChannelRepo,
     };
   }
 
@@ -645,29 +661,107 @@ describe('createActivitySyncCallbacks', () => {
   });
 
   describe('reloadItem - chatChannel', () => {
-    it('should reload the channel CRDT and broadcast an update', async () => {
-      const { context, crdtManager } = createMockContext();
+    function createMockChannelDoc(overrides?: {
+      metadata?: Record<string, unknown> | null;
+      messages?: Array<Record<string, unknown>>;
+    }) {
+      const metadata = overrides?.metadata ?? {
+        id: 'test-channel-id-12345678',
+        sdId: 'test-sd',
+        name: 'general',
+        participants: ['alice'],
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1,
+        modified: 2,
+      };
+      const messages = overrides?.messages ?? [];
+      return {
+        getMetadata: jest.fn().mockReturnValue(metadata),
+        getMessages: jest.fn().mockReturnValue(messages),
+        getReplies: jest.fn().mockReturnValue([]),
+        getReactions: jest.fn().mockReturnValue([]),
+      };
+    }
+
+    it('loads the channel, syncs it to the DB cache, unloads it, and broadcasts an update', async () => {
+      const { context, crdtManager, chatChannelRepo } = createMockContext();
       const channelId = 'test-channel-id-12345678';
       const sdId = 'test-sd';
+      const message = {
+        id: 'msg-1',
+        channelId,
+        authorId: 'alice',
+        authorName: 'Alice',
+        authorHandle: 'alice',
+        content: 'hi',
+        contentJson: null,
+        created: 10,
+        modified: 10,
+        editedAt: null,
+        deleted: false,
+        deletedAt: null,
+      };
+      const channelDoc = createMockChannelDoc({ messages: [message] });
+      crdtManager.getChannelDoc.mockReturnValue(channelDoc);
 
       const callbacks = createActivitySyncCallbacks(context);
       await callbacks.reloadItem!('chatChannel', channelId, sdId);
 
-      expect(crdtManager.reloadChannel).toHaveBeenCalledWith(channelId, sdId);
+      expect(crdtManager.loadChannel).toHaveBeenCalledWith(channelId, sdId);
+      expect(chatChannelRepo.upsertChannel).toHaveBeenCalledWith(
+        expect.objectContaining({ id: channelId, name: 'general' })
+      );
+      expect(chatChannelRepo.upsertMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'msg-1', channelId })
+      );
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith(channelId);
       expect(safeBroadcast).toHaveBeenCalledWith('chatChannel.updated', {
         sdId,
         channelId,
       });
     });
 
-    it('should log and continue (not rethrow) if reloadChannel fails', async () => {
+    it('unloads the channel even when getChannelDoc returns undefined', async () => {
+      const { context, crdtManager, chatChannelRepo } = createMockContext();
+      const channelId = 'test-channel-id-no-doc';
+      const sdId = 'test-sd';
+      crdtManager.getChannelDoc.mockReturnValue(undefined);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chatChannel', channelId, sdId);
+
+      expect(chatChannelRepo.upsertChannel).not.toHaveBeenCalled();
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith(channelId);
+      expect(safeBroadcast).toHaveBeenCalledWith('chatChannel.updated', {
+        sdId,
+        channelId,
+      });
+    });
+
+    it('should log and continue (not rethrow) if loadChannel fails', async () => {
       const { context, crdtManager } = createMockContext();
       const channelId = 'test-channel-id-99999999';
       const sdId = 'test-sd';
-      crdtManager.reloadChannel.mockRejectedValue(new Error('boom'));
+      crdtManager.loadChannel.mockRejectedValue(new Error('boom'));
 
       const callbacks = createActivitySyncCallbacks(context);
       await expect(callbacks.reloadItem!('chatChannel', channelId, sdId)).resolves.not.toThrow();
+    });
+
+    it('still unloads the channel if syncing to the DB cache fails', async () => {
+      const { context, crdtManager, chatChannelRepo } = createMockContext();
+      const channelId = 'test-channel-id-sync-fail';
+      const sdId = 'test-sd';
+      const channelDoc = createMockChannelDoc();
+      crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      chatChannelRepo.upsertChannel.mockRejectedValue(new Error('db boom'));
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await expect(callbacks.reloadItem!('chatChannel', channelId, sdId)).resolves.not.toThrow();
+
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith(channelId);
     });
   });
 

@@ -781,7 +781,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 58;
+export const SCHEMA_VERSION = 59;
 
 /**
  * SQL schema definitions
@@ -1834,7 +1834,7 @@ export const SCHEMA_SQL = {
       item_id             TEXT NOT NULL,
       item_type           TEXT NOT NULL
                             CHECK (item_type IN
-                              ('note','task','folder','project','virtual-folder','reference')),
+                              ('note','task','folder','project','virtual-folder','reference','chatChannel')),
       source_instance_id  TEXT NOT NULL,
       expected_sequence   INTEGER NOT NULL,
       expected_profile_seq TEXT NOT NULL DEFAULT '',

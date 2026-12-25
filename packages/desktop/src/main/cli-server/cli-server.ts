@@ -106,6 +106,8 @@ import {
   type SettingsOperationResult,
 } from './project-settings-operations';
 import { commentContentJsonFromInput, commentPlainText } from '@notecove/shared/comments';
+import { chatMessageContentJsonFromInput } from '@notecove/shared/chat';
+import type { ChatChannelCache } from '@notecove/shared';
 import {
   projectCommentThread,
   resolveCommentFields,
@@ -9507,6 +9509,623 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const results = projected.filter((result) => result !== null);
 
       return { results };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // ---------------------------------------------------------------------
+  // Chat channels (gh#131 Phase 2: CLI & MCP surface)
+  // ---------------------------------------------------------------------
+
+  interface ChannelResponseInput {
+    id: string;
+    sdId: string;
+    name: string;
+    participants: string[];
+    pinnedLinkId: string | null;
+    deleted: boolean;
+    created: number;
+    modified: number;
+  }
+
+  function toChannelResponse(input: ChannelResponseInput) {
+    return {
+      id: input.id,
+      sdId: input.sdId,
+      name: input.name,
+      participants: input.participants,
+      pinnedLinkId: input.pinnedLinkId,
+      deleted: input.deleted,
+      created: input.created,
+      modified: input.modified,
+    };
+  }
+
+  function channelCacheToResponse(cache: ChatChannelCache) {
+    return toChannelResponse({
+      id: cache.id,
+      sdId: cache.sdId,
+      name: cache.name,
+      participants: JSON.parse(cache.participantsJson) as string[],
+      pinnedLinkId: cache.pinnedLinkId,
+      deleted: cache.deleted,
+      created: cache.created,
+      modified: cache.modified,
+    });
+  }
+
+  interface MessageResponseInput {
+    id: string;
+    channelId: string;
+    authorId: string;
+    authorName: string;
+    authorHandle: string;
+    content: string;
+    contentJson?: string | null;
+    created: number;
+    modified: number;
+    editedAt?: number | null;
+    deleted: boolean;
+    deletedAt?: number | null;
+  }
+
+  function toMessageResponse(
+    message: MessageResponseInput,
+    replies: unknown[],
+    reactions: unknown[]
+  ) {
+    const response: Record<string, unknown> = {
+      id: message.id,
+      channelId: message.channelId,
+      authorId: message.authorId,
+      authorName: message.authorName,
+      authorHandle: message.authorHandle,
+      content: message.content,
+      contentJson: message.contentJson ?? null,
+      created: message.created,
+      modified: message.modified,
+      deleted: message.deleted,
+      deletedAt: message.deletedAt ?? null,
+      // Phase 3 (delivery gating) will replace this with a real per-recipient
+      // vector-clock check; until that lands every message reads as delivered.
+      delivered: true,
+      replies,
+      reactions,
+    };
+    if (message.editedAt !== undefined && message.editedAt !== null) {
+      response['editedAt'] = message.editedAt;
+    }
+    return response;
+  }
+
+  function parseChatMessageInput(
+    content: string,
+    format: string | undefined
+  ): { ok: true; contentJson: string } | { ok: false; error: string } {
+    if (format !== undefined && format !== 'markdown' && format !== 'prosemirror') {
+      return { ok: false, error: 'format must be "markdown" or "prosemirror"' };
+    }
+    try {
+      return { ok: true, contentJson: chatMessageContentJsonFromInput(content, format) };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  function encodeChannelMessageCursor(message: { created: number; id: string }): string {
+    return `${message.created}:${message.id}`;
+  }
+
+  function decodeChannelMessageCursor(cursor: string): { created: number; id: string } | null {
+    const idx = cursor.indexOf(':');
+    if (idx <= 0) {
+      return null;
+    }
+    const created = Number(cursor.slice(0, idx));
+    const id = cursor.slice(idx + 1);
+    if (!Number.isFinite(created) || id.length === 0) {
+      return null;
+    }
+    return { created, id };
+  }
+
+  const DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT = 50;
+
+  // Create a chat channel
+  assertMutatingEndpointInRegistry('POST', '/cli/channels');
+  fastify.post<{
+    Body: { sdId: string; name: string; participants?: string[] };
+  }>('/cli/channels', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { sdId, name, participants } = request.body;
+
+    if (!sdId || typeof sdId !== 'string' || sdId.trim().length === 0) {
+      reply.code(400).send({ error: 'sdId is required' });
+      return;
+    }
+    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+      reply.code(400).send({ error: 'name is required' });
+      return;
+    }
+
+    if (denyUnlessSdAuthorized(request, reply, sdId)) return;
+
+    try {
+      const { database, crdtManager } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channelId = generateBase32Id();
+
+      await crdtManager.loadChannel(channelId, sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load channel document' });
+          return;
+        }
+
+        channelDoc.initialize({
+          id: channelId,
+          sdId,
+          name,
+          participants: participants ?? [],
+          deleted: false,
+        });
+
+        const metadata = channelDoc.getMetadata();
+        if (!metadata) {
+          reply.code(500).send({ error: 'Failed to initialize channel document' });
+          return;
+        }
+
+        await chatChannelRepo.upsertChannel({
+          id: metadata.id,
+          sdId: metadata.sdId,
+          name: metadata.name,
+          participantsJson: JSON.stringify(metadata.participants),
+          pinnedLinkId: metadata.pinnedLinkId,
+          deleted: metadata.deleted,
+          purged: metadata.purged,
+          created: metadata.created,
+          modified: metadata.modified,
+        });
+
+        return {
+          success: true,
+          channelId,
+          channel: toChannelResponse(metadata),
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // List chat channels for a storage directory
+  fastify.get<{
+    Querystring: { sdId?: string };
+  }>('/cli/channels', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { sdId } = request.query;
+    if (!sdId || typeof sdId !== 'string' || sdId.trim().length === 0) {
+      reply.code(400).send({ error: 'sdId query parameter is required' });
+      return;
+    }
+
+    if (denyUnlessSdAuthorized(request, reply, sdId)) return;
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channels = await chatChannelRepo.getChannelsForSD(sdId);
+      return channels.map((channel) => channelCacheToResponse(channel));
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Show a single chat channel
+  fastify.get<{
+    Params: { channelId: string };
+  }>('/cli/channels/:channelId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId } = request.params;
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      return channelCacheToResponse(channel);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Post a message to a chat channel
+  assertMutatingEndpointInRegistry('POST', '/cli/channels/:channelId/messages');
+  fastify.post<{
+    Params: { channelId: string };
+    Body: { content: string; format?: string; authorName?: string };
+  }>('/cli/channels/:channelId/messages', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId } = request.params;
+    const { content, format, authorName: bodyAuthorName } = request.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      reply.code(400).send({ error: 'Message content is required' });
+      return;
+    }
+    const parsedContent = parseChatMessageInput(content, format);
+    if (!parsedContent.ok) {
+      reply.code(400).send({ error: parsedContent.error });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, profileId } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const username = bodyAuthorName ?? (await db.getState('username')) ?? 'CLI User';
+      const handle = bodyAuthorName
+        ? deriveHandle(bodyAuthorName)
+        : ((await db.getState('user_handle')) ?? 'cli');
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load channel document' });
+          return;
+        }
+
+        const now = Date.now();
+        const messageId = channelDoc.addMessage({
+          channelId,
+          authorId: profileId,
+          authorName: username,
+          authorHandle: handle,
+          content: '',
+          contentJson: parsedContent.contentJson,
+          created: now,
+          modified: now,
+        });
+
+        const createdMessage = channelDoc.getMessage(messageId);
+        if (createdMessage) {
+          await chatChannelRepo.upsertMessage({
+            id: createdMessage.id,
+            channelId: createdMessage.channelId,
+            authorId: createdMessage.authorId,
+            authorName: createdMessage.authorName,
+            authorHandle: createdMessage.authorHandle,
+            content: createdMessage.content,
+            contentJson: createdMessage.contentJson ?? null,
+            created: createdMessage.created,
+            modified: createdMessage.modified,
+            editedAt: createdMessage.editedAt ?? null,
+            deleted: createdMessage.deleted,
+            deletedAt: createdMessage.deletedAt ?? null,
+          });
+        }
+
+        return {
+          success: true,
+          messageId,
+          message: createdMessage ? toMessageResponse(createdMessage, [], []) : null,
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // List messages in a chat channel (keyset-paginated)
+  fastify.get<{
+    Params: { channelId: string };
+    Querystring: { since?: string; limit?: string };
+  }>('/cli/channels/:channelId/messages', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId } = request.params;
+    const { since, limit: limitParam } = request.query;
+
+    let sinceCursor: { created: number; id: string } | null = null;
+    if (since !== undefined) {
+      sinceCursor = decodeChannelMessageCursor(since);
+      if (!sinceCursor) {
+        reply.code(400).send({ error: 'Invalid since cursor' });
+        return;
+      }
+    }
+
+    let limit = DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT;
+    if (limitParam !== undefined) {
+      limit = Number(limitParam);
+      if (!Number.isFinite(limit) || limit <= 0) {
+        reply.code(400).send({ error: 'limit must be a positive number' });
+        return;
+      }
+    }
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const allMessages = await chatChannelRepo.getMessagesForChannel(channelId);
+      const sorted = [...allMessages].sort(
+        (a, b) => a.created - b.created || a.id.localeCompare(b.id)
+      );
+      const filtered = sinceCursor
+        ? sorted.filter(
+            (m) =>
+              m.created > sinceCursor.created ||
+              (m.created === sinceCursor.created && m.id > sinceCursor.id)
+          )
+        : sorted;
+      const page = filtered.slice(0, limit);
+      const hasMore = filtered.length > limit;
+      const lastInPage = page[page.length - 1];
+      const nextCursor = hasMore && lastInPage ? encodeChannelMessageCursor(lastInPage) : null;
+
+      const messages = await Promise.all(
+        page.map(async (m) => {
+          const replies = await chatChannelRepo.getRepliesForMessage(m.id);
+          const reactions = await chatChannelRepo.getReactionsForTarget('message', m.id);
+          return toMessageResponse(m, replies, reactions);
+        })
+      );
+
+      return { messages, nextCursor };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Reply to a message in a chat channel
+  assertMutatingEndpointInRegistry('POST', '/cli/channels/:channelId/messages/:messageId/replies');
+  fastify.post<{
+    Params: { channelId: string; messageId: string };
+    Body: { content: string; format?: string; authorName?: string };
+  }>('/cli/channels/:channelId/messages/:messageId/replies', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId, messageId } = request.params;
+    const { content, format, authorName: bodyAuthorName } = request.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      reply.code(400).send({ error: 'Reply content is required' });
+      return;
+    }
+    const parsedContent = parseChatMessageInput(content, format);
+    if (!parsedContent.ok) {
+      reply.code(400).send({ error: parsedContent.error });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, profileId } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        reply.code(404).send({ error: 'Message not found' });
+        return;
+      }
+
+      const username = bodyAuthorName ?? (await db.getState('username')) ?? 'CLI User';
+      const handle = bodyAuthorName
+        ? deriveHandle(bodyAuthorName)
+        : ((await db.getState('user_handle')) ?? 'cli');
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load channel document' });
+          return;
+        }
+
+        const now = Date.now();
+        const replyId = channelDoc.addReply(messageId, {
+          messageId,
+          authorId: profileId,
+          authorName: username,
+          authorHandle: handle,
+          content: '',
+          contentJson: parsedContent.contentJson,
+          created: now,
+          modified: now,
+        });
+
+        const createdReply = channelDoc.getReplies(messageId).find((r) => r.id === replyId);
+        if (createdReply) {
+          await chatChannelRepo.upsertReply({
+            id: createdReply.id,
+            messageId: createdReply.messageId,
+            authorId: createdReply.authorId,
+            authorName: createdReply.authorName,
+            authorHandle: createdReply.authorHandle,
+            content: createdReply.content,
+            contentJson: createdReply.contentJson ?? null,
+            created: createdReply.created,
+            modified: createdReply.modified,
+          });
+        }
+
+        return {
+          success: true,
+          replyId,
+          reply: createdReply ?? null,
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // React to a message in a chat channel
+  assertMutatingEndpointInRegistry(
+    'POST',
+    '/cli/channels/:channelId/messages/:messageId/reactions'
+  );
+  fastify.post<{
+    Params: { channelId: string; messageId: string };
+    Body: { emoji: string; authorName?: string };
+  }>('/cli/channels/:channelId/messages/:messageId/reactions', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId, messageId } = request.params;
+    const { emoji, authorName: bodyAuthorName } = request.body;
+
+    if (!emoji || typeof emoji !== 'string' || emoji.trim().length === 0) {
+      reply.code(400).send({ error: 'emoji is required' });
+      return;
+    }
+
+    try {
+      const { database, crdtManager, profileId } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        reply.code(404).send({ error: 'Message not found' });
+        return;
+      }
+
+      const username = bodyAuthorName ?? (await db.getState('username')) ?? 'CLI User';
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load channel document' });
+          return;
+        }
+
+        const reactionId = channelDoc.addReaction(messageId, {
+          targetType: 'message',
+          targetId: messageId,
+          emoji,
+          authorId: profileId,
+          authorName: username,
+          created: Date.now(),
+        });
+
+        const createdReaction = channelDoc.getReactions(messageId).find((r) => r.id === reactionId);
+        if (createdReaction) {
+          await chatChannelRepo.upsertReaction({
+            id: createdReaction.id,
+            targetType: createdReaction.targetType,
+            targetId: createdReaction.targetId,
+            emoji: createdReaction.emoji,
+            authorId: createdReaction.authorId,
+            authorName: createdReaction.authorName,
+            created: createdReaction.created,
+          });
+        }
+
+        return {
+          success: true,
+          reactionId,
+          reaction: createdReaction ?? null,
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });

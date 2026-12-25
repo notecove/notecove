@@ -485,6 +485,11 @@ export class SchemaRepository {
     if (fromVersion < 58) {
       await this.migrateToVersion58();
     }
+
+    // Migration v58 -> v59: Allow 'chatChannel' in pending_item_sync.item_type (gh#131)
+    if (fromVersion < 59) {
+      await this.migrateToVersion59();
+    }
   }
 
   /**
@@ -1696,6 +1701,36 @@ export class SchemaRepository {
     await this.adapter.exec(SCHEMA_SQL.chatMessageReactions);
 
     await this.recordVersion(58, 'Added chat channel tables (gh#131)');
+  }
+
+  /**
+   * Migration v58 -> v59:
+   * - Widen pending_item_sync.item_type's CHECK constraint to allow 'chatChannel'
+   *   (gh#131). ActivitySync tracks in-flight chat-channel catchup the same way it
+   *   tracks notes/tasks/etc, but the CHECK constraint was never updated when chat
+   *   channels were added, so every such insert failed with a CHECK constraint
+   *   error. SQLite can't alter a CHECK constraint in place, so the table is
+   *   rebuilt: rename, recreate with the new CHECK, copy rows, drop the old one.
+   */
+  private async migrateToVersion59(): Promise<void> {
+    console.log(
+      "[Database] Migrating to v59: Allowing 'chatChannel' in pending_item_sync.item_type"
+    );
+
+    await this.adapter.exec('ALTER TABLE pending_item_sync RENAME TO pending_item_sync_old');
+    await this.adapter.exec(SCHEMA_SQL.pendingItemSync);
+    await this.adapter.exec(`
+      INSERT INTO pending_item_sync
+        (sd_id, item_id, item_type, source_instance_id, expected_sequence,
+         expected_profile_seq, first_seen_ts, last_attempt_ts, attempt_count)
+      SELECT sd_id, item_id, item_type, source_instance_id, expected_sequence,
+             expected_profile_seq, first_seen_ts, last_attempt_ts, attempt_count
+      FROM pending_item_sync_old
+    `);
+    await this.adapter.exec('DROP TABLE pending_item_sync_old');
+
+    await this.recordVersion(59, "Allowed 'chatChannel' in pending_item_sync.item_type (gh#131)");
+    console.log('[Database] Migration to v59 complete');
   }
 
   // ===========================================================================

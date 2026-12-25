@@ -101,6 +101,80 @@ async function syncCommentThreadsToDb(
   }
 }
 
+/**
+ * Sync a chat channel's metadata, messages, replies and reactions from its
+ * CRDT ChannelDoc into the SQLite chat-channel cache tables.
+ *
+ * Called during ActivitySync when a chat channel is loaded (or reloaded) from
+ * remote CRDT files. Without this, a channel/message created via the CLI on
+ * another instance never appears there, because the CLI's GET /cli/channels*
+ * routes read from the DB cache, not the live CRDT doc.
+ */
+async function syncChatChannelToDb(
+  channelDoc: import('@shared/crdt').ChannelDoc,
+  database: Database
+): Promise<void> {
+  const metadata = channelDoc.getMetadata();
+  if (!metadata) return;
+
+  const chatChannelRepo = (database as SqliteDatabase).getChatChannelRepository();
+
+  await chatChannelRepo.upsertChannel({
+    id: metadata.id,
+    sdId: metadata.sdId,
+    name: metadata.name,
+    participantsJson: JSON.stringify(metadata.participants),
+    pinnedLinkId: metadata.pinnedLinkId,
+    deleted: metadata.deleted,
+    purged: metadata.purged,
+    created: metadata.created,
+    modified: metadata.modified,
+  });
+
+  for (const message of channelDoc.getMessages()) {
+    await chatChannelRepo.upsertMessage({
+      id: message.id,
+      channelId: message.channelId,
+      authorId: message.authorId,
+      authorName: message.authorName,
+      authorHandle: message.authorHandle,
+      content: message.content,
+      contentJson: message.contentJson ?? null,
+      created: message.created,
+      modified: message.modified,
+      editedAt: message.editedAt ?? null,
+      deleted: message.deleted,
+      deletedAt: message.deletedAt ?? null,
+    });
+
+    for (const reply of channelDoc.getReplies(message.id)) {
+      await chatChannelRepo.upsertReply({
+        id: reply.id,
+        messageId: reply.messageId,
+        authorId: reply.authorId,
+        authorName: reply.authorName,
+        authorHandle: reply.authorHandle,
+        content: reply.content,
+        contentJson: reply.contentJson ?? null,
+        created: reply.created,
+        modified: reply.modified,
+      });
+    }
+
+    for (const reaction of channelDoc.getReactions(message.id)) {
+      await chatChannelRepo.upsertReaction({
+        id: reaction.id,
+        targetType: reaction.targetType,
+        targetId: reaction.targetId,
+        emoji: reaction.emoji,
+        authorId: reaction.authorId,
+        authorName: reaction.authorName,
+        created: reaction.created,
+      });
+    }
+  }
+}
+
 export interface ActivityCallbackContext {
   sdId: string;
   sdPath: string;
@@ -1027,10 +1101,21 @@ export function createActivitySyncCallbacks(
           // Don't rethrow - log and continue
         }
       } else if (itemType === 'chatChannel') {
-        // Chat channel reload - reload the per-channel chat CRDT
+        // Chat channel reload - load the per-channel chat CRDT and sync its
+        // metadata/messages/replies/reactions into the SQLite cache so the
+        // CLI's GET /cli/channels* routes (which read from the cache, not
+        // the live CRDT doc) see channels/messages created on other instances.
         console.log(`[ActivitySync] Reloading chat channel ${itemId} from SD ${sdIdFromSync}`);
         try {
-          await crdtManager.reloadChannel(itemId, sdIdFromSync);
+          await crdtManager.loadChannel(itemId, sdIdFromSync);
+          try {
+            const channelDoc = crdtManager.getChannelDoc(itemId);
+            if (channelDoc) {
+              await syncChatChannelToDb(channelDoc, database);
+            }
+          } finally {
+            await crdtManager.unloadChannel(itemId);
+          }
           safeBroadcast('chatChannel.updated', { sdId: sdIdFromSync, channelId: itemId });
         } catch (error) {
           console.error(`[ActivitySync] Error reloading chat channel ${itemId}:`, error);

@@ -208,5 +208,29 @@
     "path": "/cli/smart-folders/:id",
     "crossMachineTestFile": "cli-smart-folder-sync.spec.ts",
     "description": "Delete smart folder"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/channels",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Create chat channel"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/channels/:channelId/messages",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Post message to chat channel"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/channels/:channelId/messages/:messageId/replies",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Reply to a message in a chat channel"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/channels/:channelId/messages/:messageId/reactions",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "React to a message in a chat channel"
   }
 ]

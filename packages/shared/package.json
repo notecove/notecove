@@ -44,6 +44,11 @@
       "require": "./dist/cjs/comments/index.js",
       "import": "./dist/esm/comments/index.js"
     },
+    "./chat": {
+      "types": "./dist/esm/chat/index.d.ts",
+      "require": "./dist/cjs/chat/index.js",
+      "import": "./dist/esm/chat/index.js"
+    },
     "./constants/legal": {
       "types": "./dist/esm/constants/legal.d.ts",
       "require": "./dist/cjs/constants/legal.js",
