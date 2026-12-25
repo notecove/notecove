@@ -1,0 +1,220 @@
+/**
+ * Chat Channel API
+ *
+ * Renderer-facing wrapper for the chatChannel:* IPC handlers (gh#131 Phase 4):
+ * channel list/get, message history, posting, replying and reacting.
+ */
+
+import { ipcRenderer } from 'electron';
+import type { EntityId } from '@notecove/shared';
+
+export interface ChatChannelResponse {
+  id: EntityId;
+  sdId: string;
+  name: string;
+  participants: string[];
+  pinnedLinkId: string | null;
+  deleted: boolean;
+  created: number;
+  modified: number;
+}
+
+export interface ChatMessageReplyResponse {
+  id: EntityId;
+  messageId: EntityId;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  contentJson: string | null;
+  created: number;
+  modified: number;
+}
+
+export interface ChatMessageReactionResponse {
+  id: EntityId;
+  targetType: 'message' | 'reply';
+  targetId: EntityId;
+  emoji: string;
+  authorId: string;
+  authorName: string;
+  created: number;
+}
+
+export interface ChatMessageResponse {
+  id: EntityId;
+  channelId: EntityId;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  contentJson: string | null;
+  created: number;
+  modified: number;
+  editedAt?: number;
+  deleted: boolean;
+  deletedAt: number | null;
+  delivered: boolean;
+  replies: ChatMessageReplyResponse[];
+  reactions: ChatMessageReactionResponse[];
+}
+
+export interface ChatAuthorInput {
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+}
+
+export const chatChannelApi = {
+  /**
+   * List all chat channels for a sync directory
+   * @param sdId Sync directory ID
+   */
+  list: (sdId: string): Promise<ChatChannelResponse[]> =>
+    ipcRenderer.invoke('chatChannel:list', sdId) as Promise<ChatChannelResponse[]>,
+
+  /**
+   * Get a single chat channel's metadata
+   * @param channelId Channel ID
+   * @returns The channel, or null if it doesn't exist
+   */
+  get: (channelId: EntityId): Promise<ChatChannelResponse | null> =>
+    ipcRenderer.invoke('chatChannel:get', channelId) as Promise<ChatChannelResponse | null>,
+
+  /**
+   * Get a page of message history for a channel, oldest-first
+   * @param channelId Channel ID
+   * @param options Optional keyset cursor (`since`, from a prior page's `nextCursor`) and page `limit`
+   */
+  getMessages: (
+    channelId: EntityId,
+    options?: { since?: string; limit?: number }
+  ): Promise<{ messages: ChatMessageResponse[]; nextCursor: string | null }> =>
+    ipcRenderer.invoke('chatChannel:getMessages', channelId, options) as Promise<{
+      messages: ChatMessageResponse[];
+      nextCursor: string | null;
+    }>,
+
+  /**
+   * Post a new message to a channel
+   * @param channelId Channel ID
+   * @param input Author identity, content, and optional format ("markdown" or "prosemirror"; defaults to markdown)
+   */
+  postMessage: (
+    channelId: EntityId,
+    input: ChatAuthorInput & { content: string; format?: string }
+  ): Promise<{
+    success: boolean;
+    messageId?: string;
+    message?: ChatMessageResponse;
+    error?: string;
+  }> =>
+    ipcRenderer.invoke('chatChannel:postMessage', channelId, input) as Promise<{
+      success: boolean;
+      messageId?: string;
+      message?: ChatMessageResponse;
+      error?: string;
+    }>,
+
+  /**
+   * Add a reply to a message
+   * @param channelId Channel ID
+   * @param messageId Message ID being replied to
+   * @param input Author identity, content, and optional format
+   */
+  addReply: (
+    channelId: EntityId,
+    messageId: EntityId,
+    input: ChatAuthorInput & { content: string; format?: string }
+  ): Promise<{
+    success: boolean;
+    replyId?: string;
+    reply?: ChatMessageReplyResponse;
+    error?: string;
+  }> =>
+    ipcRenderer.invoke('chatChannel:addReply', channelId, messageId, input) as Promise<{
+      success: boolean;
+      replyId?: string;
+      reply?: ChatMessageReplyResponse;
+      error?: string;
+    }>,
+
+  /**
+   * Add a reaction to a message
+   * @param channelId Channel ID
+   * @param messageId Message ID being reacted to
+   * @param input Emoji and author identity (authorHandle not needed for reactions)
+   */
+  addReaction: (
+    channelId: EntityId,
+    messageId: EntityId,
+    input: { emoji: string; authorId: string; authorName: string }
+  ): Promise<{
+    success: boolean;
+    reactionId?: string;
+    reaction?: ChatMessageReactionResponse;
+    error?: string;
+  }> =>
+    ipcRenderer.invoke('chatChannel:addReaction', channelId, messageId, input) as Promise<{
+      success: boolean;
+      reactionId?: string;
+      reaction?: ChatMessageReactionResponse;
+      error?: string;
+    }>,
+
+  // Event listeners for chat-channel updates broadcast from the main process
+  onMessageAdded: (callback: (channelId: EntityId, messageId: string) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      channelId: EntityId,
+      messageId: string
+    ): void => {
+      callback(channelId, messageId);
+    };
+    ipcRenderer.on('chatChannel:messageAdded', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel:messageAdded', listener);
+    };
+  },
+  onReplyAdded: (
+    callback: (channelId: EntityId, messageId: string, replyId: string) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      channelId: EntityId,
+      messageId: string,
+      replyId: string
+    ): void => {
+      callback(channelId, messageId, replyId);
+    };
+    ipcRenderer.on('chatChannel:replyAdded', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel:replyAdded', listener);
+    };
+  },
+  onReactionAdded: (
+    callback: (channelId: EntityId, messageId: string, reactionId: string) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      channelId: EntityId,
+      messageId: string,
+      reactionId: string
+    ): void => {
+      callback(channelId, messageId, reactionId);
+    };
+    ipcRenderer.on('chatChannel:reactionAdded', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel:reactionAdded', listener);
+    };
+  },
+  onPermanentDeleted: (callback: (channelId: EntityId) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, channelId: EntityId): void => {
+      callback(channelId);
+    };
+    ipcRenderer.on('chatChannel:permanentDeleted', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel:permanentDeleted', listener);
+    };
+  },
+};

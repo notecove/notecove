@@ -1,0 +1,78 @@
+/**
+ * Chat Channel Data Types (gh#131 Phase 4)
+ *
+ * Mirrors the response shapes built by chat-message-helpers.ts for both the
+ * CLI-server REST routes and the desktop chatChannel:* IPC handlers.
+ */
+
+/**
+ * Chat channel metadata
+ */
+export interface ChatChannelResponse {
+  id: string;
+  sdId: string;
+  name: string;
+  participants: string[];
+  pinnedLinkId: string | null;
+  deleted: boolean;
+  created: number;
+  modified: number;
+}
+
+/**
+ * Reply to a chat message
+ */
+export interface ChatMessageReplyResponse {
+  id: string;
+  messageId: string;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  contentJson: string | null;
+  created: number;
+  modified: number;
+}
+
+/**
+ * Reaction to a chat message
+ */
+export interface ChatMessageReactionResponse {
+  id: string;
+  targetType: 'message' | 'reply';
+  targetId: string;
+  emoji: string;
+  authorId: string;
+  authorName: string;
+  created: number;
+}
+
+/**
+ * Chat message, with its replies/reactions and delivery status for embedded links
+ */
+export interface ChatMessageResponse {
+  id: string;
+  channelId: string;
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+  content: string;
+  contentJson: string | null;
+  created: number;
+  modified: number;
+  editedAt?: number;
+  deleted: boolean;
+  deletedAt: number | null;
+  delivered: boolean;
+  replies: ChatMessageReplyResponse[];
+  reactions: ChatMessageReactionResponse[];
+}
+
+/**
+ * Author identity supplied by the renderer when posting a message or reply
+ */
+export interface ChatAuthorInput {
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+}

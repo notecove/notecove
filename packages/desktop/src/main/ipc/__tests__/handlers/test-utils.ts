@@ -56,6 +56,17 @@ export interface MockNoteDoc {
   content?: any;
 }
 
+export interface MockChannelDoc {
+  addMessage?: jest.Mock;
+  getMessage?: jest.Mock;
+  getMessages?: jest.Mock;
+  addReply?: jest.Mock;
+  getReplies?: jest.Mock;
+  addReaction?: jest.Mock;
+  getReactions?: jest.Mock;
+  purgeChannel?: jest.Mock;
+}
+
 export interface MockCRDTManager {
   loadNote: jest.Mock;
   unloadNote: jest.Mock;
@@ -178,6 +189,7 @@ export interface MockDatabase {
   getPeerPendingUpdatesRepository: jest.Mock;
   getPendingSdDeletionsRepository: jest.Mock;
   getNotificationRuleRepository: jest.Mock;
+  getChatChannelRepository: jest.Mock;
   saveSession?: jest.Mock;
   getSessions?: jest.Mock;
   getTotalWordCount?: jest.Mock;
@@ -287,6 +299,23 @@ export function createMockNoteDoc(overrides?: Partial<MockNoteDoc>): MockNoteDoc
     hasMetadata: jest.fn().mockReturnValue(true), // Default to true (metadata exists)
     doc: {},
     content: mockContent,
+    ...overrides,
+  };
+}
+
+/**
+ * Create a mock ChannelDoc
+ */
+export function createMockChannelDoc(overrides?: Partial<MockChannelDoc>): MockChannelDoc {
+  return {
+    addMessage: jest.fn().mockReturnValue('mock-message-id'),
+    getMessage: jest.fn().mockReturnValue(null),
+    getMessages: jest.fn().mockReturnValue([]),
+    addReply: jest.fn().mockReturnValue('mock-reply-id'),
+    getReplies: jest.fn().mockReturnValue([]),
+    addReaction: jest.fn().mockReturnValue('mock-reaction-id'),
+    getReactions: jest.fn().mockReturnValue([]),
+    purgeChannel: jest.fn(),
     ...overrides,
   };
 }
@@ -551,6 +580,17 @@ export function createMockDatabase(): MockDatabase {
     adapter,
     saveSession: jest.fn().mockResolvedValue(undefined),
     getSessions: jest.fn().mockResolvedValue([]),
+    getChatChannelRepository: jest.fn().mockReturnValue({
+      getChannel: jest.fn().mockResolvedValue(null),
+      getChannelsForSD: jest.fn().mockResolvedValue([]),
+      upsertMessage: jest.fn().mockResolvedValue(undefined),
+      getMessage: jest.fn().mockResolvedValue(null),
+      getMessagesForChannel: jest.fn().mockResolvedValue([]),
+      upsertReply: jest.fn().mockResolvedValue(undefined),
+      getRepliesForMessage: jest.fn().mockResolvedValue([]),
+      upsertReaction: jest.fn().mockResolvedValue(undefined),
+      getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    }),
   };
 }
 

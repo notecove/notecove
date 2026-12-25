@@ -67,6 +67,15 @@ export type {
   UserProfile,
 } from './comment-types';
 
+// Chat channel types
+export type {
+  ChatChannelResponse,
+  ChatMessageReplyResponse,
+  ChatMessageReactionResponse,
+  ChatMessageResponse,
+  ChatAuthorInput,
+} from './chat-channel-types';
+
 // Diagnostics types
 export type {
   DuplicateNoteEntry,

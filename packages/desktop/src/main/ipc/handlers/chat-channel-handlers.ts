@@ -1,17 +1,43 @@
 /**
  * Chat Channel Handlers
  *
- * Permanent-deletion lifecycle for chat channels, mirroring permanentlyDeleteTask
- * in task-handlers.ts. There is no IPC registration here yet (channel create/edit
- * handlers are a later task) — these are plain functions over HandlerContext,
- * callable directly (e.g. from the startup auto-cleanup sweep) the same way
- * permanentlyDeleteTask is callable without going through ipcMain.
+ * IPC handlers exposing channel list/get/message history, posting, replying
+ * and reacting to the renderer (gh#131 Phase 4), plus the permanent-deletion
+ * lifecycle (mirroring permanentlyDeleteTask in task-handlers.ts).
+ *
+ * The mutating handlers (post/reply/react) mirror the CLI-server REST routes
+ * in cli-server.ts almost exactly, sharing their response shaping and
+ * link-stamping logic via chat-message-helpers.ts — the one deliberate
+ * difference is author identity: the CLI has no "current renderer user"
+ * concept, so its routes resolve authorName/authorHandle from
+ * db.getState('username'/'user_handle'); desktop IPC calls originate from a
+ * renderer that already knows the local user's profile (the same precedent
+ * comment-handlers.ts's handleAddCommentThread/Reply/Reaction follow), so
+ * these handlers take authorId/authorName/authorHandle from the caller
+ * instead of looking them up server-side.
+ *
+ * Not a top-level value import: see cli-server.ts's import comment for why a top-level
+ * `import ... from 'electron'` crashes the packaged headless daemon at module load. This module
+ * is reachable from the daemon (runChannelAutoCleanup is called from the startup auto-cleanup
+ * sweep), but `ipcMain` itself is only used inside registerChatChannelHandlers/
+ * unregisterChatChannelHandlers below, which are GUI-only IPC wiring that headless mode never
+ * calls. `ipcMain` is required lazily there.
  */
-
+import type { IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { EntityId } from '@notecove/shared';
 import { getShardedPath } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
+import { chatMessagePlainText, scanEmbeddedLinks, type EmbeddedLink } from '@notecove/shared/chat';
+import {
+  resolveEmbeddedLinks,
+  channelCacheToResponse,
+  toMessageResponse,
+  parseChatMessageInput,
+  encodeChannelMessageCursor,
+  decodeChannelMessageCursor,
+  DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT,
+} from '../../cli-server/chat-message-helpers';
 
 function getChatChannelRepo(ctx: HandlerContext) {
   return (ctx.database as SqliteDatabase).getChatChannelRepository();
@@ -19,6 +45,348 @@ function getChatChannelRepo(ctx: HandlerContext) {
 
 function getChatChannelSyncStateRepo(ctx: HandlerContext) {
   return (ctx.database as SqliteDatabase).getChatChannelSyncStateRepository();
+}
+
+/**
+ * Register all chat-channel-related IPC handlers
+ */
+export function registerChatChannelHandlers(ctx: HandlerContext): void {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { ipcMain } = require('electron') as typeof import('electron');
+  ipcMain.handle('chatChannel:list', handleListChannels(ctx));
+  ipcMain.handle('chatChannel:get', handleGetChannel(ctx));
+  ipcMain.handle('chatChannel:getMessages', handleGetMessages(ctx));
+  ipcMain.handle('chatChannel:postMessage', handlePostMessage(ctx));
+  ipcMain.handle('chatChannel:addReply', handleAddReply(ctx));
+  ipcMain.handle('chatChannel:addReaction', handleAddReaction(ctx));
+}
+
+/**
+ * Unregister all chat-channel-related IPC handlers
+ */
+export function unregisterChatChannelHandlers(): void {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
+  const { ipcMain } = require('electron') as typeof import('electron');
+  ipcMain.removeHandler('chatChannel:list');
+  ipcMain.removeHandler('chatChannel:get');
+  ipcMain.removeHandler('chatChannel:getMessages');
+  ipcMain.removeHandler('chatChannel:postMessage');
+  ipcMain.removeHandler('chatChannel:addReply');
+  ipcMain.removeHandler('chatChannel:addReaction');
+}
+
+// =============================================================================
+// Handler Factories
+// =============================================================================
+
+function handleListChannels(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId: string) => {
+    const chatChannelRepo = getChatChannelRepo(ctx);
+    const channels = await chatChannelRepo.getChannelsForSD(sdId);
+    return channels.map((channel) => channelCacheToResponse(channel));
+  };
+}
+
+function handleGetChannel(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, channelId: EntityId) => {
+    const chatChannelRepo = getChatChannelRepo(ctx);
+    const channel = await chatChannelRepo.getChannel(channelId);
+    return channel ? channelCacheToResponse(channel) : null;
+  };
+}
+
+function handleGetMessages(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId,
+    options?: { since?: string; limit?: number }
+  ) => {
+    const { database } = ctx;
+    const db = database as SqliteDatabase;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    const channel = await chatChannelRepo.getChannel(channelId);
+    if (!channel) {
+      throw new Error(`Channel ${channelId} not found`);
+    }
+
+    let sinceCursor: { created: number; id: string } | null = null;
+    if (options?.since !== undefined) {
+      sinceCursor = decodeChannelMessageCursor(options.since);
+      if (!sinceCursor) {
+        throw new Error('Invalid since cursor');
+      }
+    }
+    const limit = options?.limit ?? DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT;
+
+    const allMessages = await chatChannelRepo.getMessagesForChannel(channelId);
+    const sorted = [...allMessages].sort(
+      (a, b) => a.created - b.created || a.id.localeCompare(b.id)
+    );
+    const cursor = sinceCursor;
+    const filtered = cursor
+      ? sorted.filter(
+          (m) => m.created > cursor.created || (m.created === cursor.created && m.id > cursor.id)
+        )
+      : sorted;
+    const page = filtered.slice(0, limit);
+    const hasMore = filtered.length > limit;
+    const lastInPage = page[page.length - 1];
+    const nextCursor = hasMore && lastInPage ? encodeChannelMessageCursor(lastInPage) : null;
+
+    const messages = await Promise.all(
+      page.map(async (m) => {
+        const replies = await chatChannelRepo.getRepliesForMessage(m.id);
+        const reactions = await chatChannelRepo.getReactionsForTarget('message', m.id);
+        const embeddedLinks: EmbeddedLink[] = m.embeddedLinksJson
+          ? JSON.parse(m.embeddedLinksJson)
+          : [];
+        return toMessageResponse({ ...m, embeddedLinks }, db, channel.sdId, replies, reactions);
+      })
+    );
+
+    return { messages, nextCursor };
+  };
+}
+
+interface ChatAuthorInput {
+  authorId: string;
+  authorName: string;
+  authorHandle: string;
+}
+
+function handlePostMessage(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId,
+    input: ChatAuthorInput & { content: string; format?: string }
+  ): Promise<{ success: boolean; messageId?: string; message?: unknown; error?: string }> => {
+    const { database, crdtManager } = ctx;
+    const db = database as SqliteDatabase;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    if (!input.content || input.content.trim().length === 0) {
+      return { success: false, error: 'Message content is required' };
+    }
+    const parsedContent = parseChatMessageInput(input.content, input.format);
+    if (!parsedContent.ok) {
+      return { success: false, error: parsedContent.error };
+    }
+
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      const plainText = chatMessagePlainText({
+        content: '',
+        contentJson: parsedContent.contentJson,
+      });
+      const scannedLinks = scanEmbeddedLinks(plainText);
+      const embeddedLinks = await resolveEmbeddedLinks(
+        database,
+        crdtManager,
+        channel.sdId,
+        scannedLinks
+      );
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          return { success: false, error: 'Failed to load channel document' };
+        }
+
+        const now = Date.now();
+        const messageId = channelDoc.addMessage({
+          channelId,
+          authorId: input.authorId,
+          authorName: input.authorName,
+          authorHandle: input.authorHandle,
+          content: '',
+          contentJson: parsedContent.contentJson,
+          created: now,
+          modified: now,
+          embeddedLinks,
+        });
+
+        const createdMessage = channelDoc.getMessage(messageId);
+        if (createdMessage) {
+          await chatChannelRepo.upsertMessage({
+            id: createdMessage.id,
+            channelId: createdMessage.channelId,
+            authorId: createdMessage.authorId,
+            authorName: createdMessage.authorName,
+            authorHandle: createdMessage.authorHandle,
+            content: createdMessage.content,
+            contentJson: createdMessage.contentJson ?? null,
+            created: createdMessage.created,
+            modified: createdMessage.modified,
+            editedAt: createdMessage.editedAt ?? null,
+            deleted: createdMessage.deleted,
+            deletedAt: createdMessage.deletedAt ?? null,
+            embeddedLinksJson: JSON.stringify(createdMessage.embeddedLinks),
+          });
+        }
+
+        ctx.broadcastToAll('chatChannel:messageAdded', channelId, messageId);
+
+        return {
+          success: true,
+          messageId,
+          message: createdMessage
+            ? await toMessageResponse(createdMessage, db, channel.sdId, [], [])
+            : null,
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+function handleAddReply(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId,
+    messageId: EntityId,
+    input: ChatAuthorInput & { content: string; format?: string }
+  ): Promise<{ success: boolean; replyId?: string; reply?: unknown; error?: string }> => {
+    const { crdtManager } = ctx;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    if (!input.content || input.content.trim().length === 0) {
+      return { success: false, error: 'Reply content is required' };
+    }
+    const parsedContent = parseChatMessageInput(input.content, input.format);
+    if (!parsedContent.ok) {
+      return { success: false, error: parsedContent.error };
+    }
+
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        return { success: false, error: 'Message not found' };
+      }
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          return { success: false, error: 'Failed to load channel document' };
+        }
+
+        const now = Date.now();
+        const replyId = channelDoc.addReply(messageId, {
+          messageId,
+          authorId: input.authorId,
+          authorName: input.authorName,
+          authorHandle: input.authorHandle,
+          content: '',
+          contentJson: parsedContent.contentJson,
+          created: now,
+          modified: now,
+        });
+
+        const createdReply = channelDoc.getReplies(messageId).find((r) => r.id === replyId);
+        if (createdReply) {
+          await chatChannelRepo.upsertReply({
+            id: createdReply.id,
+            messageId: createdReply.messageId,
+            authorId: createdReply.authorId,
+            authorName: createdReply.authorName,
+            authorHandle: createdReply.authorHandle,
+            content: createdReply.content,
+            contentJson: createdReply.contentJson ?? null,
+            created: createdReply.created,
+            modified: createdReply.modified,
+          });
+        }
+
+        ctx.broadcastToAll('chatChannel:replyAdded', channelId, messageId, replyId);
+
+        return { success: true, replyId, reply: createdReply ?? null };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+function handleAddReaction(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId,
+    messageId: EntityId,
+    input: { emoji: string; authorId: string; authorName: string }
+  ): Promise<{ success: boolean; reactionId?: string; reaction?: unknown; error?: string }> => {
+    const { crdtManager } = ctx;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    if (!input.emoji || input.emoji.trim().length === 0) {
+      return { success: false, error: 'emoji is required' };
+    }
+
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        return { success: false, error: 'Message not found' };
+      }
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          return { success: false, error: 'Failed to load channel document' };
+        }
+
+        const reactionId = channelDoc.addReaction(messageId, {
+          targetType: 'message',
+          targetId: messageId,
+          emoji: input.emoji,
+          authorId: input.authorId,
+          authorName: input.authorName,
+          created: Date.now(),
+        });
+
+        const createdReaction = channelDoc.getReactions(messageId).find((r) => r.id === reactionId);
+        if (createdReaction) {
+          await chatChannelRepo.upsertReaction({
+            id: createdReaction.id,
+            targetType: createdReaction.targetType,
+            targetId: createdReaction.targetId,
+            emoji: createdReaction.emoji,
+            authorId: createdReaction.authorId,
+            authorName: createdReaction.authorName,
+            created: createdReaction.created,
+          });
+        }
+
+        ctx.broadcastToAll('chatChannel:reactionAdded', channelId, messageId, reactionId);
+
+        return { success: true, reactionId, reaction: createdReaction ?? null };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
 }
 
 export async function permanentlyDeleteChannel(

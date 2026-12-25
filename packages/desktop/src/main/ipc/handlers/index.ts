@@ -22,7 +22,11 @@ import { getSdFileSystem } from '../../storage/sd-file-system';
 
 // Handler modules
 import { registerNoteHandlers, unregisterNoteHandlers, runAutoCleanup } from './note-handlers';
-import { runChannelAutoCleanup } from './chat-channel-handlers';
+import {
+  runChannelAutoCleanup,
+  registerChatChannelHandlers,
+  unregisterChatChannelHandlers,
+} from './chat-channel-handlers';
 import { registerNoteEditHandlers, unregisterNoteEditHandlers } from './note-edit-handlers';
 import { registerNoteQueryHandlers, unregisterNoteQueryHandlers } from './note-query-handlers';
 import { registerFolderHandlers, unregisterFolderHandlers } from './folder-handlers';
@@ -368,6 +372,7 @@ export class IPCHandlers {
     registerNotificationMatchHandlers(this.ctx);
     registerActivityLogHandlers(this.ctx);
     registerSpellcheckHandlers(this.ctx);
+    registerChatChannelHandlers(this.ctx);
   }
 
   /**
@@ -409,5 +414,6 @@ export class IPCHandlers {
     unregisterNotificationMatchHandlers();
     unregisterActivityLogHandlers();
     unregisterSpellcheckHandlers();
+    unregisterChatChannelHandlers();
   }
 }

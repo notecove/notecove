@@ -20,6 +20,7 @@ import { attachmentApi } from './api/attachment-api';
 import { attachmentBrowserApi } from './api/attachment-browser-api';
 import { mediaApi } from './api/media-api';
 import { commentApi, mentionApi, userApi } from './api/comment-api';
+import { chatChannelApi } from './api/chat-channel-api';
 import {
   toolsApi,
   exportApi,
@@ -152,6 +153,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Mention operations
   mention: mentionApi,
+
+  // Chat channel operations
+  chatChannel: chatChannelApi,
 
   // User operations
   user: userApi,

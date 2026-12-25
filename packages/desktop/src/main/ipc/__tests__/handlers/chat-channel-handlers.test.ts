@@ -3,6 +3,12 @@
  *
  * Covers permanentlyDeleteChannel and runChannelAutoCleanup, mirroring the
  * minimal-mock style used for permanentlyDeleteTask in task-handlers.test.ts.
+ *
+ * The IPC-registered list/get/getMessages/postMessage/addReply/addReaction
+ * handlers are covered separately in chat-channel-ipc-handlers.test.ts (not
+ * this file), because those tests need a global `jest.mock('fs/promises')`
+ * (mirroring comment-handlers.test.ts's harness boilerplate) that would break
+ * this file's real-filesystem permanentlyDeleteChannel test below.
  */
 
 import {

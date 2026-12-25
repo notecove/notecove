@@ -70,6 +70,11 @@ export type {
   CommentReactionInput,
   MentionUser,
   UserProfile,
+  ChatChannelResponse,
+  ChatMessageReplyResponse,
+  ChatMessageReactionResponse,
+  ChatMessageResponse,
+  ChatAuthorInput,
   DuplicateNoteEntry,
   OrphanedCRDTFile,
   MissingCRDTFile,
@@ -173,6 +178,11 @@ import type {
   CommentReactionInput,
   MentionUser,
   UserProfile,
+  ChatChannelResponse,
+  ChatMessageReplyResponse,
+  ChatMessageReactionResponse,
+  ChatMessageResponse,
+  ChatAuthorInput,
   DuplicateNoteEntry,
   OrphanedCRDTFile,
   MissingCRDTFile,
@@ -1506,6 +1516,52 @@ declare global {
 
       mention: {
         getUsers: () => Promise<MentionUser[]>;
+      };
+
+      chatChannel: {
+        list: (sdId: string) => Promise<ChatChannelResponse[]>;
+        get: (channelId: string) => Promise<ChatChannelResponse | null>;
+        getMessages: (
+          channelId: string,
+          options?: { since?: string; limit?: number }
+        ) => Promise<{ messages: ChatMessageResponse[]; nextCursor: string | null }>;
+        postMessage: (
+          channelId: string,
+          input: ChatAuthorInput & { content: string; format?: string }
+        ) => Promise<{
+          success: boolean;
+          messageId?: string;
+          message?: ChatMessageResponse;
+          error?: string;
+        }>;
+        addReply: (
+          channelId: string,
+          messageId: string,
+          input: ChatAuthorInput & { content: string; format?: string }
+        ) => Promise<{
+          success: boolean;
+          replyId?: string;
+          reply?: ChatMessageReplyResponse;
+          error?: string;
+        }>;
+        addReaction: (
+          channelId: string,
+          messageId: string,
+          input: { emoji: string; authorId: string; authorName: string }
+        ) => Promise<{
+          success: boolean;
+          reactionId?: string;
+          reaction?: ChatMessageReactionResponse;
+          error?: string;
+        }>;
+        onMessageAdded: (callback: (channelId: string, messageId: string) => void) => () => void;
+        onReplyAdded: (
+          callback: (channelId: string, messageId: string, replyId: string) => void
+        ) => () => void;
+        onReactionAdded: (
+          callback: (channelId: string, messageId: string, reactionId: string) => void
+        ) => () => void;
+        onPermanentDeleted: (callback: (channelId: string) => void) => () => void;
       };
 
       user: {

@@ -1,0 +1,449 @@
+/**
+ * Chat Channel IPC Handlers Tests
+ *
+ * Tests for the chatChannel:list/get/getMessages/postMessage/addReply/addReaction
+ * IPC handlers, modeled on comment-handlers.test.ts.
+ */
+
+import {
+  createAllMocks,
+  castMocksToReal,
+  buildHandlerDeps,
+  resetUuidCounter,
+  clearHandlerRegistry,
+  invokeHandler,
+  createMockEvent,
+  createMockChannelDoc,
+  type AllMocks,
+  type MockChannelDoc,
+} from './test-utils';
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+jest.mock('electron', () => ({
+  ipcMain: require('./test-utils').createMockIpcMain(),
+  BrowserWindow: {
+    getAllWindows: jest.fn(() => []),
+  },
+  app: {
+    getPath: jest.fn((name: string) => `/mock/${name}`),
+  },
+}));
+
+jest.mock('crypto', () => ({
+  ...jest.requireActual('crypto'),
+  randomUUID: jest.fn(() => {
+    const { nextUuid } = require('./test-utils');
+    return nextUuid();
+  }),
+}));
+
+jest.mock('uuid', () => ({
+  v4: jest.fn(() => {
+    const { nextUuid } = require('./test-utils');
+    return nextUuid();
+  }),
+}));
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+jest.mock('fs/promises', () => ({
+  readdir: jest.fn().mockResolvedValue([]),
+  readFile: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+  writeFile: jest.fn().mockResolvedValue(undefined),
+  unlink: jest.fn().mockResolvedValue(undefined),
+  mkdir: jest.fn().mockResolvedValue(undefined),
+  access: jest.fn().mockRejectedValue({ code: 'ENOENT' }),
+}));
+
+jest.mock('../../../storage/node-fs-adapter', () => ({
+  NodeFileSystemAdapter: jest.fn().mockImplementation(() => ({
+    exists: jest.fn().mockResolvedValue(false),
+    mkdir: jest.fn().mockResolvedValue(undefined),
+    readFile: jest.fn().mockRejectedValue(new Error('ENOENT')),
+    writeFile: jest.fn().mockResolvedValue(undefined),
+    deleteFile: jest.fn().mockResolvedValue(undefined),
+    listFiles: jest.fn().mockResolvedValue([]),
+    listDirectories: jest.fn().mockResolvedValue([]),
+  })),
+}));
+
+jest.mock('../../../oembed', () => ({
+  OEmbedService: jest.fn().mockImplementation(() => ({})),
+}));
+
+jest.mock('../../../database/oembed-repository', () => ({
+  OEmbedRepository: jest.fn().mockImplementation(() => ({})),
+}));
+
+import { IPCHandlers } from '../../handlers';
+
+describe('Chat Channel IPC Handlers', () => {
+  let handlers: IPCHandlers;
+  let mocks: AllMocks;
+  let mockChannelDoc: MockChannelDoc;
+  let broadcastCalls: [string, ...unknown[]][];
+  const mockEvent = createMockEvent();
+
+  beforeEach(async () => {
+    resetUuidCounter();
+
+    mocks = createAllMocks();
+    mockChannelDoc = createMockChannelDoc();
+
+    mocks.crdtManager.getChannelDoc.mockReturnValue(mockChannelDoc);
+
+    broadcastCalls = [];
+
+    const realMocks = castMocksToReal(mocks);
+    handlers = new IPCHandlers(buildHandlerDeps(realMocks));
+
+    const ctx = (handlers as any).ctx;
+    const origBroadcast = ctx.broadcastToAll;
+    ctx.broadcastToAll = (channel: string, ...rest: unknown[]) => {
+      broadcastCalls.push([channel, ...rest]);
+      origBroadcast(channel, ...rest);
+    };
+  });
+
+  afterEach(() => {
+    handlers.destroy();
+    clearHandlerRegistry();
+  });
+
+  describe('chatChannel:list', () => {
+    it('reads channels for an SD from the database cache', async () => {
+      mocks.database.getChatChannelRepository().getChannelsForSD.mockResolvedValue([
+        {
+          id: 'channel-1',
+          sdId: 'sd-1',
+          name: 'General',
+          participantsJson: '["user-1","user-2"]',
+          pinnedLinkId: null,
+          deleted: false,
+          purged: false,
+          created: 1000,
+          modified: 1000,
+        },
+      ]);
+
+      const result = await invokeHandler<any[]>('chatChannel:list', mockEvent, 'sd-1');
+
+      expect(mocks.database.getChatChannelRepository().getChannelsForSD).toHaveBeenCalledWith(
+        'sd-1'
+      );
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participants: ['user-1', 'user-2'],
+      });
+    });
+  });
+
+  describe('chatChannel:get', () => {
+    it('returns null for a missing channel', async () => {
+      mocks.database.getChatChannelRepository().getChannel.mockResolvedValue(null);
+
+      const result = await invokeHandler<unknown>('chatChannel:get', mockEvent, 'missing');
+
+      expect(result).toBeNull();
+    });
+
+    it('returns the channel response for an existing channel', async () => {
+      mocks.database.getChatChannelRepository().getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+
+      const result = await invokeHandler<any>('chatChannel:get', mockEvent, 'channel-1');
+
+      expect(result).toMatchObject({ id: 'channel-1', name: 'General' });
+    });
+  });
+
+  describe('chatChannel:getMessages', () => {
+    it('returns messages with replies/reactions and delivered:true for link-free messages', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      repo.getMessagesForChannel.mockResolvedValue([
+        {
+          id: 'message-1',
+          channelId: 'channel-1',
+          authorId: 'user-1',
+          authorName: 'Alice',
+          authorHandle: '@alice',
+          content: 'hello',
+          contentJson: null,
+          created: 1000,
+          modified: 1000,
+          editedAt: null,
+          deleted: false,
+          deletedAt: null,
+          embeddedLinksJson: null,
+        },
+      ]);
+      repo.getRepliesForMessage.mockResolvedValue([]);
+      repo.getReactionsForTarget.mockResolvedValue([]);
+
+      const result = await invokeHandler<{ messages: any[]; nextCursor: string | null }>(
+        'chatChannel:getMessages',
+        mockEvent,
+        'channel-1'
+      );
+
+      expect(result.messages).toHaveLength(1);
+      expect(result.messages[0]).toMatchObject({
+        id: 'message-1',
+        content: 'hello',
+        delivered: true,
+      });
+      expect(result.nextCursor).toBeNull();
+    });
+
+    it('throws when the channel does not exist', async () => {
+      mocks.database.getChatChannelRepository().getChannel.mockResolvedValue(null);
+
+      await expect(invokeHandler('chatChannel:getMessages', mockEvent, 'missing')).rejects.toThrow(
+        'not found'
+      );
+    });
+  });
+
+  describe('chatChannel:postMessage', () => {
+    it('loads the channel doc, adds the message, caches it, and broadcasts', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      mockChannelDoc.addMessage!.mockReturnValue('message-1');
+      mockChannelDoc.getMessage!.mockReturnValue({
+        id: 'message-1',
+        channelId: 'channel-1',
+        authorId: 'user-1',
+        authorName: 'Alice',
+        authorHandle: '@alice',
+        content: '',
+        contentJson: '{"text":"hello"}',
+        created: 1000,
+        modified: 1000,
+        editedAt: null,
+        deleted: false,
+        deletedAt: null,
+        embeddedLinks: [],
+      });
+
+      const result = await invokeHandler<{
+        success: boolean;
+        messageId?: string;
+        message?: any;
+      }>('chatChannel:postMessage', mockEvent, 'channel-1', {
+        content: 'hello',
+        format: 'markdown',
+        authorId: 'user-1',
+        authorName: 'Alice',
+        authorHandle: '@alice',
+      });
+
+      expect(mocks.crdtManager.loadChannel).toHaveBeenCalledWith('channel-1', 'sd-1');
+      expect(mockChannelDoc.addMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ authorId: 'user-1', authorName: 'Alice', authorHandle: '@alice' })
+      );
+      expect(repo.upsertMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'message-1', channelId: 'channel-1' })
+      );
+      expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
+      expect(result.success).toBe(true);
+      expect(result.messageId).toBe('message-1');
+      expect(broadcastCalls).toContainEqual(['chatChannel:messageAdded', 'channel-1', 'message-1']);
+    });
+
+    it('returns a failure result when the channel does not exist, without touching the CRDT', async () => {
+      mocks.database.getChatChannelRepository().getChannel.mockResolvedValue(null);
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:postMessage',
+        mockEvent,
+        'missing',
+        { content: 'hello', authorId: 'user-1', authorName: 'Alice', authorHandle: '@alice' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not found/i);
+      expect(mocks.crdtManager.loadChannel).not.toHaveBeenCalled();
+    });
+
+    it('returns a failure result for empty content', async () => {
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:postMessage',
+        mockEvent,
+        'channel-1',
+        { content: '   ', authorId: 'user-1', authorName: 'Alice', authorHandle: '@alice' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/required/i);
+    });
+  });
+
+  describe('chatChannel:addReply', () => {
+    it('loads the channel doc, adds the reply, caches it, and broadcasts', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      repo.getMessage.mockResolvedValue({ id: 'message-1', channelId: 'channel-1' });
+      mockChannelDoc.addReply!.mockReturnValue('reply-1');
+      const createdReply = {
+        id: 'reply-1',
+        messageId: 'message-1',
+        authorId: 'user-2',
+        authorName: 'Bob',
+        authorHandle: '@bob',
+        content: '',
+        contentJson: '{"text":"hi"}',
+        created: 2000,
+        modified: 2000,
+      };
+      mockChannelDoc.getReplies!.mockReturnValue([createdReply]);
+
+      const result = await invokeHandler<{ success: boolean; replyId?: string }>(
+        'chatChannel:addReply',
+        mockEvent,
+        'channel-1',
+        'message-1',
+        { content: 'hi', authorId: 'user-2', authorName: 'Bob', authorHandle: '@bob' }
+      );
+
+      expect(mocks.crdtManager.loadChannel).toHaveBeenCalledWith('channel-1', 'sd-1');
+      expect(mockChannelDoc.addReply).toHaveBeenCalledWith(
+        'message-1',
+        expect.objectContaining({ authorId: 'user-2', authorHandle: '@bob' })
+      );
+      expect(repo.upsertReply).toHaveBeenCalledWith(expect.objectContaining({ id: 'reply-1' }));
+      expect(result.success).toBe(true);
+      expect(result.replyId).toBe('reply-1');
+      expect(broadcastCalls).toContainEqual([
+        'chatChannel:replyAdded',
+        'channel-1',
+        'message-1',
+        'reply-1',
+      ]);
+    });
+
+    it('returns a failure result when the message does not exist', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({ id: 'channel-1', sdId: 'sd-1' });
+      repo.getMessage.mockResolvedValue(null);
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:addReply',
+        mockEvent,
+        'channel-1',
+        'missing-message',
+        { content: 'hi', authorId: 'user-2', authorName: 'Bob', authorHandle: '@bob' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not found/i);
+    });
+  });
+
+  describe('chatChannel:addReaction', () => {
+    it('loads the channel doc, adds the reaction, caches it, and broadcasts', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      repo.getMessage.mockResolvedValue({ id: 'message-1', channelId: 'channel-1' });
+      mockChannelDoc.addReaction!.mockReturnValue('reaction-1');
+      const createdReaction = {
+        id: 'reaction-1',
+        targetType: 'message',
+        targetId: 'message-1',
+        emoji: '👍',
+        authorId: 'user-2',
+        authorName: 'Bob',
+        created: 3000,
+      };
+      mockChannelDoc.getReactions!.mockReturnValue([createdReaction]);
+
+      const result = await invokeHandler<{ success: boolean; reactionId?: string }>(
+        'chatChannel:addReaction',
+        mockEvent,
+        'channel-1',
+        'message-1',
+        { emoji: '👍', authorId: 'user-2', authorName: 'Bob' }
+      );
+
+      expect(mockChannelDoc.addReaction).toHaveBeenCalledWith(
+        'message-1',
+        expect.objectContaining({ emoji: '👍', authorId: 'user-2' })
+      );
+      expect(repo.upsertReaction).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'reaction-1' })
+      );
+      expect(result.success).toBe(true);
+      expect(result.reactionId).toBe('reaction-1');
+      expect(broadcastCalls).toContainEqual([
+        'chatChannel:reactionAdded',
+        'channel-1',
+        'message-1',
+        'reaction-1',
+      ]);
+    });
+
+    it('returns a failure result for empty emoji', async () => {
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:addReaction',
+        mockEvent,
+        'channel-1',
+        'message-1',
+        { emoji: '', authorId: 'user-2', authorName: 'Bob' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/required/i);
+    });
+  });
+});

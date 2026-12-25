@@ -254,6 +254,7 @@ describe('ChatChannelRepository', () => {
           null,
           0,
           null,
+          null,
         ]
       );
     });
