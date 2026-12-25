@@ -58,7 +58,7 @@ struct TagsPanelView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isExpanded ? "Tags, expanded" : "Tags, collapsed")
             .accessibilityHint("Tap to " + (isExpanded ? "collapse" : "expand") + " the tags panel")
-            .accessibilityValue(activeFilterCount > 0 ? "\(activeFilterCount) active filter" + (activeFilterCount == 1 ? "" : "s") : "")
+            .accessibilityValue(accessibilityFilterCountValue)
 
             if isExpanded {
                 if tagCounts.isEmpty {
@@ -201,6 +201,12 @@ struct TagsPanelView: View {
     /// Number of active filters (include or exclude)
     private var activeFilterCount: Int {
         tagFilters.values.filter { $0 != .none }.count
+    }
+
+    private var accessibilityFilterCountValue: String {
+        guard activeFilterCount > 0 else { return "" }
+        let suffix = activeFilterCount == 1 ? "" : "s"
+        return "\(activeFilterCount) active filter\(suffix)"
     }
 }
 

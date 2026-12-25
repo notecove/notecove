@@ -1,6 +1,8 @@
 import AppIntents
+import CoreSpotlight
+import UniformTypeIdentifiers
 
-public struct ProjectEntity: AppEntity, Sendable {
+public struct ProjectEntity: AppEntity, IndexedEntity, Sendable {
     public typealias DefaultQueryType = ProjectQuery
 
     public static var defaultQuery = ProjectQuery()
@@ -12,6 +14,12 @@ public struct ProjectEntity: AppEntity, Sendable {
 
     public var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: LocalizedStringResource(stringLiteral: name.isEmpty ? id : name))
+    }
+
+    public var attributeSet: CSSearchableItemAttributeSet {
+        let set = CSSearchableItemAttributeSet(contentType: .folder)
+        set.title = name.isEmpty ? id : name
+        return set
     }
 
     public init(id: String, name: String, slugPrefix: String) {

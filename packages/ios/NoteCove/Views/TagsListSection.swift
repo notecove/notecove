@@ -95,7 +95,7 @@ struct TagsListSection: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isExpanded ? "Tags, expanded" : "Tags, collapsed")
             .accessibilityHint("Tap to " + (isExpanded ? "collapse" : "expand") + " the tags section")
-            .accessibilityValue(activeFilterCount > 0 ? "\(activeFilterCount) active filter" + (activeFilterCount == 1 ? "" : "s") : "")
+            .accessibilityValue(accessibilityFilterCountValue)
         }
     }
 
@@ -124,6 +124,12 @@ struct TagsListSection: View {
 
     private var activeFilterCount: Int {
         tagFilters.values.filter { $0 != .none }.count
+    }
+
+    private var accessibilityFilterCountValue: String {
+        guard activeFilterCount > 0 else { return "" }
+        let suffix = activeFilterCount == 1 ? "" : "s"
+        return "\(activeFilterCount) active filter\(suffix)"
     }
 }
 

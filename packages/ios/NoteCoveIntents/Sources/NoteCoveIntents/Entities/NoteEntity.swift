@@ -1,6 +1,8 @@
 import AppIntents
+import CoreSpotlight
+import UniformTypeIdentifiers
 
-public struct NoteEntity: AppEntity, Sendable {
+public struct NoteEntity: AppEntity, IndexedEntity, Sendable {
     public typealias DefaultQueryType = NoteQuery
 
     public static var defaultQuery = NoteQuery()
@@ -13,6 +15,12 @@ public struct NoteEntity: AppEntity, Sendable {
 
     public var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: LocalizedStringResource(stringLiteral: title.isEmpty ? id : title))
+    }
+
+    public var attributeSet: CSSearchableItemAttributeSet {
+        let set = CSSearchableItemAttributeSet(contentType: .text)
+        set.title = title.isEmpty ? id : title
+        return set
     }
 
     public init(id: String, title: String, folderId: String? = nil, storageDirectoryId: String) {

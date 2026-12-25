@@ -1,6 +1,8 @@
 import AppIntents
+import CoreSpotlight
+import UniformTypeIdentifiers
 
-public struct TaskEntity: AppEntity, Sendable {
+public struct TaskEntity: AppEntity, IndexedEntity, Sendable {
     public typealias DefaultQueryType = TaskQuery
 
     public static var defaultQuery = TaskQuery()
@@ -14,6 +16,12 @@ public struct TaskEntity: AppEntity, Sendable {
 
     public var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: LocalizedStringResource(stringLiteral: title.isEmpty ? id : title))
+    }
+
+    public var attributeSet: CSSearchableItemAttributeSet {
+        let set = CSSearchableItemAttributeSet(contentType: .item)
+        set.title = title.isEmpty ? id : title
+        return set
     }
 
     public init(id: String, title: String, projectId: String, stateId: String, storageDirectoryId: String) {

@@ -184,6 +184,7 @@ struct SettingsView: View {
     @AppStorage("wordCountIncludeSubfolders") private var wordCountIncludeSubfolders: Bool = false
     @AppStorage("spellcheckEnabled") private var spellcheckEnabled: Bool = true
     @AppStorage(CommentReplyDiscardPreference.key) private var warnOnDiscardingUnsavedCommentReply: Bool = true
+    @AppStorage(SpotlightEncryptedSDIndexingPreference.key) private var indexEncryptedSDsInSpotlight: Bool = false
     @State private var semanticSearchEnabled: Bool = true
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var appState: AppState
@@ -306,11 +307,21 @@ struct SettingsView: View {
                     Toggle(isOn: $paranoidMode) {
                         Label("Paranoid Mode", systemImage: "lock.shield")
                     }
+
+                    Toggle(isOn: Binding(
+                        get: { paranoidMode ? false : indexEncryptedSDsInSpotlight },
+                        set: { indexEncryptedSDsInSpotlight = $0 }
+                    )) {
+                        Label("Index Encrypted SDs in Spotlight", systemImage: "magnifyingglass")
+                    }
+                    .disabled(paranoidMode)
                 } header: {
                     Text("Privacy")
                         .foregroundStyle(.ncSecondary)
                 } footer: {
                     Text("When enabled, disables all network features including link previews and external content loading. Your notes stay completely offline.")
+                        .foregroundStyle(.ncSecondary)
+                    Text("Content from unlocked encrypted Storage Directories is excluded from Spotlight search by default. Enable this to include it while unlocked; it's de-indexed again on lock. Always off in Paranoid Mode.")
                         .foregroundStyle(.ncSecondary)
                 }
 

@@ -592,6 +592,25 @@ extension DatabaseManager {
         }
     }
 
+    /// Observe non-deleted tasks across all storage directories.
+    func observeAllTasks() -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+        ValueObservation.tracking { db in
+            try TaskRecord.fetchAll(db, sql: """
+                SELECT t.note_id, n.sd_id, n.title, n.folder_id,
+                       t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
+                       t.parent_task_id, t.assignee_id, t.position, t.list_position,
+                       t.slug_short, t.slug_full,
+                       t.child_count, t.blocker_count, t.total_blocker_count, t.discovered_from_count,
+                       t.created, t.modified,
+                       CASE WHEN (n.content_preview IS NOT NULL AND TRIM(n.content_preview) != '') OR (n.content_text IS NOT NULL AND TRIM(n.content_text) != '') THEN 1 ELSE 0 END AS has_description
+                FROM tasks t
+                INNER JOIN notes n ON t.note_id = n.id
+                WHERE n.deleted = 0
+                ORDER BY n.modified DESC
+            """)
+        }
+    }
+
     /// Observe non-deleted tasks in a storage directory
     func observeTasksBySd(sdId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in

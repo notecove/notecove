@@ -100,6 +100,8 @@ struct NoteCoveApp: App {
             NSLog("[NoteCoveApp] Database initialized at %@", dbURL.path)
             // Start reactive GRDB observation for FolderStore now that the DB is ready
             FolderStore.shared.setupObservation()
+            // Start DB-observation-driven Spotlight indexing now that the DB is ready
+            SpotlightSyncStartup.shared.setupObservation()
             Task.detached(priority: .background) {
                 try? await EmbeddingIndexer.shared.indexMissingNotes()
             }
