@@ -41,7 +41,7 @@ import { basename, dirname, join } from 'path';
 
 import type { RemotePlatform } from './detect-remote-platform.js';
 import { platformArchKey } from './platform-arch.js';
-import { verifyManifestSignature } from './release-signing.js';
+import { verifyManifestSignatureHybrid } from './release-signing.js';
 
 const DEFAULT_HEADLESS_RELEASE_BASE_URL = 'https://notecove.io/updates/headless';
 
@@ -180,7 +180,36 @@ export async function downloadHeadlessRelease(
     );
   }
 
-  if (!verifyManifestSignature(manifestBytes, signatureBase64)) {
+  // ML-DSA (post-quantum) sidecar signature — soft rollout: a 404 means the server hasn't
+  // started publishing it yet, which is fine (ed25519 alone still verifies); any other
+  // failure is NOT treated as "absent" and is fatal, since it could mean a server that
+  // started publishing the sidecar is now failing to serve it correctly.
+  let mlDsaSignatureBase64: string | undefined;
+  try {
+    const mlDsaSigRes = await fetch(`${normalizedBaseUrl}/headless-latest.json.sig.mldsa65`, {
+      signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
+    });
+    if (mlDsaSigRes.status === 404) {
+      console.warn(
+        'Headless release server does not yet publish an ML-DSA (post-quantum) manifest ' +
+          'signature — verifying with ed25519 only. Consider upgrading the update server.'
+      );
+      mlDsaSignatureBase64 = undefined;
+    } else if (!mlDsaSigRes.ok) {
+      throw new Error(`ml-dsa sidecar signature fetch failed: HTTP ${mlDsaSigRes.status}`);
+    } else {
+      mlDsaSignatureBase64 = (await mlDsaSigRes.text()).trim();
+    }
+  } catch (err) {
+    throw new Error(
+      `Could not fetch the headless release manifest's ml-dsa sidecar signature: ${
+        err instanceof Error ? err.message : String(err)
+      }`,
+      { cause: err }
+    );
+  }
+
+  if (!verifyManifestSignatureHybrid(manifestBytes, signatureBase64, mlDsaSignatureBase64)) {
     throw new Error(
       'Headless release manifest signature verification failed — refusing to trust its ' +
         'checksums. The manifest may be corrupted or tampered with.'

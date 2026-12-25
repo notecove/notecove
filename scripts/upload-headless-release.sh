@@ -24,7 +24,8 @@
 #     notecove-headless-1.4.0-linux-arm64.tar.gz
 set -euo pipefail
 
-REPO_ROOT="${REPO_ROOT_OVERRIDE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${REPO_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 
 VERSION="${1:-}"
 DEST="${2:-}"
@@ -145,9 +146,28 @@ if [[ ! -f "$SIGNING_KEY_FILE" ]]; then
   exit 1
 fi
 SIG_FILE="$MANIFEST_FILE.sig"
-node "$REPO_ROOT/scripts/sign-release-manifest.cjs" "$MANIFEST_FILE" "$SIGNING_KEY_FILE" > "$SIG_FILE"
-FILES_TO_UPLOAD+=("$SIG_FILE")
-echo "  Generated: headless-latest.json.sig"
+MLDSA_SIG_FILE="$MANIFEST_FILE.sig.mldsa65"
+
+# ML-DSA (post-quantum) signing is optional during the soft-rollout: when
+# ML_DSA_SIGNING_KEY_FILE is unset, this behaves exactly as before (ed25519-only), and
+# download-release.ts falls back gracefully when a client sees no sidecar signature.
+if [[ -n "${ML_DSA_SIGNING_KEY_FILE:-}" ]]; then
+  if [[ ! -f "$ML_DSA_SIGNING_KEY_FILE" ]]; then
+    echo "Error: ML_DSA_SIGNING_KEY_FILE is set but not found: $ML_DSA_SIGNING_KEY_FILE" >&2
+    exit 1
+  fi
+  node "$SCRIPT_DIR/sign-release-manifest.cjs" "$MANIFEST_FILE" "$SIGNING_KEY_FILE" "$ML_DSA_SIGNING_KEY_FILE" \
+    > "$TARBALL_DIR/sign-output.tmp"
+  head -n1 "$TARBALL_DIR/sign-output.tmp" > "$SIG_FILE"
+  tail -n+2 "$TARBALL_DIR/sign-output.tmp" > "$MLDSA_SIG_FILE"
+  rm -f "$TARBALL_DIR/sign-output.tmp"
+  FILES_TO_UPLOAD+=("$SIG_FILE" "$MLDSA_SIG_FILE")
+  echo "  Generated: headless-latest.json.sig, headless-latest.json.sig.mldsa65"
+else
+  node "$SCRIPT_DIR/sign-release-manifest.cjs" "$MANIFEST_FILE" "$SIGNING_KEY_FILE" > "$SIG_FILE"
+  FILES_TO_UPLOAD+=("$SIG_FILE")
+  echo "  Generated: headless-latest.json.sig"
+fi
 echo ""
 
 if [[ "$DEST" == s3://* ]]; then

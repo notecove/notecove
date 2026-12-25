@@ -1,6 +1,10 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'crypto';
 
-import { publicKeyFromHex, verifyManifestSignature } from '../release-signing';
+import {
+  publicKeyFromHex,
+  verifyManifestSignature,
+  verifyManifestSignatureHybrid,
+} from '../release-signing';
 
 // Uses a freshly generated in-test keypair rather than the repo's real signing key (which
 // is intentionally kept outside the repo and never committed), signing with the raw
@@ -11,6 +15,15 @@ function generateTestKeypair(): { publicKeyHex: string; privateKey: KeyObject } 
     .export({ format: 'der', type: 'spki' })
     .subarray(12)
     .toString('hex');
+  return { publicKeyHex, privateKey };
+}
+
+// ML-DSA public keys (unlike the raw 32-byte ed25519 ones above) are stored as their full
+// SPKI DER encoding, hex-encoded — there's no fixed-prefix trick needed since we control both
+// the production constant and this test helper, so there's no reason to strip it.
+function generateTestKeypairMlDsa(): { publicKeyHex: string; privateKey: KeyObject } {
+  const { publicKey, privateKey } = generateKeyPairSync('ml-dsa-65');
+  const publicKeyHex = publicKey.export({ format: 'der', type: 'spki' }).toString('hex');
   return { publicKeyHex, privateKey };
 }
 
@@ -83,5 +96,129 @@ describe('publicKeyFromHex', () => {
   it('builds a usable KeyObject from a valid 32-byte hex string', () => {
     const { publicKeyHex } = generateTestKeypair();
     expect(() => publicKeyFromHex(publicKeyHex)).not.toThrow();
+  });
+});
+
+describe('verifyManifestSignatureHybrid', () => {
+  const manifestBytes = Buffer.from('{"version":"1.4.0"}');
+
+  it('verifies when both the ed25519 and ml-dsa signatures are valid', () => {
+    const ed25519 = generateTestKeypair();
+    const mlDsa = generateTestKeypairMlDsa();
+    const ed25519SigB64 = signBytes(manifestBytes, ed25519.privateKey);
+    const mlDsaSigB64 = signBytes(manifestBytes, mlDsa.privateKey);
+
+    expect(
+      verifyManifestSignatureHybrid(
+        manifestBytes,
+        ed25519SigB64,
+        mlDsaSigB64,
+        ed25519.publicKeyHex,
+        mlDsa.publicKeyHex
+      )
+    ).toBe(true);
+  });
+
+  it('rejects when the manifest bytes have been tampered with', () => {
+    const ed25519 = generateTestKeypair();
+    const mlDsa = generateTestKeypairMlDsa();
+    const ed25519SigB64 = signBytes(manifestBytes, ed25519.privateKey);
+    const mlDsaSigB64 = signBytes(manifestBytes, mlDsa.privateKey);
+    const tamperedBytes = Buffer.from('{"version":"1.4.1"}');
+
+    expect(
+      verifyManifestSignatureHybrid(
+        tamperedBytes,
+        ed25519SigB64,
+        mlDsaSigB64,
+        ed25519.publicKeyHex,
+        mlDsa.publicKeyHex
+      )
+    ).toBe(false);
+  });
+
+  it('fails closed when the ed25519 signature is valid but the ml-dsa sidecar signature is invalid', () => {
+    const ed25519 = generateTestKeypair();
+    const mlDsa = generateTestKeypairMlDsa();
+    const otherMlDsa = generateTestKeypairMlDsa();
+    const ed25519SigB64 = signBytes(manifestBytes, ed25519.privateKey);
+    // Signed by a different ML-DSA keypair than the one we verify against, so it won't match.
+    const invalidMlDsaSigB64 = signBytes(manifestBytes, otherMlDsa.privateKey);
+
+    expect(
+      verifyManifestSignatureHybrid(
+        manifestBytes,
+        ed25519SigB64,
+        invalidMlDsaSigB64,
+        ed25519.publicKeyHex,
+        mlDsa.publicKeyHex
+      )
+    ).toBe(false);
+  });
+
+  it('rejects when the ed25519 signature is invalid even if the ml-dsa signature is valid', () => {
+    const ed25519 = generateTestKeypair();
+    const otherEd25519 = generateTestKeypair();
+    const mlDsa = generateTestKeypairMlDsa();
+    const invalidEd25519SigB64 = signBytes(manifestBytes, otherEd25519.privateKey);
+    const mlDsaSigB64 = signBytes(manifestBytes, mlDsa.privateKey);
+
+    expect(
+      verifyManifestSignatureHybrid(
+        manifestBytes,
+        invalidEd25519SigB64,
+        mlDsaSigB64,
+        ed25519.publicKeyHex,
+        mlDsa.publicKeyHex
+      )
+    ).toBe(false);
+  });
+
+  it('verifies on ed25519 alone when the ml-dsa signature is undefined (sidecar absent, soft rollout)', () => {
+    const ed25519 = generateTestKeypair();
+    const mlDsa = generateTestKeypairMlDsa();
+    const ed25519SigB64 = signBytes(manifestBytes, ed25519.privateKey);
+
+    expect(
+      verifyManifestSignatureHybrid(
+        manifestBytes,
+        ed25519SigB64,
+        undefined,
+        ed25519.publicKeyHex,
+        mlDsa.publicKeyHex
+      )
+    ).toBe(true);
+  });
+
+  it('returns false (does not throw) on malformed base64 in the ed25519 slot', () => {
+    const mlDsa = generateTestKeypairMlDsa();
+    const ed25519 = generateTestKeypair();
+    const mlDsaSigB64 = signBytes(manifestBytes, mlDsa.privateKey);
+
+    expect(
+      verifyManifestSignatureHybrid(
+        manifestBytes,
+        '!!!not-base64!!!',
+        mlDsaSigB64,
+        ed25519.publicKeyHex,
+        mlDsa.publicKeyHex
+      )
+    ).toBe(false);
+  });
+
+  it('returns false (does not throw) on malformed base64 in the ml-dsa slot', () => {
+    const ed25519 = generateTestKeypair();
+    const mlDsa = generateTestKeypairMlDsa();
+    const ed25519SigB64 = signBytes(manifestBytes, ed25519.privateKey);
+
+    expect(
+      verifyManifestSignatureHybrid(
+        manifestBytes,
+        ed25519SigB64,
+        '!!!not-base64!!!',
+        ed25519.publicKeyHex,
+        mlDsa.publicKeyHex
+      )
+    ).toBe(false);
   });
 });

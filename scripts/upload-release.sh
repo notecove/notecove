@@ -32,7 +32,8 @@
 
 set -euo pipefail
 
-REPO_ROOT="${REPO_ROOT_OVERRIDE:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="${REPO_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 LAST_UPLOAD_DIR="${LAST_UPLOAD_DIR_OVERRIDE:-$REPO_ROOT/scripts/last-upload}"
 
 VERSION="${1:-}"
@@ -311,10 +312,13 @@ echo "  REMINDER: commit scripts/last-upload/ to record this release:"
 echo "    git add scripts/last-upload/ && git commit -m 'chore: update last-upload manifests for v$VERSION'"
 
 # --- Update Homebrew cask in tap repo ---
-if [[ -n "$MAC_ARM64_SHA256" && -n "$MAC_X64_SHA256" ]]; then
+if [[ -n "${SKIP_HOMEBREW_CASK_UPDATE:-}" ]]; then
+  echo ""
+  echo "Skipping Homebrew cask update (SKIP_HOMEBREW_CASK_UPDATE set)."
+elif [[ -n "$MAC_ARM64_SHA256" && -n "$MAC_X64_SHA256" ]]; then
   echo ""
   echo "Updating Homebrew cask..."
-  "$REPO_ROOT/scripts/update-homebrew-cask.sh" "$VERSION" "$MAC_ARM64_SHA256" "$MAC_X64_SHA256"
+  "$SCRIPT_DIR/update-homebrew-cask.sh" "$VERSION" "$MAC_ARM64_SHA256" "$MAC_X64_SHA256"
 else
   echo ""
   echo "Skipping Homebrew cask update (no macOS DMG artifacts found)."

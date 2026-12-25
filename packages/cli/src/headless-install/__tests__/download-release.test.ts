@@ -13,14 +13,14 @@ jest.mock('child_process', () => ({
 // behavior, with a couple of exceptions below that explicitly flip the mock to exercise
 // the "signature missing/invalid" error paths.
 jest.mock('../release-signing', () => ({
-  verifyManifestSignature: jest.fn(() => true),
+  verifyManifestSignatureHybrid: jest.fn(() => true),
 }));
 
 import { downloadHeadlessRelease, type HeadlessReleaseManifest } from '../download-release';
-import { verifyManifestSignature } from '../release-signing';
+import { verifyManifestSignatureHybrid } from '../release-signing';
 
 const mockExecFileSync = execFileSync as jest.Mock;
-const mockVerifyManifestSignature = verifyManifestSignature as jest.Mock;
+const mockVerifyManifestSignatureHybrid = verifyManifestSignatureHybrid as jest.Mock;
 
 function sha256(content: string): string {
   return createHash('sha256').update(content).digest('hex');
@@ -32,12 +32,16 @@ interface MockFetchOptions {
   sigOk?: boolean;
   sigStatus?: number;
   sigText?: string;
+  /** Defaults to a 404, matching most servers today (soft rollout — see release-signing.ts). */
+  mlDsaSigOk?: boolean;
+  mlDsaSigStatus?: number;
+  mlDsaSigText?: string;
 }
 
 /**
- * Mocks `fetch` to answer both the manifest URL and its `.sig` sidecar. `manifestBody`
- * may be a manifest object (JSON-stringified) or a raw string, so malformed-manifest
- * tests can supply non-JSON or shape-invalid bodies directly.
+ * Mocks `fetch` to answer the manifest URL and both its `.sig` and `.sig.mldsa65` sidecars.
+ * `manifestBody` may be a manifest object (JSON-stringified) or a raw string, so
+ * malformed-manifest tests can supply non-JSON or shape-invalid bodies directly.
  */
 function mockManifestFetch(
   manifestBody: HeadlessReleaseManifest | string | null,
@@ -49,12 +53,22 @@ function mockManifestFetch(
     sigOk = true,
     sigStatus = 200,
     sigText = 'dummy-signature',
+    mlDsaSigOk = false,
+    mlDsaSigStatus = 404,
+    mlDsaSigText = '',
   } = opts;
   const bodyText =
     typeof manifestBody === 'string' ? manifestBody : JSON.stringify(manifestBody ?? {});
 
   return jest.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request) => {
     const href = typeof url === 'string' ? url : url instanceof URL ? url.toString() : url.url;
+    if (href.endsWith('.sig.mldsa65')) {
+      return Promise.resolve({
+        ok: mlDsaSigOk,
+        status: mlDsaSigStatus,
+        text: () => Promise.resolve(mlDsaSigText),
+      } as Response);
+    }
     if (href.endsWith('.sig')) {
       return Promise.resolve({
         ok: sigOk,
@@ -88,7 +102,7 @@ describe('downloadHeadlessRelease', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    mockVerifyManifestSignature.mockReturnValue(true);
+    mockVerifyManifestSignatureHybrid.mockReturnValue(true);
     cacheRoot = mkdtempSync(join(tmpdir(), 'nc-headless-cache-'));
   });
 
@@ -319,11 +333,67 @@ describe('downloadHeadlessRelease', () => {
 
   it('throws when the manifest signature is invalid, without trusting its checksums', async () => {
     mockManifestFetch(validManifest);
-    mockVerifyManifestSignature.mockReturnValue(false);
+    mockVerifyManifestSignatureHybrid.mockReturnValue(false);
 
     await expect(downloadHeadlessRelease(cacheRoot, '1.4.0', target)).rejects.toThrow(
       /signature verification failed/i
     );
+    expect(mockExecFileSync).not.toHaveBeenCalled();
+  });
+
+  it('verifies with the ml-dsa sidecar signature when the server publishes one', async () => {
+    mockManifestFetch(validManifest, {
+      mlDsaSigOk: true,
+      mlDsaSigStatus: 200,
+      mlDsaSigText: 'dummy-mldsa-signature',
+    });
+    mockSuccessfulDownload('fake tarball bytes');
+
+    const result = await downloadHeadlessRelease(cacheRoot, '1.4.0', target);
+
+    expect(result).toBe(join(cacheRoot, '1.4.0', 'linux-x64'));
+    expect(mockVerifyManifestSignatureHybrid).toHaveBeenCalledWith(
+      expect.any(Buffer),
+      'dummy-signature',
+      'dummy-mldsa-signature'
+    );
+  });
+
+  it('throws when an ml-dsa sidecar is present but fails verification (fail closed)', async () => {
+    mockManifestFetch(validManifest, {
+      mlDsaSigOk: true,
+      mlDsaSigStatus: 200,
+      mlDsaSigText: 'bad-mldsa-signature',
+    });
+    mockVerifyManifestSignatureHybrid.mockReturnValue(false);
+
+    await expect(downloadHeadlessRelease(cacheRoot, '1.4.0', target)).rejects.toThrow(
+      /signature verification failed/i
+    );
+    expect(mockExecFileSync).not.toHaveBeenCalled();
+  });
+
+  it('falls back to ed25519-only verification and warns when the ml-dsa sidecar is absent (404)', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockManifestFetch(validManifest); // defaults: ml-dsa sidecar 404 (absent)
+    mockSuccessfulDownload('fake tarball bytes');
+
+    const result = await downloadHeadlessRelease(cacheRoot, '1.4.0', target);
+
+    expect(result).toBe(join(cacheRoot, '1.4.0', 'linux-x64'));
+    expect(mockVerifyManifestSignatureHybrid).toHaveBeenCalledWith(
+      expect.any(Buffer),
+      'dummy-signature',
+      undefined
+    );
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/ml-dsa|post-quantum/i));
+    warnSpy.mockRestore();
+  });
+
+  it('throws when the ml-dsa sidecar fetch fails with a non-404 status (not merely absent)', async () => {
+    mockManifestFetch(validManifest, { mlDsaSigOk: false, mlDsaSigStatus: 500 });
+
+    await expect(downloadHeadlessRelease(cacheRoot, '1.4.0', target)).rejects.toThrow(/ml-dsa/i);
     expect(mockExecFileSync).not.toHaveBeenCalled();
   });
 

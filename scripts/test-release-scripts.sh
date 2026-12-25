@@ -107,6 +107,7 @@ test_upload_backup() {
   # The script uses REPO_ROOT internally — we pass it via env
   REPO_ROOT_OVERRIDE="$tmp_root" \
   LAST_UPLOAD_DIR_OVERRIDE="$tmp_root/last-upload" \
+  SKIP_HOMEBREW_CASK_UPDATE=1 \
     "$REPO_ROOT/scripts/upload-release.sh" "$version" "$server_dir/" 2>/dev/null || true
 
   # Backup dir should exist under the release dir
@@ -154,6 +155,7 @@ test_upload_backup_first_upload() {
   # Should succeed without error (graceful skip of backup)
   if REPO_ROOT_OVERRIDE="$tmp_root" \
      LAST_UPLOAD_DIR_OVERRIDE="$tmp_root/last-upload" \
+     SKIP_HOMEBREW_CASK_UPDATE=1 \
        "$REPO_ROOT/scripts/upload-release.sh" "$version" "$server_dir/" 2>/dev/null; then
     pass "first-upload: completes successfully with empty server"
   else
@@ -224,6 +226,273 @@ test_rollback_missing_manifest_files() {
       "$REPO_ROOT/scripts/rollback-release.sh" "0.0.1" "$tmp_root/server/"
 }
 
+# ─── test suite: sign-release-manifest.cjs dual (ed25519 + ml-dsa) signing ─
+
+test_sign_release_manifest() {
+  echo ""
+  echo "=== sign-release-manifest.cjs dual signing ==="
+
+  local tmp_root
+  tmp_root="$(mktemp -d)"
+  trap "rm -rf '$tmp_root'" EXIT
+
+  local manifest="$tmp_root/manifest.json"
+  echo '{"version":"9.9.9"}' > "$manifest"
+
+  local ed25519_key="$tmp_root/ed25519-private.pem"
+  local mldsa_key="$tmp_root/mldsa-private.pem"
+
+  node -e "
+    const crypto = require('crypto');
+    const fs = require('fs');
+    const { privateKey: edKey } = crypto.generateKeyPairSync('ed25519');
+    fs.writeFileSync('$ed25519_key', edKey.export({ format: 'pem', type: 'pkcs8' }));
+    const { privateKey: mlKey } = crypto.generateKeyPairSync('ml-dsa-65');
+    fs.writeFileSync('$mldsa_key', mlKey.export({ format: 'pem', type: 'pkcs8' }));
+  "
+
+  # Single-key invocation must stay byte-identical to the pre-existing (ed25519-only) behavior.
+  local single_out
+  single_out="$(node "$REPO_ROOT/scripts/sign-release-manifest.cjs" "$manifest" "$ed25519_key")"
+  local single_line_count
+  single_line_count="$(printf '%s' "$single_out" | wc -l | tr -d ' ')"
+  if [[ "$single_line_count" == "0" ]]; then
+    pass "single-key invocation: emits exactly one line (no ml-dsa line)"
+  else
+    fail "single-key invocation: emits exactly one line (got $single_line_count newlines)"
+  fi
+
+  if node -e "
+    const crypto = require('crypto');
+    const fs = require('fs');
+    const sig = Buffer.from('$single_out', 'base64');
+    const manifestBytes = fs.readFileSync('$manifest');
+    const privateKey = crypto.createPrivateKey(fs.readFileSync('$ed25519_key'));
+    const publicKey = crypto.createPublicKey(privateKey);
+    process.exit(crypto.verify(null, manifestBytes, publicKey, sig) ? 0 : 1);
+  "; then
+    pass "single-key invocation: ed25519 signature verifies"
+  else
+    fail "single-key invocation: ed25519 signature verifies"
+  fi
+
+  # Dual-key invocation: a second stdout line carries the ml-dsa signature.
+  local dual_out ed_line mldsa_line
+  dual_out="$(node "$REPO_ROOT/scripts/sign-release-manifest.cjs" "$manifest" "$ed25519_key" "$mldsa_key")"
+  ed_line="$(printf '%s' "$dual_out" | sed -n '1p')"
+  mldsa_line="$(printf '%s' "$dual_out" | sed -n '2p')"
+
+  if [[ -n "$mldsa_line" ]]; then
+    pass "dual-key invocation: emits a second (ml-dsa) line"
+  else
+    fail "dual-key invocation: emits a second (ml-dsa) line"
+  fi
+
+  if [[ "$ed_line" == "$single_out" ]]; then
+    pass "dual-key invocation: first line's ed25519 signature matches single-key output"
+  else
+    fail "dual-key invocation: first line's ed25519 signature matches single-key output"
+  fi
+
+  if node -e "
+    const crypto = require('crypto');
+    const fs = require('fs');
+    const sig = Buffer.from('$mldsa_line', 'base64');
+    const manifestBytes = fs.readFileSync('$manifest');
+    const privateKey = crypto.createPrivateKey(fs.readFileSync('$mldsa_key'));
+    const publicKey = crypto.createPublicKey(privateKey);
+    process.exit(crypto.verify(null, manifestBytes, publicKey, sig) ? 0 : 1);
+  "; then
+    pass "dual-key invocation: ml-dsa signature verifies"
+  else
+    fail "dual-key invocation: ml-dsa signature verifies"
+  fi
+}
+
+# ─── test suite: verify-release-manifest.cjs independent PASS/FAIL/SKIP report ──
+
+test_verify_release_manifest() {
+  echo ""
+  echo "=== verify-release-manifest.cjs independent signature verification ==="
+
+  local tmp_root
+  tmp_root="$(mktemp -d)"
+  trap "rm -rf '$tmp_root'" RETURN
+
+  # A fake release-signing.ts-shaped source, standing in for the real one via
+  # RELEASE_SIGNING_SOURCE_OVERRIDE, so this test can supply its own keypair rather than
+  # needing the real (outside-the-repo) production private key.
+  node -e "
+    const fs = require('fs');
+    const crypto = require('crypto');
+    const ed = crypto.generateKeyPairSync('ed25519');
+    const edPrivPem = ed.privateKey.export({ type: 'pkcs8', format: 'pem' });
+    fs.writeFileSync('$tmp_root/ed25519-key.pem', edPrivPem);
+    const edPubHex = ed.publicKey.export({ type: 'spki', format: 'der' }).subarray(12).toString('hex');
+
+    const ml = crypto.generateKeyPairSync('ml-dsa-65');
+    fs.writeFileSync('$tmp_root/mldsa-key.pem', ml.privateKey.export({ type: 'pkcs8', format: 'pem' }));
+    const mlPubHex = ml.publicKey.export({ type: 'spki', format: 'der' }).toString('hex');
+
+    fs.writeFileSync('$tmp_root/release-signing-both.ts',
+      \"const RELEASE_SIGNING_PUBLIC_KEY_HEX =\\n  '\" + edPubHex + \"';\\n\" +
+      \"const ML_DSA_SIGNING_PUBLIC_KEY_HEX = '\" + mlPubHex + \"';\\n\");
+    fs.writeFileSync('$tmp_root/release-signing-no-mldsa.ts',
+      \"const RELEASE_SIGNING_PUBLIC_KEY_HEX =\\n  '\" + edPubHex + \"';\\n\" +
+      \"const ML_DSA_SIGNING_PUBLIC_KEY_HEX = '';\\n\");
+  "
+
+  echo '{"version":"9.9.9"}' > "$tmp_root/manifest.json"
+  node "$REPO_ROOT/scripts/sign-release-manifest.cjs" "$tmp_root/manifest.json" "$tmp_root/ed25519-key.pem" "$tmp_root/mldsa-key.pem" \
+    > "$tmp_root/sign-output.tmp"
+  head -n1 "$tmp_root/sign-output.tmp" > "$tmp_root/manifest.json.sig"
+  tail -n+2 "$tmp_root/sign-output.tmp" > "$tmp_root/manifest.json.sig.mldsa65"
+  echo -n "not-a-valid-signature-at-all" | base64 > "$tmp_root/manifest.json.sig.bad"
+
+  # valid ed25519-only
+  if RELEASE_SIGNING_SOURCE_OVERRIDE="$tmp_root/release-signing-no-mldsa.ts" \
+    node "$REPO_ROOT/scripts/verify-release-manifest.cjs" "$tmp_root/manifest.json" "$tmp_root/manifest.json.sig" \
+    > "$tmp_root/out1.log" 2>&1; then
+    if grep -q "Ed25519: PASS" "$tmp_root/out1.log"; then
+      pass "reports PASS and exits 0 for a correctly-signed manifest"
+    else
+      fail "reports PASS and exits 0 for a correctly-signed manifest (missing PASS line)"
+    fi
+  else
+    fail "reports PASS and exits 0 for a correctly-signed manifest (nonzero exit)"
+  fi
+
+  # tampered signature
+  if RELEASE_SIGNING_SOURCE_OVERRIDE="$tmp_root/release-signing-no-mldsa.ts" \
+    node "$REPO_ROOT/scripts/verify-release-manifest.cjs" "$tmp_root/manifest.json" "$tmp_root/manifest.json.sig.bad" \
+    > "$tmp_root/out2.log" 2>&1; then
+    fail "reports FAIL and exits non-zero for a bad signature (exited 0)"
+  else
+    if grep -q "Ed25519: FAIL" "$tmp_root/out2.log"; then
+      pass "reports FAIL and exits non-zero for a bad signature"
+    else
+      fail "reports FAIL and exits non-zero for a bad signature (missing FAIL line)"
+    fi
+  fi
+
+  # valid ed25519 + valid ml-dsa, both configured
+  if RELEASE_SIGNING_SOURCE_OVERRIDE="$tmp_root/release-signing-both.ts" \
+    node "$REPO_ROOT/scripts/verify-release-manifest.cjs" "$tmp_root/manifest.json" "$tmp_root/manifest.json.sig" "$tmp_root/manifest.json.sig.mldsa65" \
+    > "$tmp_root/out3.log" 2>&1; then
+    if grep -q "Ed25519: PASS" "$tmp_root/out3.log" && grep -q "ML-DSA: PASS" "$tmp_root/out3.log"; then
+      pass "reports PASS for both ed25519 and ml-dsa when both are valid"
+    else
+      fail "reports PASS for both ed25519 and ml-dsa when both are valid (missing a PASS line)"
+    fi
+  else
+    fail "reports PASS for both ed25519 and ml-dsa when both are valid (nonzero exit)"
+  fi
+
+  # ml-dsa sidecar given, but no production key configured (today's real repo state)
+  if RELEASE_SIGNING_SOURCE_OVERRIDE="$tmp_root/release-signing-no-mldsa.ts" \
+    node "$REPO_ROOT/scripts/verify-release-manifest.cjs" "$tmp_root/manifest.json" "$tmp_root/manifest.json.sig" "$tmp_root/manifest.json.sig.mldsa65" \
+    > "$tmp_root/out4.log" 2>&1; then
+    if grep -q "ML-DSA: SKIP" "$tmp_root/out4.log"; then
+      pass "reports SKIP for ml-dsa (not FAIL) when no production ml-dsa key is configured yet"
+    else
+      fail "reports SKIP for ml-dsa (not FAIL) when no production ml-dsa key is configured yet (missing SKIP line)"
+    fi
+  else
+    fail "reports SKIP for ml-dsa (not FAIL) when no production ml-dsa key is configured yet (nonzero exit)"
+  fi
+
+  # missing args
+  if node "$REPO_ROOT/scripts/verify-release-manifest.cjs" > "$tmp_root/out5.log" 2>&1; then
+    fail "exits non-zero and prints usage when called with no arguments"
+  else
+    if grep -qi "usage" "$tmp_root/out5.log"; then
+      pass "exits non-zero and prints usage when called with no arguments"
+    else
+      fail "exits non-zero and prints usage when called with no arguments (missing usage message)"
+    fi
+  fi
+}
+
+# ─── test suite: generate-release-signing-key.cjs dual keypair generation ──
+
+test_generate_release_signing_key() {
+  echo ""
+  echo "=== generate-release-signing-key.cjs dual keypair generation ==="
+
+  local tmp_root
+  tmp_root="$(mktemp -d)"
+  trap "rm -rf '$tmp_root'" EXIT
+
+  local out_file="$tmp_root/output.txt"
+  node "$REPO_ROOT/scripts/generate-release-signing-key.cjs" > "$out_file"
+
+  if node -e "
+    const fs = require('fs');
+    const crypto = require('crypto');
+    const text = fs.readFileSync('$out_file', 'utf-8');
+
+    const edSection = text.split('=== ML-DSA-65 ===')[0];
+    const mlSection = text.split('=== ML-DSA-65 ===')[1];
+    if (!edSection || !mlSection) { console.error('missing === ML-DSA-65 === section marker'); process.exit(1); }
+
+    const edHexMatch = edSection.match(/Public key \(hex\)[^\n]*\n([0-9a-f]+)/);
+    const edPemMatch = edSection.match(/(-----BEGIN PRIVATE KEY-----[\s\S]*?-----END PRIVATE KEY-----)/);
+    const mlHexMatch = mlSection.match(/Public key \(hex\)[^\n]*\n([0-9a-f]+)/);
+    const mlPemMatch = mlSection.match(/(-----BEGIN PRIVATE KEY-----[\s\S]*?-----END PRIVATE KEY-----)/);
+    if (!edHexMatch || !edPemMatch || !mlHexMatch || !mlPemMatch) {
+      console.error('missing a public-key-hex or private-key-PEM block');
+      process.exit(1);
+    }
+
+    // ed25519's printed hex is the raw 32-byte key, matching release-signing.ts's
+    // publicKeyFromHex convention (strips the 12-byte SPKI DER prefix).
+    const edPub = edHexMatch[1];
+    if (Buffer.from(edPub, 'hex').length !== 32) {
+      console.error('ed25519 public key hex is not 32 raw bytes');
+      process.exit(1);
+    }
+    const edPrivateKey = crypto.createPrivateKey(edPemMatch[1]);
+    const edDerivedPublic = crypto
+      .createPublicKey(edPrivateKey)
+      .export({ type: 'spki', format: 'der' })
+      .subarray(12)
+      .toString('hex');
+    if (edDerivedPublic !== edPub) {
+      console.error('printed ed25519 public key does not match the printed private key');
+      process.exit(1);
+    }
+
+    // ml-dsa's printed hex is the full SPKI DER, matching release-signing.ts's
+    // mlDsaPublicKeyFromHex convention (no prefix-stripping, unlike ed25519).
+    const mlPub = mlHexMatch[1];
+    const mlPrivateKey = crypto.createPrivateKey(mlPemMatch[1]);
+    const mlDerivedPublic = crypto
+      .createPublicKey(mlPrivateKey)
+      .export({ type: 'spki', format: 'der' })
+      .toString('hex');
+    if (mlDerivedPublic !== mlPub) {
+      console.error('printed ml-dsa public key does not match the printed private key');
+      process.exit(1);
+    }
+
+    const message = Buffer.from('test message');
+    const edSig = crypto.sign(null, message, edPrivateKey);
+    if (!crypto.verify(null, message, crypto.createPublicKey(edPrivateKey), edSig)) {
+      console.error('ed25519 keypair does not sign/verify');
+      process.exit(1);
+    }
+    const mlSig = crypto.sign(null, message, mlPrivateKey);
+    if (!crypto.verify(null, message, crypto.createPublicKey(mlPrivateKey), mlSig)) {
+      console.error('ml-dsa keypair does not sign/verify');
+      process.exit(1);
+    }
+  "; then
+    pass "prints a valid ed25519 keypair and a valid ml-dsa-65 keypair, each usable to sign/verify"
+  else
+    fail "prints a valid ed25519 keypair and a valid ml-dsa-65 keypair, each usable to sign/verify"
+  fi
+}
+
 # ─── run all tests ─────────────────────────────────────────────────────────
 
 main() {
@@ -234,6 +503,9 @@ main() {
   test_rollback_happy_path
   test_rollback_missing_version_dir
   test_rollback_missing_manifest_files
+  test_sign_release_manifest
+  test_verify_release_manifest
+  test_generate_release_signing_key
 
   echo ""
   echo "Results: ${PASS} passed, ${FAIL} failed"
