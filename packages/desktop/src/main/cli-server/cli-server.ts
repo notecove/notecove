@@ -3776,7 +3776,13 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       // Filter to only SDs the token has access to
       const authorizedSds = allSds.filter((sd) => isSdAuthorized(request, sd.id));
 
-      return authorizedSds.map((sd) => ({ id: sd.id, name: sd.name, path: sd.path }));
+      return authorizedSds.map((sd) => ({
+        id: sd.id,
+        name: sd.name,
+        path: sd.path,
+        encrypted: !!sd.encrypted,
+        locked: !!sd.encrypted && !!handlerContext?.sdLifecycle?.isLocked(sd.id),
+      }));
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
@@ -4278,6 +4284,45 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
       const { AUTO_LOCK_STATE_KEY } = await import('../sd-auto-lock.js');
       await handlerContext.database.setState(AUTO_LOCK_STATE_KEY, String(minutes));
       return { minutes };
+    }
+  );
+
+  // App setting: opt-in to indexing encrypted-SD content in Spotlight while unlocked
+  // (de-indexed again on lock). Forced off and non-interactive in paranoid mode.
+  const SPOTLIGHT_INDEX_ENCRYPTED_STATE_KEY = 'spotlightIndexEncryptedSDs';
+
+  fastify.get('/cli/settings/spotlight-index-encrypted', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    if (denyUnlessSdAdmin(request, reply)) return;
+    const { getSelectedProfileMode } = await import('../profile-state.js');
+    const forcedOff = getSelectedProfileMode() === 'paranoid';
+    const stored = await handlerContext.database.getState(SPOTLIGHT_INDEX_ENCRYPTED_STATE_KEY);
+    return { enabled: !forcedOff && stored === 'true', forcedOff };
+  });
+
+  fastify.post<{ Body: { enabled?: unknown } }>(
+    '/cli/settings/spotlight-index-encrypted',
+    async (request, reply) => {
+      if (!handlerContext) {
+        reply.code(503).send({ error: 'Server not ready' });
+        return;
+      }
+      if (denyUnlessSdAdmin(request, reply)) return;
+      const { getSelectedProfileMode } = await import('../profile-state.js');
+      if (getSelectedProfileMode() === 'paranoid') {
+        reply.code(403).send({ error: 'This setting cannot be changed in paranoid mode' });
+        return;
+      }
+      const enabled = request.body?.enabled;
+      if (typeof enabled !== 'boolean') {
+        reply.code(400).send({ error: 'enabled must be a boolean' });
+        return;
+      }
+      await handlerContext.database.setState(SPOTLIGHT_INDEX_ENCRYPTED_STATE_KEY, String(enabled));
+      return { enabled, forcedOff: false };
     }
   );
 
@@ -8414,14 +8459,26 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
         const { item } = event;
         if (!item?.id) return null;
         try {
+          let snapshot: Record<string, unknown> | null = null;
           if (item.type === 'task') {
             const taskRepo = (handlerContext.database as SqliteDatabase).getTaskRepository();
-            return (await taskRepo.getTask(item.id)) as Record<string, unknown> | null;
-          }
-          if (item.type === 'note') {
+            snapshot = (await taskRepo.getTask(item.id)) as Record<string, unknown> | null;
+          } else if (item.type === 'note') {
             const noteRepo = (handlerContext.database as SqliteDatabase).getNoteRepository();
-            return (await noteRepo.getNote(item.id)) as Record<string, unknown> | null;
+            snapshot = (await noteRepo.getNote(item.id)) as Record<string, unknown> | null;
           }
+          if (snapshot && typeof snapshot['sdId'] === 'string') {
+            const sdId = snapshot['sdId'];
+            const allSds = await (handlerContext.database as SqliteDatabase).getAllStorageDirs();
+            const sd = allSds.find((s) => s.id === sdId);
+            const sdEncrypted = !!sd?.encrypted;
+            snapshot = {
+              ...snapshot,
+              sdEncrypted,
+              sdLocked: sdEncrypted && !!handlerContext.sdLifecycle?.isLocked(sdId),
+            };
+          }
+          return snapshot;
         } catch {
           // Best-effort: return null on any DB error
         }
