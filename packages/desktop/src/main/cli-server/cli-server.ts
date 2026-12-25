@@ -107,21 +107,27 @@ import {
   type SettingsOperationResult,
 } from './project-settings-operations';
 import { commentContentJsonFromInput, commentPlainText } from '@notecove/shared/comments';
-import { chatMessageContentJsonFromInput, chatMessageMarkdown } from '@notecove/shared/chat';
+import {
+  chatMessageContentJsonFromInput,
+  chatMessageMarkdown,
+  chatMessagePlainText,
+} from '@notecove/shared/chat';
 import type { ChatChannelCache } from '@notecove/shared';
 import {
   projectCommentThread,
   resolveCommentFields,
   withMarkdownContent,
 } from './comment-response';
-import { RevisionTagsDoc, type RevisionTag, NoteDoc } from '@shared/crdt';
+import { RevisionTagsDoc, type RevisionTag, NoteDoc, ChannelDoc } from '@shared/crdt';
 import {
   TimelineBuilder,
   computeTextDiff,
   type ActivitySession,
   type DiffResult,
+  type DiffHunk,
   type HistoryUpdate,
 } from '@notecove/shared/history';
+import { diffChars } from 'diff';
 import { getSdFileSystem } from '../storage/sd-file-system.js';
 import {
   getShardedPath,
@@ -443,6 +449,18 @@ function getItemLogsDir(sdPath: string, itemId: string, isTask: boolean): string
 }
 
 /**
+ * Get the logs directory for a chat channel using the sharded storage layout.
+ * Mirrors getItemLogsDir, but channels are a third, separately-sharded item
+ * type (baseDir 'channels' — see crdt-manager.ts's getShardedPath('channels', ...)
+ * call for live channel logs), not a note/task, so this is a distinct helper
+ * rather than widening getItemLogsDir/resolveHistoryItem's note/task union.
+ */
+function getChannelHistoryLogsDir(sdPath: string, channelId: string): string {
+  const shardedPath = getShardedPath('channels', channelId);
+  return path.join(sdPath, shardedPath.replace(/\/$/, ''), 'logs');
+}
+
+/**
  * Parse a timestamp value that may be either a numeric ms-since-epoch string
  * or an ISO 8601 date string. Returns the ms timestamp, or null if unparseable.
  */
@@ -534,6 +552,63 @@ async function buildHistoricalDoc(
     }
   }
   return doc;
+}
+
+/**
+ * Render a channel's reconstructed historical doc to a deterministic
+ * transcript string for diffing, via the given per-message/reply renderer.
+ * Not reusable with computeTextDiff (note-shaped: a ProseMirror XmlFragment)
+ * — a channel doc is a `messages` Y.Map, so this is a hand-written channel
+ * analogue, using the same ChannelDoc API the live channel code uses, with
+ * sorting borrowed from buildChannelTranscript's (SQLite-cache-based, export-
+ * only) convention so the same channel always diffs byte-identically.
+ */
+function channelDocToTranscript(
+  doc: Y.Doc,
+  channelId: string,
+  render: (entry: { content: string; contentJson?: string | null }) => string
+): string {
+  const channelDoc = new ChannelDoc(channelId, doc);
+  const messages = channelDoc
+    .getMessages()
+    .sort((a, b) => a.created - b.created || a.id.localeCompare(b.id));
+  const lines: string[] = [];
+  for (const m of messages) {
+    lines.push(`${m.authorName} (${new Date(m.created).toISOString()}):`);
+    lines.push(m.deleted ? '[deleted]' : render(m));
+    for (const r of channelDoc.getReplies(m.id)) {
+      lines.push(`  > ${r.authorName} (${new Date(r.created).toISOString()}): ${render(r)}`);
+    }
+    const reactions = channelDoc.getReactions(m.id);
+    if (reactions.length > 0) {
+      lines.push(`  (${reactions.map((reaction) => reaction.emoji).join(' ')})`);
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Compute a character-level diff between two historical states of a chat
+ * channel. See channelDocToTranscript for why this can't reuse computeTextDiff.
+ */
+function computeChannelHistoryDiff(docA: Y.Doc, docB: Y.Doc, channelId: string): DiffResult {
+  const textA = channelDocToTranscript(docA, channelId, chatMessagePlainText);
+  const textB = channelDocToTranscript(docB, channelId, chatMessagePlainText);
+  const markdownA = channelDocToTranscript(docA, channelId, chatMessageMarkdown);
+  const markdownB = channelDocToTranscript(docB, channelId, chatMessageMarkdown);
+
+  const changes = diffChars(textA, textB);
+  const hunks: DiffHunk[] = [];
+  for (const change of changes) {
+    if (change.added) {
+      hunks.push({ type: 'insert', text: change.value });
+    } else if (change.removed) {
+      hunks.push({ type: 'delete', text: change.value });
+    }
+  }
+
+  return { textA, textB, markdownA, markdownB, hunks };
 }
 
 /**
@@ -10123,6 +10198,247 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Channel history routes (list/diff/tag only — no restore/duplicate: see
+  // channel/history.ts for why those are dropped for chat channels).
+  //
+  // These don't use resolveHistoryItem/denyUnlessNotesAccess like note/task
+  // history: channels aren't in the notes/tasks tables, so they're authorized
+  // the same way the channel export route above is — fetch the channel first,
+  // then denyUnlessSdAuthorized against its sdId.
+  //
+  // They also omit the pending-updates merge step note/task history gets
+  // (getPendingHistoryUpdates): PeerPendingUpdateItemType (peer-pending-
+  // updates-repository.ts) only has 'note' | 'task' | 'folder' | 'project' —
+  // chat channels were never wired into that table at all. That's a pre-
+  // existing gap outside this task's scope; buildHistoricalDoc's
+  // pendingUpdates param is optional, so it's simply omitted here.
+  // ---------------------------------------------------------------------------
+
+  // List history sessions for a channel
+  fastify.get<{
+    Params: { channelId: string };
+  }>('/cli/channels/:channelId/history/sessions', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const { channelId } = request.params;
+    try {
+      const chatChannelRepo = (
+        handlerContext.database as SqliteDatabase
+      ).getChatChannelRepository();
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const sdPath = handlerContext.storageManager.getSDPath(channel.sdId);
+      const logsDir = getChannelHistoryLogsDir(sdPath, channelId);
+      const fsAdapter = getSdFileSystem();
+      const timelineBuilder = new TimelineBuilder(fsAdapter);
+      const sessions: ActivitySession[] = await timelineBuilder.buildTimeline(logsDir);
+      return sessions.map(toHistorySession);
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Compute diff between two history points for a channel
+  fastify.get<{
+    Params: { channelId: string };
+    Querystring: { from?: string; to?: string };
+  }>('/cli/channels/:channelId/history/diff', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const { channelId } = request.params;
+    const { from: fromStr, to: toStr } = request.query;
+    if (!fromStr || !toStr) {
+      reply.code(400).send({ error: 'Missing required query params: from, to' });
+      return;
+    }
+    const fromTs = parseTimestampParam(fromStr);
+    const toTs = parseTimestampParam(toStr);
+    if (fromTs === null || toTs === null) {
+      reply.code(400).send({ error: 'Invalid timestamp in from or to' });
+      return;
+    }
+    try {
+      const chatChannelRepo = (
+        handlerContext.database as SqliteDatabase
+      ).getChatChannelRepository();
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const sdPath = handlerContext.storageManager.getSDPath(channel.sdId);
+      const logsDir = getChannelHistoryLogsDir(sdPath, channelId);
+      const docA = await buildHistoricalDoc(logsDir, fromTs);
+      const docB = await buildHistoricalDoc(logsDir, toTs);
+      const diff: DiffResult = computeChannelHistoryDiff(docA, docB, channelId);
+      return diff;
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // List revision tags for a channel
+  fastify.get<{
+    Params: { channelId: string };
+  }>('/cli/channels/:channelId/history/tags', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const { channelId } = request.params;
+    try {
+      const chatChannelRepo = (
+        handlerContext.database as SqliteDatabase
+      ).getChatChannelRepository();
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const { crdtManager } = handlerContext;
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load CRDT doc' });
+          return;
+        }
+        const tagsDoc = new RevisionTagsDoc(channelDoc);
+        const tags: RevisionTag[] = tagsDoc.getTags();
+        return tags.map(toHistoryTag);
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Add a revision tag to a channel
+  assertMutatingEndpointInRegistry('POST', '/cli/channels/:channelId/history/tags');
+  fastify.post<{
+    Params: { channelId: string };
+    Body: { name: string; at?: number };
+  }>('/cli/channels/:channelId/history/tags', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const { channelId } = request.params;
+    const { name, at: atTs } = request.body;
+    if (!name) {
+      reply.code(400).send({ error: 'name is required' });
+      return;
+    }
+    try {
+      const chatChannelRepo = (
+        handlerContext.database as SqliteDatabase
+      ).getChatChannelRepository();
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const { crdtManager, storageManager } = handlerContext;
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      let tagId: string;
+      let tags: RevisionTag[];
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load CRDT doc' });
+          return;
+        }
+
+        let stateVector: Uint8Array;
+        if (atTs !== undefined) {
+          const sdPath = storageManager.getSDPath(channel.sdId);
+          const logsDir = getChannelHistoryLogsDir(sdPath, channelId);
+          const historicalDoc = await buildHistoricalDoc(logsDir, atTs);
+          stateVector = Y.encodeStateVector(historicalDoc);
+        } else {
+          stateVector = Y.encodeStateVector(channelDoc.doc);
+        }
+
+        const tagsDoc = new RevisionTagsDoc(channelDoc);
+        tagId = tagsDoc.createTag(name, stateVector, atTs);
+        tags = tagsDoc.getTags();
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+      const created = tags.find((t) => t.id === tagId);
+      reply.code(201).send(created ?? { id: tagId, name, createdAt: Date.now() });
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
+      return;
+    }
+  });
+
+  // Remove a revision tag from a channel by ID
+  assertMutatingEndpointInRegistry('DELETE', '/cli/channels/:channelId/history/tags/:tagId');
+  fastify.delete<{
+    Params: { channelId: string; tagId: string };
+  }>('/cli/channels/:channelId/history/tags/:tagId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+    const { channelId, tagId } = request.params;
+    try {
+      const chatChannelRepo = (
+        handlerContext.database as SqliteDatabase
+      ).getChatChannelRepository();
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const { crdtManager } = handlerContext;
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load CRDT doc' });
+          return;
+        }
+        const tagsDoc = new RevisionTagsDoc(channelDoc);
+        try {
+          tagsDoc.deleteTag(tagId);
+        } catch {
+          reply.code(404).send({ error: `Tag not found: ${tagId}` });
+          return;
+        }
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+      return { success: true };
+    } catch (error: unknown) {
+      reply.code(500).send({ error: error instanceof Error ? error.message : String(error) });
       return;
     }
   });

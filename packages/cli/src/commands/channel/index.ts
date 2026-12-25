@@ -12,6 +12,7 @@ import { purgeCommand } from './purge.js';
 import { editMessageCommand } from './edit-message.js';
 import { deleteMessageCommand } from './delete-message.js';
 import { exportCommand } from './export.js';
+import { createChannelHistoryCommand } from './history.js';
 
 export const channelCommand = new Command('channel')
   .description('Chat channel operations')
@@ -27,4 +28,5 @@ export const channelCommand = new Command('channel')
   .addCommand(purgeCommand)
   .addCommand(editMessageCommand)
   .addCommand(deleteMessageCommand)
-  .addCommand(exportCommand);
+  .addCommand(exportCommand)
+  .addCommand(createChannelHistoryCommand());

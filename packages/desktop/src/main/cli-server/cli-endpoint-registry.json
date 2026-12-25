@@ -262,5 +262,17 @@
     "path": "/cli/channels/:channelId/messages/:messageId",
     "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
     "description": "Soft-delete a message in a chat channel"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/channels/:channelId/history/tags",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Create history tag on chat channel"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/channels/:channelId/history/tags/:tagId",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Delete history tag from chat channel"
   }
 ]

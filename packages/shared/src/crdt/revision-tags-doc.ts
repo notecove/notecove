@@ -8,7 +8,6 @@
  */
 
 import * as Y from 'yjs';
-import type { NoteDoc } from './note-doc.js';
 import { generateBase32Id } from '../utils/id-generation.js';
 
 export interface RevisionTag {
@@ -25,8 +24,13 @@ const MAP_KEY = 'revisionTags';
 export class RevisionTagsDoc {
   private readonly tagsMap: Y.Map<Y.Map<unknown>>;
 
-  constructor(noteDoc: NoteDoc) {
-    this.tagsMap = noteDoc.doc.getMap(MAP_KEY);
+  /**
+   * Takes any CRDT doc wrapper exposing `.doc` (NoteDoc, ChannelDoc, ...) —
+   * tags are just a Y.Map on the underlying Y.Doc, so this has no reason to
+   * be note-specific.
+   */
+  constructor(itemDoc: { doc: Y.Doc }) {
+    this.tagsMap = itemDoc.doc.getMap(MAP_KEY);
   }
 
   createTag(name: string, stateVector: Uint8Array, historyTimestamp?: number): string {

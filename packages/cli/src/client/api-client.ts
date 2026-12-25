@@ -663,6 +663,39 @@ export class APIClient {
     );
   }
 
+  // Channel history operations (list/diff/tag only — no restore/duplicate:
+  // see channel/history.ts for why those are dropped for chat channels)
+  async getChannelHistorySessions(channelId: string): Promise<HistorySession[]> {
+    return this.request('GET', `/cli/channels/${channelId}/history/sessions`);
+  }
+
+  async getChannelHistoryDiff(
+    channelId: string,
+    from: number | string,
+    to: number | string
+  ): Promise<HistoryDiffResponse> {
+    return this.request('GET', `/cli/channels/${channelId}/history/diff?from=${from}&to=${to}`);
+  }
+
+  async getChannelHistoryTags(channelId: string): Promise<HistoryTag[]> {
+    return this.request('GET', `/cli/channels/${channelId}/history/tags`);
+  }
+
+  async addChannelHistoryTag(
+    channelId: string,
+    name: string,
+    at?: number | string
+  ): Promise<{ id: string; name: string }> {
+    return this.request('POST', `/cli/channels/${channelId}/history/tags`, {
+      name,
+      ...(at !== undefined && { at }),
+    });
+  }
+
+  async removeChannelHistoryTag(channelId: string, tagId: string): Promise<{ success: boolean }> {
+    return this.request('DELETE', `/cli/channels/${channelId}/history/tags/${tagId}`);
+  }
+
   async getChildTasks(taskId: string): Promise<TaskResponse[]> {
     return this.request<TaskResponse[]>('GET', `/cli/tasks/${taskId}/children`);
   }
