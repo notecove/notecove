@@ -1,7 +1,7 @@
 name: NoteCoveMac
 options:
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "15.0"
   createIntermediateGroups: true
   xcodeVersion: "16"
 
@@ -16,7 +16,7 @@ targets:
   NoteCoveMacShortcuts:
     type: application
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "15.0"
     sources:
       - NoteCoveMacShortcuts/Sources
     entitlements:
@@ -39,7 +39,7 @@ targets:
         SWIFT_VERSION: "5.9"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 29MP97KQH3
-        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_TESTABILITY: YES
     dependencies:
@@ -48,7 +48,7 @@ targets:
   NoteCoveShareExtension:
     type: app-extension
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "15.0"
     sources:
       - NoteCoveShareExtension/Sources
     entitlements:
@@ -74,7 +74,7 @@ targets:
         SWIFT_VERSION: "5.9"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: 29MP97KQH3
-        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
         ENABLE_HARDENED_RUNTIME: YES
     dependencies:
       - package: GRDB
@@ -82,7 +82,7 @@ targets:
   NoteCoveMacShortcutsTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "15.0"
     sources:
       - NoteCoveMacShortcutsTests/Sources
     dependencies:
@@ -90,7 +90,7 @@ targets:
       - package: NoteCoveIntents
     settings:
       base:
-        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
         DEVELOPMENT_TEAM: 29MP97KQH3
         SWIFT_VERSION: "5.9"
         GENERATE_INFOPLIST_FILE: YES

@@ -4,7 +4,7 @@ import Network
 /// HTTP/1.1 transport over a Unix domain socket using Network.framework.
 /// URLSession does NOT support Unix domain sockets on macOS — this uses NWConnection directly.
 public final class NWConnectionTransport: HTTPTransport, @unchecked Sendable {
-    private let socketPath: String
+    let socketPath: String
 
     public init(socketPath: String) {
         self.socketPath = socketPath
