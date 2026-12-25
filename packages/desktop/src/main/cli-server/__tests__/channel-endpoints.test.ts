@@ -21,10 +21,19 @@ jest.mock('../../sync-note-indexes.js', () => ({
   syncNoteIndexes: jest.fn().mockResolvedValue(undefined),
 }));
 
+// permanentlyDeleteChannel is already exhaustively unit-tested in
+// chat-channel-handlers.test.ts; the purge route test below only needs to
+// verify the route calls it and maps its errors to the right HTTP status.
+jest.mock('../../ipc/handlers/chat-channel-handlers.js', () => ({
+  permanentlyDeleteChannel: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { createCLIServer, setCLIServerContext } from '../cli-server.js';
+import { permanentlyDeleteChannel } from '../../ipc/handlers/chat-channel-handlers.js';
 import type { HandlerContext } from '../../ipc/handlers/types.js';
 import type { FastifyInstance } from 'fastify';
 import { testSocketPath } from './test-socket-path';
+import * as Y from 'yjs';
 
 const AUTH_HEADER = 'Bearer test-secret';
 const SD_ID = 'sd-channel-1';
@@ -71,7 +80,20 @@ function makeMessageCache(overrides: Record<string, unknown> = {}) {
  * simulates the SQL cache that list/show routes read from.
  */
 function buildMockContext() {
-  let capturedMetadata: Record<string, unknown> | null = null;
+  // Seeded so delete/restore/purge/edit-message routes (which read metadata
+  // without calling initialize() first, mirroring production where the
+  // channel already exists) have something sensible to mutate.
+  let capturedMetadata: Record<string, unknown> | null = {
+    id: CHANNEL_ID,
+    sdId: SD_ID,
+    name: 'general',
+    participants: ['alice', 'bob'],
+    pinnedLinkId: null,
+    deleted: false,
+    purged: false,
+    created: 1000,
+    modified: 1000,
+  };
   // Seeded with MESSAGE_ID so addReply/addReaction against it succeed by
   // default, mirroring production: a message the SQL cache already knows
   // about was necessarily added to the live doc first.
@@ -127,6 +149,50 @@ function buildMockContext() {
     getReactions: jest
       .fn()
       .mockImplementation((messageId: string) => reactionsByMessage.get(messageId) ?? []),
+    deleteChannel: jest.fn().mockImplementation(() => {
+      capturedMetadata = { ...capturedMetadata, deleted: true, modified: Date.now() };
+    }),
+    restoreChannel: jest.fn().mockImplementation(() => {
+      if (capturedMetadata?.['purged'] === true) {
+        throw new Error('Cannot restore a purged channel');
+      }
+      capturedMetadata = { ...capturedMetadata, deleted: false, modified: Date.now() };
+    }),
+    purgeChannel: jest.fn().mockImplementation(() => {
+      capturedMetadata = {
+        ...capturedMetadata,
+        purged: true,
+        deleted: true,
+        modified: Date.now(),
+      };
+    }),
+    editMessage: jest
+      .fn()
+      .mockImplementation((messageId: string, edit: Record<string, unknown>) => {
+        const existing = messages.get(messageId);
+        if (!existing) {
+          throw new Error(`Message ${messageId} not found`);
+        }
+        messages.set(messageId, {
+          ...existing,
+          ...edit,
+          editedAt: Date.now(),
+          modified: Date.now(),
+        });
+      }),
+    deleteMessage: jest.fn().mockImplementation((messageId: string) => {
+      const existing = messages.get(messageId);
+      if (!existing) {
+        throw new Error(`Message ${messageId} not found`);
+      }
+      messages.set(messageId, {
+        ...existing,
+        deleted: true,
+        deletedAt: Date.now(),
+        modified: Date.now(),
+      });
+    }),
+    doc: new Y.Doc(),
   };
 
   const chatChannelRepo = {
@@ -155,11 +221,19 @@ function buildMockContext() {
     loadChannel: jest.fn().mockResolvedValue(undefined),
     getChannelDoc: jest.fn().mockReturnValue(channelDoc),
     unloadChannel: jest.fn().mockResolvedValue(undefined),
+    reloadChannel: jest.fn().mockResolvedValue(undefined),
+  };
+
+  // Not stale by default: an empty disk doc merges into any live doc without
+  // changing it, so isLiveDocStale's liveDocMissesDiskState comparison is false.
+  const storageManager = {
+    readDiskState: jest.fn().mockImplementation(() => Promise.resolve(new Y.Doc())),
   };
 
   const ctx = {
     database,
     crdtManager,
+    storageManager,
     broadcastToAll: jest.fn(),
     logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn() },
     profileId: 'profile-1',
@@ -178,6 +252,17 @@ const post = (server: FastifyInstance, url: string, payload: unknown) =>
 
 const get = (server: FastifyInstance, url: string) =>
   server.inject({ method: 'GET', url, headers: { authorization: AUTH_HEADER } });
+
+const del = (server: FastifyInstance, url: string) =>
+  server.inject({ method: 'DELETE', url, headers: { authorization: AUTH_HEADER } });
+
+const patch = (server: FastifyInstance, url: string, payload: unknown) =>
+  server.inject({
+    method: 'PATCH',
+    url,
+    headers: { authorization: AUTH_HEADER, 'content-type': 'application/json' },
+    payload: payload as object,
+  });
 
 describe('chat channel CLI routes', () => {
   let server: FastifyInstance;
@@ -520,6 +605,188 @@ describe('chat channel CLI routes', () => {
         {}
       );
       expect(res.statusCode).toBe(400);
+    });
+  });
+
+  describe('DELETE /cli/channels/:channelId', () => {
+    it('soft-deletes a channel', async () => {
+      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      setCLIServerContext(ctx);
+
+      const res = await del(server, `/cli/channels/${CHANNEL_ID}`);
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.success).toBe(true);
+      expect(body.channel).toMatchObject({ deleted: true });
+      expect(channelDoc.deleteChannel).toHaveBeenCalled();
+      expect(chatChannelRepo.upsertChannel).toHaveBeenCalled();
+    });
+
+    it('returns 404 for an unknown channel', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getChannel.mockResolvedValue(null);
+      setCLIServerContext(ctx);
+
+      const res = await del(server, `/cli/channels/does-not-exist`);
+      expect(res.statusCode).toBe(404);
+    });
+  });
+
+  describe('POST /cli/channels/:channelId/restore', () => {
+    it('restores a soft-deleted channel', async () => {
+      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/${CHANNEL_ID}/restore`, {});
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.success).toBe(true);
+      expect(body.channel).toMatchObject({ deleted: false });
+      expect(channelDoc.restoreChannel).toHaveBeenCalled();
+      expect(chatChannelRepo.upsertChannel).toHaveBeenCalled();
+    });
+
+    it('returns 422 when restoring a purged channel', async () => {
+      const { ctx, channelDoc } = buildMockContext();
+      channelDoc.restoreChannel.mockImplementation(() => {
+        throw new Error('Cannot restore a purged channel');
+      });
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/${CHANNEL_ID}/restore`, {});
+      expect(res.statusCode).toBe(422);
+    });
+
+    it('returns 404 for an unknown channel', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getChannel.mockResolvedValue(null);
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/does-not-exist/restore`, {});
+      expect(res.statusCode).toBe(404);
+    });
+  });
+
+  describe('POST /cli/channels/:channelId/purge', () => {
+    it('permanently deletes a channel', async () => {
+      const { ctx } = buildMockContext();
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/${CHANNEL_ID}/purge`, {});
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.success).toBe(true);
+      expect(permanentlyDeleteChannel).toHaveBeenCalledWith(expect.anything(), CHANNEL_ID);
+    });
+
+    it('returns 422 when the channel is not soft-deleted', async () => {
+      const { ctx } = buildMockContext();
+      (permanentlyDeleteChannel as jest.Mock).mockRejectedValueOnce(
+        new Error(`Channel ${CHANNEL_ID} must be soft-deleted before permanent delete`)
+      );
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/${CHANNEL_ID}/purge`, {});
+      expect(res.statusCode).toBe(422);
+    });
+
+    it('returns 404 for an unknown channel', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getChannel.mockResolvedValue(null);
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/does-not-exist/purge`, {});
+      expect(res.statusCode).toBe(404);
+    });
+  });
+
+  describe('PATCH /cli/channels/:channelId/messages/:messageId', () => {
+    it('edits a message', async () => {
+      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      setCLIServerContext(ctx);
+
+      const res = await patch(server, `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}`, {
+        content: 'edited content',
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.success).toBe(true);
+      expect(channelDoc.editMessage).toHaveBeenCalledWith(
+        MESSAGE_ID,
+        expect.objectContaining({ contentJson: expect.any(String) })
+      );
+      expect(chatChannelRepo.upsertMessage).toHaveBeenCalled();
+    });
+
+    it('reloads from disk when the live doc is stale', async () => {
+      const { ctx, channelDoc, crdtManager } = buildMockContext();
+      // A disk doc with real content forces liveDocMissesDiskState to see a
+      // difference, taking the generalized Stale-State Guard's 'channel'
+      // branch: reloadChannel() instead of reloadNote(), and re-fetching the
+      // merged doc via getChannelDoc(...)?.doc instead of getDocument(...).
+      const diskDoc = new Y.Doc();
+      diskDoc.getMap('metadata').set('marker', 'disk-only-change');
+      (
+        ctx.storageManager as unknown as { readDiskState: jest.Mock }
+      ).readDiskState.mockImplementation(() => Promise.resolve(diskDoc));
+      setCLIServerContext(ctx);
+
+      const res = await patch(server, `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}`, {
+        content: 'edited content',
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(crdtManager.reloadChannel).toHaveBeenCalledWith(CHANNEL_ID, SD_ID);
+      expect(channelDoc.editMessage).toHaveBeenCalled();
+    });
+
+    it('returns 404 for an unknown message', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getMessage.mockResolvedValue(null);
+      setCLIServerContext(ctx);
+
+      const res = await patch(server, `/cli/channels/${CHANNEL_ID}/messages/does-not-exist`, {
+        content: 'edited content',
+      });
+      expect(res.statusCode).toBe(404);
+    });
+
+    it('rejects empty content with 400', async () => {
+      const { ctx } = buildMockContext();
+      setCLIServerContext(ctx);
+
+      const res = await patch(server, `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}`, {
+        content: '',
+      });
+      expect(res.statusCode).toBe(400);
+    });
+  });
+
+  describe('DELETE /cli/channels/:channelId/messages/:messageId', () => {
+    it('soft-deletes a message', async () => {
+      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      setCLIServerContext(ctx);
+
+      const res = await del(server, `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}`);
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.success).toBe(true);
+      expect(channelDoc.deleteMessage).toHaveBeenCalledWith(MESSAGE_ID);
+      expect(chatChannelRepo.upsertMessage).toHaveBeenCalled();
+    });
+
+    it('returns 404 for an unknown message', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getMessage.mockResolvedValue(null);
+      setCLIServerContext(ctx);
+
+      const res = await del(server, `/cli/channels/${CHANNEL_ID}/messages/does-not-exist`);
+      expect(res.statusCode).toBe(404);
     });
   });
 });

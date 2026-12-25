@@ -107,7 +107,7 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
       getDocument: jest.fn((): Y.Doc | undefined => currentDoc),
       unloadNote: jest.fn().mockResolvedValue(undefined),
       reloadNote: jest.fn(async (itemId: string) => {
-        const diskDoc = await storageManager.readDiskState('sd-1', itemId, false);
+        const diskDoc = await storageManager.readDiskState('sd-1', itemId, 'note');
         Y.applyUpdate(currentDoc, Y.encodeStateAsUpdate(diskDoc));
         diskDoc.destroy();
       }),
@@ -241,9 +241,9 @@ describe('PATCH /cli/notes/:noteId — stale live doc guard', () => {
     storageManager.readDiskState = (async (
       sdId: string,
       itemId: string,
-      isTask: boolean
+      itemKind: 'note' | 'task' | 'channel'
     ): Promise<Y.Doc> => {
-      const result = await originalReadDiskState(sdId, itemId, isTask);
+      const result = await originalReadDiskState(sdId, itemId, itemKind);
       // Simulate the context disappearing mid-flight (e.g. server shutting down)
       // while isLiveDocStale() is awaiting the disk read — before resolveLiveDocForEdit
       // re-checks handlerContext to attempt the merge.

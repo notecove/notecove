@@ -232,5 +232,35 @@
     "path": "/cli/channels/:channelId/messages/:messageId/reactions",
     "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
     "description": "React to a message in a chat channel"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/channels/:channelId",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Soft-delete a chat channel"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/channels/:channelId/restore",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Restore a soft-deleted chat channel"
+  },
+  {
+    "method": "POST",
+    "path": "/cli/channels/:channelId/purge",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Permanently delete a chat channel"
+  },
+  {
+    "method": "PATCH",
+    "path": "/cli/channels/:channelId/messages/:messageId",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Edit a message in a chat channel"
+  },
+  {
+    "method": "DELETE",
+    "path": "/cli/channels/:channelId/messages/:messageId",
+    "crossMachineTestFile": "cli-chat-channel-sync.spec.ts",
+    "description": "Soft-delete a message in a chat channel"
   }
 ]

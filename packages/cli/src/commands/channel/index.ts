@@ -6,6 +6,11 @@ import { postCommand } from './post.js';
 import { messagesCommand } from './messages.js';
 import { replyCommand } from './reply.js';
 import { reactCommand } from './react.js';
+import { deleteCommand } from './delete.js';
+import { restoreCommand } from './restore.js';
+import { purgeCommand } from './purge.js';
+import { editMessageCommand } from './edit-message.js';
+import { deleteMessageCommand } from './delete-message.js';
 
 export const channelCommand = new Command('channel')
   .description('Chat channel operations')
@@ -15,4 +20,9 @@ export const channelCommand = new Command('channel')
   .addCommand(postCommand)
   .addCommand(messagesCommand)
   .addCommand(replyCommand)
-  .addCommand(reactCommand);
+  .addCommand(reactCommand)
+  .addCommand(deleteCommand)
+  .addCommand(restoreCommand)
+  .addCommand(purgeCommand)
+  .addCommand(editMessageCommand)
+  .addCommand(deleteMessageCommand);

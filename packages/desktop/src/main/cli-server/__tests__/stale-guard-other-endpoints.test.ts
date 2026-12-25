@@ -123,8 +123,8 @@ describe('stale live doc guard on other content-rewriting endpoints', () => {
       getDocument: jest.fn(() => currentDoc),
       unloadNote: jest.fn().mockResolvedValue(undefined),
       reloadNote: jest.fn(async (itemId: string) => {
-        const isTask = itemId === TASK_ID;
-        const diskDoc = await storageManager.readDiskState('sd-1', itemId, isTask);
+        const itemKind = itemId === TASK_ID ? 'task' : 'note';
+        const diskDoc = await storageManager.readDiskState('sd-1', itemId, itemKind);
         Y.applyUpdate(currentDoc, Y.encodeStateAsUpdate(diskDoc));
         diskDoc.destroy();
       }),

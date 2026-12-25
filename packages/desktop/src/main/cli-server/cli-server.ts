@@ -37,6 +37,7 @@ import {
   collectCrdtLinkItems,
   rewriteTaskLinksInCrdts,
 } from '../ipc/handlers/task-handlers.js';
+import { permanentlyDeleteChannel } from '../ipc/handlers/chat-channel-handlers.js';
 import { CrdtMigrationService } from '../services/crdt-migration-service.js';
 import { rewriteTaskReferencesForMove } from '../utils/task-reference-rewriter.js';
 import { rewriteWikilinksForMove } from '../utils/note-move-helpers.js';
@@ -547,12 +548,12 @@ async function buildHistoricalDoc(
 async function isLiveDocStale(
   itemId: string,
   sdId: string,
-  isTask: boolean,
+  itemKind: 'note' | 'task' | 'channel',
   liveDoc: Y.Doc
 ): Promise<boolean> {
   if (!handlerContext) return true;
   try {
-    const diskDoc = await handlerContext.storageManager.readDiskState(sdId, itemId, isTask);
+    const diskDoc = await handlerContext.storageManager.readDiskState(sdId, itemId, itemKind);
     try {
       return liveDocMissesDiskState(liveDoc, diskDoc);
     } finally {
@@ -582,7 +583,7 @@ function isTransientReloadError(err: unknown): boolean {
 }
 
 /** The 409 body/status used when a live doc is behind the log files on disk and the merge itself failed. */
-function staleDocRefusal(kind: 'note' | 'task', itemId: string): ResolveLiveDocResult {
+function staleDocRefusal(kind: 'note' | 'task' | 'channel', itemId: string): ResolveLiveDocResult {
   return {
     ok: false,
     status: 409,
@@ -618,17 +619,21 @@ type ResolveLiveDocResult =
 async function resolveLiveDocForEdit(
   itemId: string,
   sdId: string,
-  isTask: boolean,
+  itemKind: 'note' | 'task' | 'channel',
   doc: Y.Doc
 ): Promise<ResolveLiveDocResult> {
-  if (!(await isLiveDocStale(itemId, sdId, isTask, doc))) {
+  if (!(await isLiveDocStale(itemId, sdId, itemKind, doc))) {
     return { ok: true, doc };
   }
   if (!handlerContext) {
-    return staleDocRefusal(isTask ? 'task' : 'note', itemId);
+    return staleDocRefusal(itemKind, itemId);
   }
   try {
-    await handlerContext.crdtManager.reloadNote(itemId);
+    if (itemKind === 'channel') {
+      await handlerContext.crdtManager.reloadChannel(itemId, sdId);
+    } else {
+      await handlerContext.crdtManager.reloadNote(itemId);
+    }
   } catch (err) {
     if (isTransientReloadError(err)) {
       console.warn(
@@ -641,11 +646,14 @@ async function resolveLiveDocForEdit(
         err
       );
     }
-    return staleDocRefusal(isTask ? 'task' : 'note', itemId);
+    return staleDocRefusal(itemKind, itemId);
   }
-  const mergedDoc = handlerContext.crdtManager.getDocument(itemId);
+  const mergedDoc =
+    itemKind === 'channel'
+      ? handlerContext.crdtManager.getChannelDoc(itemId)?.doc
+      : handlerContext.crdtManager.getDocument(itemId);
   if (!mergedDoc) {
-    return staleDocRefusal(isTask ? 'task' : 'note', itemId);
+    return staleDocRefusal(itemKind, itemId);
   }
   return { ok: true, doc: mergedDoc };
 }
@@ -2589,7 +2597,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           return;
         }
 
-        const resolved = await resolveLiveDocForEdit(taskId, task.sdId, true, doc);
+        const resolved = await resolveLiveDocForEdit(taskId, task.sdId, 'task', doc);
         if (!resolved.ok) {
           reply.code(resolved.status).send(resolved.body);
           return;
@@ -6315,7 +6323,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           let doc = crdtManager.getDocument(noteId);
 
           if (doc) {
-            const resolved = await resolveLiveDocForEdit(noteId, note.sdId, false, doc);
+            const resolved = await resolveLiveDocForEdit(noteId, note.sdId, 'note', doc);
             if (!resolved.ok) {
               reply.code(resolved.status).send(resolved.body);
               return;
@@ -6865,7 +6873,12 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           reply.code(500).send({ error: 'Failed to load live doc' });
           return;
         }
-        const resolved = await resolveLiveDocForEdit(noteId, item.sdId, item.isTask, currentDoc);
+        const resolved = await resolveLiveDocForEdit(
+          noteId,
+          item.sdId,
+          item.isTask ? 'task' : 'note',
+          currentDoc
+        );
         if (!resolved.ok) {
           reply.code(resolved.status).send(resolved.body);
           return;
@@ -10122,6 +10135,374 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           success: true,
           reactionId,
           reaction: createdReaction ?? null,
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Soft-delete a chat channel
+  assertMutatingEndpointInRegistry('DELETE', '/cli/channels/:channelId');
+  fastify.delete<{
+    Params: { channelId: string };
+  }>('/cli/channels/:channelId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId } = request.params;
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load channel document' });
+          return;
+        }
+
+        channelDoc.deleteChannel();
+        const metadata = channelDoc.getMetadata();
+        if (!metadata) {
+          reply.code(500).send({ error: 'Failed to read channel document' });
+          return;
+        }
+
+        await chatChannelRepo.upsertChannel({
+          id: metadata.id,
+          sdId: metadata.sdId,
+          name: metadata.name,
+          participantsJson: JSON.stringify(metadata.participants),
+          pinnedLinkId: metadata.pinnedLinkId,
+          deleted: metadata.deleted,
+          purged: metadata.purged,
+          created: metadata.created,
+          modified: metadata.modified,
+        });
+
+        broadcastToAll('channel.deleted', { channelId, sdId: channel.sdId });
+
+        return {
+          success: true,
+          channel: toChannelResponse(metadata),
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Restore a soft-deleted chat channel
+  assertMutatingEndpointInRegistry('POST', '/cli/channels/:channelId/restore');
+  fastify.post<{
+    Params: { channelId: string };
+  }>('/cli/channels/:channelId/restore', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId } = request.params;
+
+    try {
+      const { database, crdtManager, broadcastToAll } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load channel document' });
+          return;
+        }
+
+        try {
+          channelDoc.restoreChannel();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (msg.toLowerCase().includes('purged')) {
+            reply.code(422).send({ error: msg });
+            return;
+          }
+          throw err;
+        }
+
+        const metadata = channelDoc.getMetadata();
+        if (!metadata) {
+          reply.code(500).send({ error: 'Failed to read channel document' });
+          return;
+        }
+
+        await chatChannelRepo.upsertChannel({
+          id: metadata.id,
+          sdId: metadata.sdId,
+          name: metadata.name,
+          participantsJson: JSON.stringify(metadata.participants),
+          pinnedLinkId: metadata.pinnedLinkId,
+          deleted: metadata.deleted,
+          purged: metadata.purged,
+          created: metadata.created,
+          modified: metadata.modified,
+        });
+
+        broadcastToAll('channel.restored', { channelId, sdId: channel.sdId });
+
+        return {
+          success: true,
+          channel: toChannelResponse(metadata),
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Permanently delete a chat channel
+  assertMutatingEndpointInRegistry('POST', '/cli/channels/:channelId/purge');
+  fastify.post<{
+    Params: { channelId: string };
+  }>('/cli/channels/:channelId/purge', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId } = request.params;
+
+    try {
+      const { database } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      try {
+        await permanentlyDeleteChannel(handlerContext, channelId);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.toLowerCase().includes('must be soft-deleted')) {
+          reply.code(422).send({ error: msg });
+          return;
+        }
+        throw err;
+      }
+
+      return { success: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Edit a message in a chat channel
+  assertMutatingEndpointInRegistry('PATCH', '/cli/channels/:channelId/messages/:messageId');
+  fastify.patch<{
+    Params: { channelId: string; messageId: string };
+    Body: { content: string; format?: string };
+  }>('/cli/channels/:channelId/messages/:messageId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId, messageId } = request.params;
+    const { content, format } = request.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      reply.code(400).send({ error: 'Message content is required' });
+      return;
+    }
+    const parsedContent = parseChatMessageInput(content, format);
+    if (!parsedContent.ok) {
+      reply.code(400).send({ error: parsedContent.error });
+      return;
+    }
+
+    try {
+      const { database, crdtManager } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        reply.code(404).send({ error: 'Message not found' });
+        return;
+      }
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load channel document' });
+          return;
+        }
+
+        const resolved = await resolveLiveDocForEdit(
+          channelId,
+          channel.sdId,
+          'channel',
+          channelDoc.doc
+        );
+        if (!resolved.ok) {
+          reply.code(resolved.status).send(resolved.body);
+          return;
+        }
+
+        channelDoc.editMessage(messageId, {
+          content: '',
+          contentJson: parsedContent.contentJson,
+        });
+
+        const updatedMessage = channelDoc.getMessage(messageId);
+        if (updatedMessage) {
+          await chatChannelRepo.upsertMessage({
+            id: updatedMessage.id,
+            channelId: updatedMessage.channelId,
+            authorId: updatedMessage.authorId,
+            authorName: updatedMessage.authorName,
+            authorHandle: updatedMessage.authorHandle,
+            content: updatedMessage.content,
+            contentJson: updatedMessage.contentJson ?? null,
+            created: updatedMessage.created,
+            modified: updatedMessage.modified,
+            editedAt: updatedMessage.editedAt ?? null,
+            deleted: updatedMessage.deleted,
+            deletedAt: updatedMessage.deletedAt ?? null,
+          });
+        }
+
+        const replies = await chatChannelRepo.getRepliesForMessage(messageId);
+        const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
+
+        return {
+          success: true,
+          message: updatedMessage ? toMessageResponse(updatedMessage, replies, reactions) : null,
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      reply.code(500).send({ error: message });
+      return;
+    }
+  });
+
+  // Soft-delete a message in a chat channel
+  assertMutatingEndpointInRegistry('DELETE', '/cli/channels/:channelId/messages/:messageId');
+  fastify.delete<{
+    Params: { channelId: string; messageId: string };
+  }>('/cli/channels/:channelId/messages/:messageId', async (request, reply) => {
+    if (!handlerContext) {
+      reply.code(503).send({ error: 'Server not ready' });
+      return;
+    }
+
+    const { channelId, messageId } = request.params;
+
+    try {
+      const { database, crdtManager } = handlerContext;
+      const db = database as SqliteDatabase;
+      const chatChannelRepo = db.getChatChannelRepository();
+
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        reply.code(404).send({ error: 'Channel not found' });
+        return;
+      }
+
+      if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        reply.code(404).send({ error: 'Message not found' });
+        return;
+      }
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          reply.code(500).send({ error: 'Failed to load channel document' });
+          return;
+        }
+
+        channelDoc.deleteMessage(messageId);
+
+        const updatedMessage = channelDoc.getMessage(messageId);
+        if (updatedMessage) {
+          await chatChannelRepo.upsertMessage({
+            id: updatedMessage.id,
+            channelId: updatedMessage.channelId,
+            authorId: updatedMessage.authorId,
+            authorName: updatedMessage.authorName,
+            authorHandle: updatedMessage.authorHandle,
+            content: updatedMessage.content,
+            contentJson: updatedMessage.contentJson ?? null,
+            created: updatedMessage.created,
+            modified: updatedMessage.modified,
+            editedAt: updatedMessage.editedAt ?? null,
+            deleted: updatedMessage.deleted,
+            deletedAt: updatedMessage.deletedAt ?? null,
+          });
+        }
+
+        const replies = await chatChannelRepo.getRepliesForMessage(messageId);
+        const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
+
+        return {
+          success: true,
+          message: updatedMessage ? toMessageResponse(updatedMessage, replies, reactions) : null,
         };
       } finally {
         await crdtManager.unloadChannel(channelId);

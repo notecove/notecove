@@ -563,8 +563,17 @@ export class AppendLogManager {
    * the DB cache, which is what may be wrong when a live doc is stale.
    * The caller owns (and should destroy) the returned doc.
    */
-  async readDiskState(sdId: string, itemId: string, isTask: boolean): Promise<Y.Doc> {
-    const paths = isTask ? this.getTaskPaths(sdId, itemId) : this.getNotePaths(sdId, itemId);
+  async readDiskState(
+    sdId: string,
+    itemId: string,
+    itemKind: 'note' | 'task' | 'channel'
+  ): Promise<Y.Doc> {
+    const paths =
+      itemKind === 'task'
+        ? this.getTaskPaths(sdId, itemId)
+        : itemKind === 'channel'
+          ? this.getChannelPaths(sdId, itemId)
+          : this.getNotePaths(sdId, itemId);
     const { doc } = await loadFromDisk({
       snapshotsDir: paths.snapshots,
       logsDir: paths.logs,

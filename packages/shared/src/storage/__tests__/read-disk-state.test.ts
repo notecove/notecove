@@ -43,7 +43,7 @@ const explodingDb = new Proxy(
   }
 ) as unknown as AppendLogManagerDb;
 
-function setup(kind: 'notes' | 'tasks') {
+function setup(kind: 'notes' | 'tasks' | 'channels') {
   const fs = createMockFs();
   const manager = new AppendLogManager(fs, explodingDb, 'profile-1', 'inst-1');
   manager.registerSD(SD_ID, SD_PATH);
@@ -61,7 +61,7 @@ describe('AppendLogManager.readDiskState', () => {
       createLogFile([{ timestamp: 1000, sequence: 1, data: paragraphUpdate('one') }])
     );
 
-    const doc = await manager.readDiskState(SD_ID, ITEM_ID, false);
+    const doc = await manager.readDiskState(SD_ID, ITEM_ID, 'note');
 
     expect(contentOf(doc)).toContain('one');
   });
@@ -89,7 +89,7 @@ describe('AppendLogManager.readDiskState', () => {
       )
     );
 
-    const text = contentOf(await manager.readDiskState(SD_ID, ITEM_ID, false));
+    const text = contentOf(await manager.readDiskState(SD_ID, ITEM_ID, 'note'));
 
     expect(text).toContain('snap');
     expect(text).toContain('tail');
@@ -103,15 +103,27 @@ describe('AppendLogManager.readDiskState', () => {
       createLogFile([{ timestamp: 1000, sequence: 1, data: paragraphUpdate('task body') }])
     );
 
-    const doc = await manager.readDiskState(SD_ID, ITEM_ID, true);
+    const doc = await manager.readDiskState(SD_ID, ITEM_ID, 'task');
 
     expect(contentOf(doc)).toContain('task body');
+  });
+
+  it('uses the channels storage path for channels', async () => {
+    const { fs, manager, root } = setup('channels');
+    fs.files.set(
+      `${root}/logs/profile-1.inst-1.1000.crdtlog`,
+      createLogFile([{ timestamp: 1000, sequence: 1, data: paragraphUpdate('channel body') }])
+    );
+
+    const doc = await manager.readDiskState(SD_ID, ITEM_ID, 'channel');
+
+    expect(contentOf(doc)).toContain('channel body');
   });
 
   it('returns an empty doc when the item has no files', async () => {
     const { manager } = setup('notes');
 
-    const doc = await manager.readDiskState(SD_ID, 'zzzzzz999999', false);
+    const doc = await manager.readDiskState(SD_ID, 'zzzzzz999999', 'note');
 
     expect(contentOf(doc)).toBe('');
   });

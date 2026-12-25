@@ -42,14 +42,15 @@ const allFiles = listCommandFiles(COMMANDS_DIR);
 const jsonFiles = allFiles.filter((f) => fs.readFileSync(f, 'utf8').includes("'--json'"));
 
 describe('CLI --json-schema full-surface coverage (gh#123 Phase 13)', () => {
-  it('covers exactly the 64 commands this feature targeted', () => {
+  it('covers exactly the 69 commands this feature targeted', () => {
     // Not an arbitrary number: this is gh#123's full inventoried --json
     // surface (see Explore note ccz2bv0j3g0x4shzdbtwdwpwxh), plus 7 more
     // added for gh#131 Phase 2 (channel create/list/show/post/messages/
-    // reply/react). A file added or removed here is real signal, not noise
-    // -- update deliberately, and make sure the new/changed file is wired
-    // per the tests below.
-    expect(jsonFiles.length).toBe(64);
+    // reply/react), plus 5 more added for gh#131 Phase 2 (channel delete/
+    // restore/purge/edit-message/delete-message). A file added or removed
+    // here is real signal, not noise -- update deliberately, and make sure
+    // the new/changed file is wired per the tests below.
+    expect(jsonFiles.length).toBe(69);
   });
 
   describe.each(jsonFiles.map((f) => [path.relative(COMMANDS_DIR, f), f] as const))(

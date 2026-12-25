@@ -80,3 +80,8 @@ export const MessageListWithCursorResponseSchema = z.strictObject({
   messages: z.array(MessageSchema),
   nextCursor: z.string().nullable(),
 });
+
+export const MessageMutationResultSchema = z.strictObject({
+  success: z.boolean(),
+  message: MessageSchema.nullable(),
+});

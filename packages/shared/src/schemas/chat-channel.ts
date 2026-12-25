@@ -28,6 +28,15 @@ export const ChannelCreateResultSchema = z.strictObject({
   channel: ChannelSchema,
 });
 
+export const ChannelMutationResultSchema = z.strictObject({
+  success: z.boolean(),
+  channel: ChannelSchema,
+});
+
+export const ChannelPurgeResultSchema = z.strictObject({
+  success: z.boolean(),
+});
+
 /**
  * An item (task/note/folder) embedded as a link in a chat message, captured
  * with the sender's vector clock at send time so gating can tell whether

@@ -619,6 +619,50 @@ export class APIClient {
     );
   }
 
+  async deleteChannel(channelId: string): Promise<{ success: boolean; channel: Channel }> {
+    return this.request<{ success: boolean; channel: Channel }>(
+      'DELETE',
+      `/cli/channels/${channelId}`
+    );
+  }
+
+  async restoreChannel(channelId: string): Promise<{ success: boolean; channel: Channel }> {
+    return this.request<{ success: boolean; channel: Channel }>(
+      'POST',
+      `/cli/channels/${channelId}/restore`
+    );
+  }
+
+  async purgeChannel(channelId: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>('POST', `/cli/channels/${channelId}/purge`);
+  }
+
+  async editChannelMessage(
+    channelId: string,
+    messageId: string,
+    content: string,
+    format?: CommentInputFormat
+  ): Promise<{ success: boolean; message: Message | null }> {
+    return this.request<{ success: boolean; message: Message | null }>(
+      'PATCH',
+      `/cli/channels/${channelId}/messages/${messageId}`,
+      {
+        content,
+        ...(format !== undefined ? { format } : {}),
+      }
+    );
+  }
+
+  async deleteChannelMessage(
+    channelId: string,
+    messageId: string
+  ): Promise<{ success: boolean; message: Message | null }> {
+    return this.request<{ success: boolean; message: Message | null }>(
+      'DELETE',
+      `/cli/channels/${channelId}/messages/${messageId}`
+    );
+  }
+
   async getChildTasks(taskId: string): Promise<TaskResponse[]> {
     return this.request<TaskResponse[]>('GET', `/cli/tasks/${taskId}/children`);
   }

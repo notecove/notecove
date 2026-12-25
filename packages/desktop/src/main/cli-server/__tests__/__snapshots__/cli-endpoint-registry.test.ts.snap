@@ -2,6 +2,8 @@
 
 exports[`CLI mutating endpoint registry snapshot of all registered endpoints 1`] = `
 [
+  "DELETE /cli/channels/:channelId",
+  "DELETE /cli/channels/:channelId/messages/:messageId",
   "DELETE /cli/folders/:id",
   "DELETE /cli/notes/:noteId",
   "DELETE /cli/notes/:noteId/history/tags/:tagId",
@@ -10,6 +12,7 @@ exports[`CLI mutating endpoint registry snapshot of all registered endpoints 1`]
   "DELETE /cli/tasks/:taskId",
   "DELETE /cli/tasks/:taskId/blockers/:blockerId",
   "DELETE /cli/tasks/:taskId/history/tags/:tagId",
+  "PATCH /cli/channels/:channelId/messages/:messageId",
   "PATCH /cli/folders/:id",
   "PATCH /cli/notes/:noteId",
   "PATCH /cli/notes/:noteId/comments/:threadId",
@@ -20,6 +23,8 @@ exports[`CLI mutating endpoint registry snapshot of all registered endpoints 1`]
   "POST /cli/channels/:channelId/messages",
   "POST /cli/channels/:channelId/messages/:messageId/reactions",
   "POST /cli/channels/:channelId/messages/:messageId/replies",
+  "POST /cli/channels/:channelId/purge",
+  "POST /cli/channels/:channelId/restore",
   "POST /cli/folders",
   "POST /cli/folders/:id/move",
   "POST /cli/notes",

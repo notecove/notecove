@@ -2,6 +2,8 @@ import {
   ChannelSchema,
   ChannelListResponseSchema,
   ChannelCreateResultSchema,
+  ChannelMutationResultSchema,
+  ChannelPurgeResultSchema,
   EmbeddedLinkSchema,
 } from '../chat-channel.js';
 
@@ -72,6 +74,28 @@ describe('ChannelCreateResultSchema', () => {
       extra: 'leak',
     };
     expect(() => ChannelCreateResultSchema.parse(data)).toThrow();
+  });
+});
+
+describe('ChannelMutationResultSchema', () => {
+  it('parses a successful delete/restore result', () => {
+    const data = { success: true, channel: validChannel() };
+    expect(() => ChannelMutationResultSchema.parse(data)).not.toThrow();
+  });
+
+  it('rejects an object with an extra undeclared key', () => {
+    const data = { success: true, channel: validChannel(), extra: 'leak' };
+    expect(() => ChannelMutationResultSchema.parse(data)).toThrow();
+  });
+});
+
+describe('ChannelPurgeResultSchema', () => {
+  it('parses a successful purge result', () => {
+    expect(() => ChannelPurgeResultSchema.parse({ success: true })).not.toThrow();
+  });
+
+  it('rejects an object with an extra undeclared key', () => {
+    expect(() => ChannelPurgeResultSchema.parse({ success: true, channel: {} })).toThrow();
   });
 });
 

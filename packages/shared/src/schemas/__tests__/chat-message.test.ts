@@ -3,6 +3,7 @@ import {
   MessageListResponseSchema,
   MessagePostResultSchema,
   MessageListWithCursorResponseSchema,
+  MessageMutationResultSchema,
   ReplySchema,
   ReplyResultSchema,
   ReactionSchema,
@@ -162,6 +163,23 @@ describe('MessageListWithCursorResponseSchema', () => {
   it('parses a final page with a null cursor', () => {
     const data = { messages: [validMessage()], nextCursor: null };
     expect(() => MessageListWithCursorResponseSchema.parse(data)).not.toThrow();
+  });
+});
+
+describe('MessageMutationResultSchema', () => {
+  it('parses a successful edit/delete result', () => {
+    const data = { success: true, message: validMessage() };
+    expect(() => MessageMutationResultSchema.parse(data)).not.toThrow();
+  });
+
+  it('parses a result with a null message', () => {
+    const data = { success: true, message: null };
+    expect(() => MessageMutationResultSchema.parse(data)).not.toThrow();
+  });
+
+  it('rejects an object with an extra undeclared key', () => {
+    const data = { success: true, message: null, extra: 'leak' };
+    expect(() => MessageMutationResultSchema.parse(data)).toThrow();
   });
 });
 
