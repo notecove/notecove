@@ -355,7 +355,8 @@ final class CLIAPIClientTests: XCTestCase {
     // MARK: Storage dirs
 
     func test_getStorageDirs_usesCorrectPath() async throws {
-        transport.reset(json: [["id": "sd1", "name": "iCloud", "path": "/some/path"]])
+        transport.reset(json: [["id": "sd1", "name": "iCloud", "path": "/some/path",
+                                 "encrypted": false, "locked": false]])
         _ = try await client.getStorageDirs()
         let req = transport.lastRequest!
         XCTAssertEqual(req.method, "GET")

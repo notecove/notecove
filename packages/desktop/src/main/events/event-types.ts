@@ -12,7 +12,7 @@ import type { StorageVectorClock as VectorClock } from '@shared/storage';
 // ---------------------------------------------------------------------------
 
 export interface NotecoveEventItem {
-  type: 'note' | 'task' | 'folder' | 'project' | 'smart_folder';
+  type: 'note' | 'task' | 'folder' | 'project' | 'smart_folder' | 'storage_dir';
   id: string;
   slug?: string;
 }
@@ -89,6 +89,15 @@ export interface TaskModifiedPayload {
   projectId?: string;
   folderId?: string | null;
   vectorClock?: VectorClock;
+}
+
+// ---------------------------------------------------------------------------
+// Storage directory event payloads
+// ---------------------------------------------------------------------------
+
+/** Payload for `storage_dir.locked` / `storage_dir.unlocked`. */
+export interface StorageDirLockStateChangedPayload {
+  sdId: string;
 }
 
 export interface AttachmentOcrCompletedPayload {

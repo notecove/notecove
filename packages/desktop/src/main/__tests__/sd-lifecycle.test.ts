@@ -217,3 +217,67 @@ describe('SdLifecycle.lockedIds', () => {
     expect([...lifecycle.lockedIds()]).toEqual(['b']);
   });
 });
+
+describe('SdLifecycle event bus emission', () => {
+  function setupWithEventBus() {
+    const emit = jest.fn();
+    const { lifecycle, ...rest } = setup();
+    lifecycle.setEventBus({ emit });
+    return { lifecycle, emit, ...rest };
+  }
+
+  it('emits storage_dir.locked with the sdId when an SD is locked', async () => {
+    const { lifecycle, emit } = setupWithEventBus();
+    await lifecycle.restoreAtStartup([encA]);
+
+    await lifecycle.lock(encA);
+
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'storage_dir.locked',
+        item: { type: 'storage_dir', id: 'a' },
+        payload: { sdId: 'a' },
+      })
+    );
+  });
+
+  it('emits storage_dir.unlocked with the sdId when a previously-locked SD is unlocked', async () => {
+    const { lifecycle, emit } = setupWithEventBus();
+    await lifecycle.restoreAtStartup([encB]);
+
+    await lifecycle.unlock(encB, { localPassword: 'pw' });
+
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'storage_dir.unlocked',
+        item: { type: 'storage_dir', id: 'b' },
+        payload: { sdId: 'b' },
+      })
+    );
+  });
+
+  it('does not emit when lock() is a no-op (not lockable)', async () => {
+    const { lifecycle, keyService, emit } = setupWithEventBus();
+    keyService.status.mockResolvedValueOnce({ mode: 'passwordless', state: 'unlocked' });
+    await lifecycle.restoreAtStartup([encA]);
+
+    await lifecycle.lock(encA);
+
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('does not emit when unlock() does not change state (was not locked)', async () => {
+    const { lifecycle, emit } = setupWithEventBus();
+    await lifecycle.restoreAtStartup([encA]); // restored unlocked already
+
+    await lifecycle.unlock(encA, { localPassword: 'pw' });
+
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('does not throw when no event bus has been set', async () => {
+    const { lifecycle } = setup();
+    await lifecycle.restoreAtStartup([encA]);
+    await expect(lifecycle.lock(encA)).resolves.toEqual({ status: 'locked' });
+  });
+});

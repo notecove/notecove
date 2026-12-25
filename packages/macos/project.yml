@@ -18,7 +18,9 @@ targets:
     platform: macOS
     deploymentTarget: "15.0"
     sources:
-      - NoteCoveMacShortcuts/Sources
+      - path: NoteCoveMacShortcuts/Sources
+        excludes:
+          - "**/.claude/**"
     entitlements:
       path: NoteCoveMacShortcuts/NoteCoveMacShortcuts.entitlements
       properties:
@@ -84,7 +86,9 @@ targets:
     platform: macOS
     deploymentTarget: "15.0"
     sources:
-      - NoteCoveMacShortcutsTests/Sources
+      - path: NoteCoveMacShortcutsTests/Sources
+        excludes:
+          - "**/.claude/**"
     dependencies:
       - target: NoteCoveMacShortcuts
       - package: NoteCoveIntents

@@ -227,6 +227,12 @@ public struct CLIAPIClient: Sendable {
         return try await request(method: "GET", path: "/cli/storage-dirs")
     }
 
+    // MARK: - Settings
+
+    public func getSpotlightIndexEncryptedSetting() async throws -> CLISpotlightIndexEncryptedSettingResponse {
+        return try await request(method: "GET", path: "/cli/settings/spotlight-index-encrypted")
+    }
+
     // MARK: - Search
 
     public func search(query: String, type: String?, folderId: String?,

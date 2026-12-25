@@ -9,6 +9,7 @@
  * Lock applies only to password-mode SDs; a passwordless SD would just unlock itself again.
  */
 
+import { randomUUID } from 'node:crypto';
 import type {
   SdKeyService,
   SdRef,
@@ -16,6 +17,18 @@ import type {
   UnlockOptions,
   UnlockOutcome,
 } from './storage/sd-key-service';
+
+/** Minimal surface SdLifecycle needs to announce lock/unlock over SSE. */
+export interface SdLifecycleEventBus {
+  emit(event: {
+    id: string;
+    type: string;
+    timestamp: string;
+    source: 'local';
+    item: { type: 'storage_dir'; id: string };
+    payload: { sdId: string };
+  }): void;
+}
 
 export interface SdLifecycleSd extends SdRef {
   /** `storage_dirs.encrypted` */
@@ -37,8 +50,28 @@ export interface SdLifecycleDeps {
 export class SdLifecycle {
   private readonly locked = new Set<string>();
   private readonly unlocking = new Map<string, Promise<UnlockOutcome>>();
+  private eventBus: SdLifecycleEventBus | null = null;
 
   constructor(private readonly deps: SdLifecycleDeps) {}
+
+  /** Set after construction: the EventBus isn't ready until the IPC layer is. */
+  setEventBus(eventBus: SdLifecycleEventBus): void {
+    this.eventBus = eventBus;
+  }
+
+  private emitLockStateChanged(
+    sdId: string,
+    type: 'storage_dir.locked' | 'storage_dir.unlocked'
+  ): void {
+    this.eventBus?.emit({
+      id: randomUUID(),
+      type,
+      timestamp: new Date().toISOString(),
+      source: 'local',
+      item: { type: 'storage_dir', id: sdId },
+      payload: { sdId },
+    });
+  }
 
   isLocked(sdId: string): boolean {
     return this.locked.has(sdId);
@@ -93,6 +126,7 @@ export class SdLifecycle {
       console.error(`[SdLifecycle] Post-unlock setup failed for ${sd.id}:`, e);
     }
     this.deps.onStateChanged(sd.id, 'unlocked');
+    this.emitLockStateChanged(sd.id, 'storage_dir.unlocked');
     return outcome;
   }
 
@@ -108,6 +142,7 @@ export class SdLifecycle {
       await this.deps.keyService.lock(sd);
       this.locked.add(sd.id);
       this.deps.onStateChanged(sd.id, 'locked');
+      this.emitLockStateChanged(sd.id, 'storage_dir.locked');
     }
     return { status: 'locked' };
   }

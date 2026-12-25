@@ -67,6 +67,13 @@ public struct CLIStorageDirResponse: Decodable, Sendable {
     public let id: String
     public let name: String
     public let path: String
+    public let encrypted: Bool
+    public let locked: Bool
+}
+
+public struct CLISpotlightIndexEncryptedSettingResponse: Decodable, Sendable {
+    public let enabled: Bool
+    public let forcedOff: Bool
 }
 
 public struct CLISuccessResponse: Decodable, Sendable {

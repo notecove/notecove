@@ -1706,6 +1706,11 @@ void app.whenReady().then(async () => {
     });
     eventLogPurger.start(24 * 60 * 60 * 1000);
 
+    // Wire EventBus into SdLifecycle (announces storage_dir.locked/unlocked over SSE)
+    if (sdLifecycle && ipcHandlers) {
+      sdLifecycle.setEventBus(ipcHandlers.getContext().eventBus);
+    }
+
     // Wire EventBus and EmbeddingIndexer into SDWatcherManager
     if (sdWatcherManager && ipcHandlers) {
       sdWatcherManager.setEventBus(ipcHandlers.getContext().eventBus);

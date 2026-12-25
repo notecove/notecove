@@ -20,6 +20,7 @@ struct NoteCoveMacShortcutsApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     private let authManager = AuthManager()
+    private let loginItemManager = LoginItemManager(registrar: MainAppLoginItemRegistrar())
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         logger.info("applicationDidFinishLaunching")
@@ -93,6 +94,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             let client = CLIAPIClient(transport: transport, bearerToken: creds.sharedSecret)
             IntentDependencies.service = CLIIntentService(client: client)
             logger.info("startCompanion: service set successfully")
+
+            do {
+                let status = try loginItemManager.ensureRegistered()
+                logger.info("startCompanion: login item status \(String(describing: status))")
+            } catch {
+                logger.error("startCompanion: login item registration failed \(error)")
+            }
         } catch {
             logger.error("startCompanion: error \(error)")
         }

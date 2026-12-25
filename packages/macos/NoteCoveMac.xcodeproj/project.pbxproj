@@ -7,15 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		076BFED1646F0721BB9B9ED9 /* SpotlightReconciler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 904FDC37F6EB20242523315C /* SpotlightReconciler.swift */; };
 		099B3D1ECBA25333BC472B16 /* CLIAPIClientTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50849459A6835358469D7E5D /* CLIAPIClientTypes.swift */; };
 		118058217665A4921B7A76E4 /* MacShareDatabaseReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88FCD72CAEBE3F10EA4F1A86 /* MacShareDatabaseReader.swift */; };
 		1A391642A8C896755056FA31 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D7AD6AB3A8E294701A5FBDA /* ShareViewController.swift */; };
 		263A444AEB93E2837EE99CD3 /* NoteCoveMacShortcutsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65FAA783AE5AC46E0874A83E /* NoteCoveMacShortcutsApp.swift */; };
 		29EBDC30705BD490BF518EB3 /* NoteCoveIntents in Frameworks */ = {isa = PBXBuildFile; productRef = 9F186BB145FFAD47FD9BAF1A /* NoteCoveIntents */; };
+		2C02CA8B9C9C5E266480D41C /* SpotlightReconcilerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 648DE2AEF8C3F8835C6A2490 /* SpotlightReconcilerTests.swift */; };
 		3A7D70B819D4B91E1FA51D41 /* SSETransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 165A86125BF0FDFBCF99F87E /* SSETransport.swift */; };
 		4374AEA936ADCEAD4B407265 /* CLIIntentService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 457322F99ACA729A0F61E200 /* CLIIntentService.swift */; };
 		46B075C527D500D1D2F23099 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = C887ABE80DC004ECB37EA35D /* GRDB */; };
 		471F6038015B47B7F399CE3E /* ShareContentParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAE92B5F063FB7E4550A505E /* ShareContentParser.swift */; };
+		4FD77C0FF92A3B4822C1AD46 /* LoginItemManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F486A8A08E60BBEBF752E05 /* LoginItemManager.swift */; };
 		54CCDE95E21B2D4CB628898D /* PlaceholderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA7FD6BC976683018B4069D8 /* PlaceholderTests.swift */; };
 		5CC48AE913BE71AA81E2F2EE /* CLIAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D16030C55CA6FC95AC3D910 /* CLIAPIClient.swift */; };
 		648B444DCE4E53785A734021 /* HTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2974441CCE82703F23FADEFA /* HTTPTransport.swift */; };
@@ -28,10 +31,13 @@
 		85FF049112926084F077DF1D /* ShareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7F1C06EC54EB66ECBD92ACA /* ShareView.swift */; };
 		8CEE916E3FE3CD5CD3EC5479 /* SSETransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A43A316DB73D72CC872DBFF /* SSETransportTests.swift */; };
 		A7C9C58C65F1CFA0EDE5CE5B /* PendingShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB17234B8AB007B8E488237D /* PendingShare.swift */; };
+		A7D8E33F1C78A9C8BC888CEF /* SpotlightEventSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B898EF76457E63D4D9C2D2C /* SpotlightEventSyncCoordinator.swift */; };
 		B392D48FC6E91558C0018058 /* MacPendingShareWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 760AF0F00C6E6EAD90E2DD2E /* MacPendingShareWriter.swift */; };
 		B3A550565976016D829463CA /* CLIIntentServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07A1806633D99FAFCD11917E /* CLIIntentServiceTests.swift */; };
 		BE390E4AE50ECD668EC72B6C /* NoteCoveIntents in Frameworks */ = {isa = PBXBuildFile; productRef = 1BDC005B125955CB4923D410 /* NoteCoveIntents */; };
+		C784F4296B7A0BEEF1953266 /* SpotlightEventSyncCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B011CE0A935FA246EB153E82 /* SpotlightEventSyncCoordinatorTests.swift */; };
 		CCD7CB65C34F2B4E2B2CF618 /* CLIAPIClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45C2F3161150F92D18374108 /* CLIAPIClientTests.swift */; };
+		E755FD6CEA6FFC2D898C37B8 /* LoginItemManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21E1604179616E09AB1A8178 /* LoginItemManagerTests.swift */; };
 		F8E38F6D6382D2A76235E1B6 /* NWConnectionTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA651BBFD57B72FFA9D6D411 /* NWConnectionTransport.swift */; };
 /* End PBXBuildFile section */
 
@@ -50,6 +56,8 @@
 		07A1806633D99FAFCD11917E /* CLIIntentServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIIntentServiceTests.swift; sourceTree = "<group>"; };
 		0A43A316DB73D72CC872DBFF /* SSETransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSETransportTests.swift; sourceTree = "<group>"; };
 		165A86125BF0FDFBCF99F87E /* SSETransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSETransport.swift; sourceTree = "<group>"; };
+		1F486A8A08E60BBEBF752E05 /* LoginItemManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItemManager.swift; sourceTree = "<group>"; };
+		21E1604179616E09AB1A8178 /* LoginItemManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItemManagerTests.swift; sourceTree = "<group>"; };
 		2974441CCE82703F23FADEFA /* HTTPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPTransport.swift; sourceTree = "<group>"; };
 		2F3CF02776A577933FF276D8 /* NoteCoveShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NoteCoveShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		3FBECA7A1698E24D3AB9464D /* SSEFrameParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSEFrameParserTests.swift; sourceTree = "<group>"; };
@@ -57,6 +65,7 @@
 		45C2F3161150F92D18374108 /* CLIAPIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIAPIClientTests.swift; sourceTree = "<group>"; };
 		50849459A6835358469D7E5D /* CLIAPIClientTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIAPIClientTypes.swift; sourceTree = "<group>"; };
 		516D616639392744DE757EBE /* AuthManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthManagerTests.swift; sourceTree = "<group>"; };
+		648DE2AEF8C3F8835C6A2490 /* SpotlightReconcilerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightReconcilerTests.swift; sourceTree = "<group>"; };
 		65FAA783AE5AC46E0874A83E /* NoteCoveMacShortcutsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveMacShortcutsApp.swift; sourceTree = "<group>"; };
 		6D16030C55CA6FC95AC3D910 /* CLIAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIAPIClient.swift; sourceTree = "<group>"; };
 		6D7AD6AB3A8E294701A5FBDA /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
@@ -65,7 +74,10 @@
 		76885BE578EE12C584B2D984 /* NoteCoveMacShortcutsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NoteCoveMacShortcutsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		849DEEC8F622210F7617E662 /* NoteCoveShortcutsMac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteCoveShortcutsMac.swift; sourceTree = "<group>"; };
 		88FCD72CAEBE3F10EA4F1A86 /* MacShareDatabaseReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacShareDatabaseReader.swift; sourceTree = "<group>"; };
+		8B898EF76457E63D4D9C2D2C /* SpotlightEventSyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightEventSyncCoordinator.swift; sourceTree = "<group>"; };
+		904FDC37F6EB20242523315C /* SpotlightReconciler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightReconciler.swift; sourceTree = "<group>"; };
 		AB17234B8AB007B8E488237D /* PendingShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingShare.swift; sourceTree = "<group>"; };
+		B011CE0A935FA246EB153E82 /* SpotlightEventSyncCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotlightEventSyncCoordinatorTests.swift; sourceTree = "<group>"; };
 		B694CD58B24EB5C707007743 /* NoteCoveMacShortcuts.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NoteCoveMacShortcuts.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BA7FD6BC976683018B4069D8 /* PlaceholderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderTests.swift; sourceTree = "<group>"; };
 		C7F1C06EC54EB66ECBD92ACA /* ShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareView.swift; sourceTree = "<group>"; };
@@ -103,17 +115,37 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		050592763176AC587678E581 /* LoginItem */ = {
+			isa = PBXGroup;
+			children = (
+				1F486A8A08E60BBEBF752E05 /* LoginItemManager.swift */,
+			);
+			path = LoginItem;
+			sourceTree = "<group>";
+		};
 		1487C02B904502BF486A1519 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
 				516D616639392744DE757EBE /* AuthManagerTests.swift */,
 				45C2F3161150F92D18374108 /* CLIAPIClientTests.swift */,
 				07A1806633D99FAFCD11917E /* CLIIntentServiceTests.swift */,
+				21E1604179616E09AB1A8178 /* LoginItemManagerTests.swift */,
 				BA7FD6BC976683018B4069D8 /* PlaceholderTests.swift */,
+				B011CE0A935FA246EB153E82 /* SpotlightEventSyncCoordinatorTests.swift */,
+				648DE2AEF8C3F8835C6A2490 /* SpotlightReconcilerTests.swift */,
 				3FBECA7A1698E24D3AB9464D /* SSEFrameParserTests.swift */,
 				0A43A316DB73D72CC872DBFF /* SSETransportTests.swift */,
 			);
 			path = Sources;
+			sourceTree = "<group>";
+		};
+		24D8FD3909901C1212433CF5 /* Spotlight */ = {
+			isa = PBXGroup;
+			children = (
+				8B898EF76457E63D4D9C2D2C /* SpotlightEventSyncCoordinator.swift */,
+				904FDC37F6EB20242523315C /* SpotlightReconciler.swift */,
+			);
+			path = Spotlight;
 			sourceTree = "<group>";
 		};
 		304790FEDEF9ED651D3A48EF /* Packages */ = {
@@ -171,7 +203,9 @@
 				FAF4D41C430B0FDB49EC1A34 /* Auth */,
 				5BFF0503EF08C5C376652D06 /* CLI */,
 				658455CBB637994AE6A04404 /* Intents */,
+				050592763176AC587678E581 /* LoginItem */,
 				6FE5ECDE829B00FEBC9FC30D /* Shortcuts */,
+				24D8FD3909901C1212433CF5 /* Spotlight */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -364,11 +398,14 @@
 				4374AEA936ADCEAD4B407265 /* CLIIntentService.swift in Sources */,
 				648B444DCE4E53785A734021 /* HTTPTransport.swift in Sources */,
 				756B56E1CD83F1DBBFD12787 /* InstanceDiscovery.swift in Sources */,
+				4FD77C0FF92A3B4822C1AD46 /* LoginItemManager.swift in Sources */,
 				F8E38F6D6382D2A76235E1B6 /* NWConnectionTransport.swift in Sources */,
 				263A444AEB93E2837EE99CD3 /* NoteCoveMacShortcutsApp.swift in Sources */,
 				6E1CD441093BF64216D4F2EA /* NoteCoveShortcutsMac.swift in Sources */,
 				6AA991824FE276205C10F827 /* SSEFrameParser.swift in Sources */,
 				3A7D70B819D4B91E1FA51D41 /* SSETransport.swift in Sources */,
+				A7D8E33F1C78A9C8BC888CEF /* SpotlightEventSyncCoordinator.swift in Sources */,
+				076BFED1646F0721BB9B9ED9 /* SpotlightReconciler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -379,9 +416,12 @@
 				6589C59702BC88730ECB0EAD /* AuthManagerTests.swift in Sources */,
 				CCD7CB65C34F2B4E2B2CF618 /* CLIAPIClientTests.swift in Sources */,
 				B3A550565976016D829463CA /* CLIIntentServiceTests.swift in Sources */,
+				E755FD6CEA6FFC2D898C37B8 /* LoginItemManagerTests.swift in Sources */,
 				54CCDE95E21B2D4CB628898D /* PlaceholderTests.swift in Sources */,
 				7F959A0C32BDA915D634ECFB /* SSEFrameParserTests.swift in Sources */,
 				8CEE916E3FE3CD5CD3EC5479 /* SSETransportTests.swift in Sources */,
+				C784F4296B7A0BEEF1953266 /* SpotlightEventSyncCoordinatorTests.swift in Sources */,
+				2C02CA8B9C9C5E266480D41C /* SpotlightReconcilerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
