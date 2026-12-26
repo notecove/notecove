@@ -27,7 +27,10 @@ import type {
 } from '../../../main/database/notification-rule-repository';
 import type { RecentNotificationMatchDto } from '../../../main/ipc/handlers/notification-match-handlers';
 import type { RevisionTag } from '@shared/crdt';
-import type { DiffResult as HistoryDiffResult } from '@notecove/shared/history';
+import type {
+  DiffResult as HistoryDiffResult,
+  ActivitySession as ChannelHistorySession,
+} from '@notecove/shared/history';
 
 // Re-export from refactored type files
 export type {
@@ -138,7 +141,7 @@ export type {
   CreateReferenceCacheInput,
   UpdateReferenceCacheInput,
 } from './electron/index';
-export type { RevisionTag, HistoryDiffResult };
+export type { RevisionTag, HistoryDiffResult, ChannelHistorySession };
 
 // Import types for use in Window interface
 import type {
@@ -1619,6 +1622,24 @@ declare global {
         onPermanentDeleted: (callback: (channelId: string) => void) => () => void;
         onMessageEdited: (callback: (channelId: string, messageId: string) => void) => () => void;
         onMessageDeleted: (callback: (channelId: string, messageId: string) => void) => () => void;
+      };
+
+      chatChannelHistory: {
+        getSessions: (channelId: string) => Promise<ChannelHistorySession[]>;
+        computeDiff: (
+          channelId: string,
+          pointA: { timestamp: number },
+          pointB: { timestamp: number }
+        ) => Promise<HistoryDiffResult>;
+        createTag: (
+          channelId: string,
+          name: string,
+          stateVector: Uint8Array,
+          historyTimestamp?: number
+        ) => Promise<string>;
+        getTags: (channelId: string) => Promise<RevisionTag[]>;
+        updateTag: (channelId: string, tagId: string, name: string) => Promise<void>;
+        deleteTag: (channelId: string, tagId: string) => Promise<void>;
       };
 
       user: {

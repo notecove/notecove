@@ -27,6 +27,10 @@ import {
   registerChatChannelHandlers,
   unregisterChatChannelHandlers,
 } from './chat-channel-handlers';
+import {
+  registerChatChannelHistoryHandlers,
+  unregisterChatChannelHistoryHandlers,
+} from './chat-channel-history-handlers';
 import { registerNoteEditHandlers, unregisterNoteEditHandlers } from './note-edit-handlers';
 import { registerNoteQueryHandlers, unregisterNoteQueryHandlers } from './note-query-handlers';
 import { registerFolderHandlers, unregisterFolderHandlers } from './folder-handlers';
@@ -373,6 +377,7 @@ export class IPCHandlers {
     registerActivityLogHandlers(this.ctx);
     registerSpellcheckHandlers(this.ctx);
     registerChatChannelHandlers(this.ctx);
+    registerChatChannelHistoryHandlers(this.ctx);
   }
 
   /**
@@ -415,5 +420,6 @@ export class IPCHandlers {
     unregisterActivityLogHandlers();
     unregisterSpellcheckHandlers();
     unregisterChatChannelHandlers();
+    unregisterChatChannelHistoryHandlers();
   }
 }

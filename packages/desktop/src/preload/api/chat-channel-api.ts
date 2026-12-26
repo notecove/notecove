@@ -7,6 +7,8 @@
 
 import { ipcRenderer } from 'electron';
 import type { EntityId } from '@notecove/shared';
+import type { ActivitySession, DiffResult } from '@notecove/shared/history';
+import type { RevisionTag } from '@shared/crdt';
 
 export interface ChatChannelResponse {
   id: EntityId;
@@ -324,4 +326,48 @@ export const chatChannelApi = {
       ipcRenderer.removeListener('chatChannel:messageDeleted', listener);
     };
   },
+};
+
+/**
+ * Chat Channel History API
+ *
+ * Renderer-facing wrapper for the chatChannelHistory:* IPC handlers
+ * (gh#131 Phase 4): session list, diff between two points, and revision
+ * tags. Deliberately has no restore/duplicate/reconstructAt/getFullStateAt
+ * equivalents — see chat-channel-history-handlers.ts's module header.
+ */
+export const chatChannelHistoryApi = {
+  /** Session list, including raw update bytes so the renderer can decode a ChannelDoc locally at any scrubber position. */
+  getSessions: (channelId: EntityId): Promise<ActivitySession[]> =>
+    ipcRenderer.invoke('chatChannelHistory:getSessions', channelId) as Promise<ActivitySession[]>,
+  computeDiff: (
+    channelId: EntityId,
+    pointA: { timestamp: number },
+    pointB: { timestamp: number }
+  ): Promise<DiffResult> =>
+    ipcRenderer.invoke(
+      'chatChannelHistory:computeDiff',
+      channelId,
+      pointA,
+      pointB
+    ) as Promise<DiffResult>,
+  createTag: (
+    channelId: EntityId,
+    name: string,
+    stateVector: Uint8Array,
+    historyTimestamp?: number
+  ): Promise<string> =>
+    ipcRenderer.invoke(
+      'chatChannelHistory:createTag',
+      channelId,
+      name,
+      stateVector,
+      historyTimestamp
+    ) as Promise<string>,
+  getTags: (channelId: EntityId): Promise<RevisionTag[]> =>
+    ipcRenderer.invoke('chatChannelHistory:getTags', channelId) as Promise<RevisionTag[]>,
+  updateTag: (channelId: EntityId, tagId: string, name: string): Promise<void> =>
+    ipcRenderer.invoke('chatChannelHistory:updateTag', channelId, tagId, name) as Promise<void>,
+  deleteTag: (channelId: EntityId, tagId: string): Promise<void> =>
+    ipcRenderer.invoke('chatChannelHistory:deleteTag', channelId, tagId) as Promise<void>,
 };
