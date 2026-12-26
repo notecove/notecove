@@ -1551,6 +1551,7 @@ declare global {
 
       chatChannel: {
         list: (sdId: string) => Promise<ChatChannelResponse[]>;
+        listDeleted: (sdId: string) => Promise<ChatChannelResponse[]>;
         get: (channelId: string) => Promise<ChatChannelResponse | null>;
         getMessages: (
           channelId: string,
@@ -1611,7 +1612,16 @@ declare global {
           message?: ChatMessageResponse;
           error?: string;
         }>;
+        delete: (
+          channelId: string
+        ) => Promise<{ success: boolean; channel?: ChatChannelResponse; error?: string }>;
+        restore: (
+          channelId: string
+        ) => Promise<{ success: boolean; channel?: ChatChannelResponse; error?: string }>;
+        purge: (channelId: string) => Promise<{ success: boolean; error?: string }>;
         onCreated: (callback: (channelId: string, sdId: string) => void) => () => void;
+        onDeleted: (callback: (channelId: string, sdId: string) => void) => () => void;
+        onRestored: (callback: (channelId: string, sdId: string) => void) => () => void;
         onMessageAdded: (callback: (channelId: string, messageId: string) => void) => () => void;
         onReplyAdded: (
           callback: (channelId: string, messageId: string, replyId: string) => void

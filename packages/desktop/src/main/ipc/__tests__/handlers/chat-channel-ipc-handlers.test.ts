@@ -602,4 +602,182 @@ describe('Chat Channel IPC Handlers', () => {
       expect(result.error).toMatch(/not found/i);
     });
   });
+
+  describe('chatChannel:delete', () => {
+    it('soft-deletes the channel, upserts the cache, and broadcasts channel.deleted', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '["user-1"]',
+        pinnedLinkId: null,
+        deleted: true,
+        purged: false,
+        created: 1000,
+        modified: 2000,
+      });
+      mockChannelDoc.getMetadata!.mockReturnValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participants: ['user-1'],
+        pinnedLinkId: null,
+        deleted: true,
+        purged: false,
+        created: 1000,
+        modified: 2000,
+      });
+
+      const result = await invokeHandler<{ success: boolean; channel?: any }>(
+        'chatChannel:delete',
+        mockEvent,
+        'channel-1'
+      );
+
+      expect(mocks.crdtManager.loadChannel).toHaveBeenCalledWith('channel-1', 'sd-1');
+      expect(mockChannelDoc.deleteChannel).toHaveBeenCalled();
+      expect(repo.upsertChannel).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'channel-1', deleted: true })
+      );
+      expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
+      expect(result.success).toBe(true);
+      expect(broadcastCalls).toContainEqual([
+        'channel.deleted',
+        { channelId: 'channel-1', sdId: 'sd-1' },
+      ]);
+    });
+
+    it('returns a failure result when the channel does not exist', async () => {
+      mocks.database.getChatChannelRepository().getChannel.mockResolvedValue(null);
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:delete',
+        mockEvent,
+        'missing'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not found/i);
+      expect(mocks.crdtManager.loadChannel).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('chatChannel:restore', () => {
+    it('restores the channel, upserts the cache, and broadcasts channel.restored', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '["user-1"]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 2000,
+      });
+      mockChannelDoc.getMetadata!.mockReturnValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participants: ['user-1'],
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 2000,
+      });
+
+      const result = await invokeHandler<{ success: boolean; channel?: any }>(
+        'chatChannel:restore',
+        mockEvent,
+        'channel-1'
+      );
+
+      expect(mockChannelDoc.restoreChannel).toHaveBeenCalled();
+      expect(repo.upsertChannel).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'channel-1', deleted: false })
+      );
+      expect(result.success).toBe(true);
+      expect(broadcastCalls).toContainEqual([
+        'channel.restored',
+        { channelId: 'channel-1', sdId: 'sd-1' },
+      ]);
+    });
+
+    it('returns a failure result when the channel does not exist', async () => {
+      mocks.database.getChatChannelRepository().getChannel.mockResolvedValue(null);
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:restore',
+        mockEvent,
+        'missing'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not found/i);
+    });
+  });
+
+  describe('chatChannel:purge', () => {
+    it('permanently deletes the channel', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        deleted: true,
+        purged: false,
+      });
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:purge',
+        mockEvent,
+        'channel-1'
+      );
+
+      expect(result.success).toBe(true);
+      expect(repo.deleteChannel).toHaveBeenCalledWith('channel-1');
+      expect(broadcastCalls).toContainEqual(['chatChannel:permanentDeleted', 'channel-1']);
+    });
+
+    it('returns a failure result when the channel does not exist', async () => {
+      mocks.database.getChatChannelRepository().getChannel.mockResolvedValue(null);
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:purge',
+        mockEvent,
+        'missing'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not found/i);
+    });
+  });
+
+  describe('chatChannel:listDeleted', () => {
+    it('returns the deleted channels for an SD', async () => {
+      mocks.database.getChatChannelRepository().getDeletedChannels.mockResolvedValue([
+        {
+          id: 'channel-1',
+          sdId: 'sd-1',
+          name: 'General',
+          participantsJson: '[]',
+          pinnedLinkId: null,
+          deleted: true,
+          purged: false,
+          created: 1000,
+          modified: 1000,
+        },
+      ]);
+
+      const result = await invokeHandler<any[]>('chatChannel:listDeleted', mockEvent, 'sd-1');
+
+      expect(mocks.database.getChatChannelRepository().getDeletedChannels).toHaveBeenCalledWith(
+        'sd-1'
+      );
+      expect(result).toHaveLength(1);
+      expect(result[0]).toMatchObject({ id: 'channel-1', name: 'General' });
+    });
+  });
 });

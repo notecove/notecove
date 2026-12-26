@@ -7,24 +7,48 @@ import { useChatChannels } from '../useChatChannels';
 import type { ChatChannelResponse } from '../../types/electron';
 
 let onCreatedCallback: ((channelId: string, sdId: string) => void) | null = null;
+let onDeletedCallback: ((channelId: string, sdId: string) => void) | null = null;
+let onRestoredCallback: ((channelId: string, sdId: string) => void) | null = null;
 const mockList = jest.fn();
+const mockListDeleted = jest.fn();
 const mockOnCreated = jest.fn().mockImplementation((cb) => {
   onCreatedCallback = cb;
   return () => {
     onCreatedCallback = null;
   };
 });
+const mockOnDeleted = jest.fn().mockImplementation((cb) => {
+  onDeletedCallback = cb;
+  return () => {
+    onDeletedCallback = null;
+  };
+});
+const mockOnRestored = jest.fn().mockImplementation((cb) => {
+  onRestoredCallback = cb;
+  return () => {
+    onRestoredCallback = null;
+  };
+});
 const mockOnPermanentDeleted = jest.fn().mockImplementation(() => () => {
   /* unsubscribe */
 });
+const mockDelete = jest.fn();
+const mockRestore = jest.fn();
+const mockPurge = jest.fn();
 
 Object.defineProperty(window, 'electronAPI', {
   writable: true,
   value: {
     chatChannel: {
       list: mockList,
+      listDeleted: mockListDeleted,
       onCreated: mockOnCreated,
+      onDeleted: mockOnDeleted,
+      onRestored: mockOnRestored,
       onPermanentDeleted: mockOnPermanentDeleted,
+      delete: mockDelete,
+      restore: mockRestore,
+      purge: mockPurge,
     },
   },
 });
@@ -47,7 +71,10 @@ describe('useChatChannels', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     onCreatedCallback = null;
+    onDeletedCallback = null;
+    onRestoredCallback = null;
     mockList.mockResolvedValue([]);
+    mockListDeleted.mockResolvedValue([]);
   });
 
   it('reloads the channel list when a channel.created event fires for the active SD', async () => {
@@ -86,5 +113,76 @@ describe('useChatChannels', () => {
     });
 
     expect(mockList).not.toHaveBeenCalled();
+  });
+
+  it('loads deleted channels alongside active channels', async () => {
+    mockListDeleted.mockResolvedValueOnce([
+      createMockChannel({ id: 'channel-deleted', name: 'gone', deleted: true }),
+    ]);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.deletedChannels).toHaveLength(1);
+    expect(result.current.deletedChannels[0]?.id).toBe('channel-deleted');
+  });
+
+  it('reloads both lists when a channel.deleted event fires for the active SD', async () => {
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockList.mockClear();
+    mockListDeleted.mockClear();
+
+    act(() => {
+      onDeletedCallback?.('channel-1', 'sd-1');
+    });
+
+    await waitFor(() => {
+      expect(mockList).toHaveBeenCalled();
+    });
+    expect(mockListDeleted).toHaveBeenCalled();
+  });
+
+  it('reloads both lists when a channel.restored event fires for the active SD', async () => {
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockList.mockClear();
+    mockListDeleted.mockClear();
+
+    act(() => {
+      onRestoredCallback?.('channel-1', 'sd-1');
+    });
+
+    await waitFor(() => {
+      expect(mockList).toHaveBeenCalled();
+    });
+    expect(mockListDeleted).toHaveBeenCalled();
+  });
+
+  it('delegates deleteChannel/restoreChannel/purgeChannel to the electronAPI', async () => {
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockDelete.mockResolvedValueOnce({ success: true });
+    mockRestore.mockResolvedValueOnce({ success: true });
+    mockPurge.mockResolvedValueOnce({ success: true });
+
+    await result.current.deleteChannel('channel-1');
+    expect(mockDelete).toHaveBeenCalledWith('channel-1');
+
+    await result.current.restoreChannel('channel-1');
+    expect(mockRestore).toHaveBeenCalledWith('channel-1');
+
+    await result.current.purgeChannel('channel-1');
+    expect(mockPurge).toHaveBeenCalledWith('channel-1');
   });
 });

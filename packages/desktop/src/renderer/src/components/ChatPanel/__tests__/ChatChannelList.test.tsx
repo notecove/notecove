@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import type { ChatChannelResponse } from '../../../types/electron';
 import { ChatChannelList } from '../ChatChannelList';
@@ -48,5 +48,67 @@ describe('ChatChannelList', () => {
     render(<ChatChannelList channels={[]} selectedChannelId={null} onChannelSelect={jest.fn()} />);
     expect(screen.getByTestId('chat-channel-list')).toBeInTheDocument();
     expect(screen.queryByTestId(/chat-channel-item-/)).not.toBeInTheDocument();
+  });
+
+  it('does not render delete buttons when onDeleteChannel is not provided', () => {
+    render(
+      <ChatChannelList
+        channels={[makeChannel()]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+      />
+    );
+    expect(screen.queryByTestId('chat-channel-delete-button-channel1')).not.toBeInTheDocument();
+  });
+
+  it('confirming the delete dialog calls onDeleteChannel with the channel id', () => {
+    const onDeleteChannel = jest.fn();
+    render(
+      <ChatChannelList
+        channels={[makeChannel()]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+        onDeleteChannel={onDeleteChannel}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('chat-channel-delete-button-channel1'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByText('Delete'));
+
+    expect(onDeleteChannel).toHaveBeenCalledWith('channel1');
+  });
+
+  it('cancelling the delete dialog does not call onDeleteChannel', () => {
+    const onDeleteChannel = jest.fn();
+    render(
+      <ChatChannelList
+        channels={[makeChannel()]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+        onDeleteChannel={onDeleteChannel}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('chat-channel-delete-button-channel1'));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByText('Cancel'));
+
+    expect(onDeleteChannel).not.toHaveBeenCalled();
+  });
+
+  it('renders the Recently Deleted toggle when onShowRecentlyDeleted is provided', () => {
+    const onShowRecentlyDeleted = jest.fn();
+    render(
+      <ChatChannelList
+        channels={[]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+        onShowRecentlyDeleted={onShowRecentlyDeleted}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('chat-channel-recently-deleted-toggle'));
+    expect(onShowRecentlyDeleted).toHaveBeenCalled();
   });
 });

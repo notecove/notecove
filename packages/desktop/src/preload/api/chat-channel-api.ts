@@ -83,6 +83,13 @@ export const chatChannelApi = {
     ipcRenderer.invoke('chatChannel:list', sdId) as Promise<ChatChannelResponse[]>,
 
   /**
+   * List soft-deleted (not yet purged) chat channels for a sync directory
+   * @param sdId Sync directory ID
+   */
+  listDeleted: (sdId: string): Promise<ChatChannelResponse[]> =>
+    ipcRenderer.invoke('chatChannel:listDeleted', sdId) as Promise<ChatChannelResponse[]>,
+
+  /**
    * Get a single chat channel's metadata
    * @param channelId Channel ID
    * @returns The channel, or null if it doesn't exist
@@ -233,6 +240,42 @@ export const chatChannelApi = {
       error?: string;
     }>,
 
+  /**
+   * Soft-delete an active channel, moving it to Recently Deleted
+   * @param channelId Channel ID
+   */
+  delete: (
+    channelId: EntityId
+  ): Promise<{ success: boolean; channel?: ChatChannelResponse; error?: string }> =>
+    ipcRenderer.invoke('chatChannel:delete', channelId) as Promise<{
+      success: boolean;
+      channel?: ChatChannelResponse;
+      error?: string;
+    }>,
+
+  /**
+   * Restore a soft-deleted channel back to the active channel list
+   * @param channelId Channel ID
+   */
+  restore: (
+    channelId: EntityId
+  ): Promise<{ success: boolean; channel?: ChatChannelResponse; error?: string }> =>
+    ipcRenderer.invoke('chatChannel:restore', channelId) as Promise<{
+      success: boolean;
+      channel?: ChatChannelResponse;
+      error?: string;
+    }>,
+
+  /**
+   * Permanently delete an already-soft-deleted channel
+   * @param channelId Channel ID
+   */
+  purge: (channelId: EntityId): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('chatChannel:purge', channelId) as Promise<{
+      success: boolean;
+      error?: string;
+    }>,
+
   // Event listeners for chat-channel updates broadcast from the main process
   onCreated: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
     const listener = (
@@ -244,6 +287,30 @@ export const chatChannelApi = {
     ipcRenderer.on('channel.created', listener);
     return () => {
       ipcRenderer.removeListener('channel.created', listener);
+    };
+  },
+  onDeleted: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { channelId: EntityId; sdId: string }
+    ): void => {
+      callback(data.channelId, data.sdId);
+    };
+    ipcRenderer.on('channel.deleted', listener);
+    return () => {
+      ipcRenderer.removeListener('channel.deleted', listener);
+    };
+  },
+  onRestored: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { channelId: EntityId; sdId: string }
+    ): void => {
+      callback(data.channelId, data.sdId);
+    };
+    ipcRenderer.on('channel.restored', listener);
+    return () => {
+      ipcRenderer.removeListener('channel.restored', listener);
     };
   },
   onMessageAdded: (callback: (channelId: EntityId, messageId: string) => void): (() => void) => {

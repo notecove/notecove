@@ -13,7 +13,15 @@ jest.mock('../../FolderPanel/FolderPanel', () => ({
 }));
 
 jest.mock('../../../hooks/useChatChannels', () => ({
-  useChatChannels: () => ({ channels: [], loading: false, error: null }),
+  useChatChannels: () => ({
+    channels: [],
+    deletedChannels: [],
+    loading: false,
+    error: null,
+    deleteChannel: jest.fn(),
+    restoreChannel: jest.fn(),
+    purgeChannel: jest.fn(),
+  }),
 }));
 
 const theme = createTheme();

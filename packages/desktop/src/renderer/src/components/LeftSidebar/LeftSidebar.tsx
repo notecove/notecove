@@ -5,10 +5,11 @@
  * smart folders, and tags in a unified resizable layout.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Box } from '@mui/material';
 import { FolderPanel } from '../FolderPanel/FolderPanel';
 import { ChatChannelList } from '../ChatPanel/ChatChannelList';
+import { ChatChannelDeletedList } from '../ChatPanel/ChatChannelDeletedList';
 import { useChatChannels } from '../../hooks/useChatChannels';
 
 interface LeftSidebarProps {
@@ -49,7 +50,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   selectedChannelId = null,
   onChannelSelect,
 }) => {
-  const { channels } = useChatChannels(activeSdId);
+  const { channels, deletedChannels, deleteChannel, restoreChannel, purgeChannel } =
+    useChatChannels(activeSdId);
+  const [showRecentlyDeleted, setShowRecentlyDeleted] = useState(false);
   // Build FolderPanel props conditionally to avoid passing undefined
   const folderPanelProps: {
     onOpenSettings?: () => void;
@@ -85,11 +88,22 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       </Box>
       {onChannelSelect && (
         <Box sx={{ borderTop: 1, borderColor: 'divider', overflow: 'auto', maxHeight: '40%' }}>
-          <ChatChannelList
-            channels={channels}
-            selectedChannelId={selectedChannelId}
-            onChannelSelect={onChannelSelect}
-          />
+          {showRecentlyDeleted ? (
+            <ChatChannelDeletedList
+              channels={deletedChannels}
+              onRestoreChannel={(channelId) => void restoreChannel(channelId)}
+              onPurgeChannel={(channelId) => void purgeChannel(channelId)}
+              onBack={() => setShowRecentlyDeleted(false)}
+            />
+          ) : (
+            <ChatChannelList
+              channels={channels}
+              selectedChannelId={selectedChannelId}
+              onChannelSelect={onChannelSelect}
+              onDeleteChannel={(channelId) => void deleteChannel(channelId)}
+              onShowRecentlyDeleted={() => setShowRecentlyDeleted(true)}
+            />
+          )}
         </Box>
       )}
     </Box>

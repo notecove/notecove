@@ -311,6 +311,7 @@ const mockElectronAPI = {
   },
   chatChannel: {
     list: jest.fn().mockResolvedValue([]),
+    listDeleted: jest.fn().mockResolvedValue([]),
     get: jest.fn().mockResolvedValue(null),
     onCreated: jest.fn(() => () => {
       /* unsubscribe */
@@ -322,6 +323,9 @@ const mockElectronAPI = {
     editMessage: jest.fn().mockResolvedValue(undefined),
     deleteMessage: jest.fn().mockResolvedValue(undefined),
     refreshPendingLink: jest.fn().mockResolvedValue({ success: true }),
+    delete: jest.fn().mockResolvedValue({ success: true }),
+    restore: jest.fn().mockResolvedValue({ success: true }),
+    purge: jest.fn().mockResolvedValue({ success: true }),
     onMessageAdded: jest.fn(() => () => {
       /* unsubscribe */
     }),
@@ -329,6 +333,12 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
     onReactionAdded: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onDeleted: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onRestored: jest.fn(() => () => {
       /* unsubscribe */
     }),
     onPermanentDeleted: jest.fn(() => () => {

@@ -10,12 +10,14 @@ import type { ChatChannelResponse } from '../types/electron';
 
 export function useChatChannels(sdId: string | null | undefined) {
   const [channels, setChannels] = useState<ChatChannelResponse[]>([]);
+  const [deletedChannels, setDeletedChannels] = useState<ChatChannelResponse[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
     if (!sdId) {
       setChannels([]);
+      setDeletedChannels([]);
       setLoading(false);
       setError(null);
       return;
@@ -27,12 +29,13 @@ export function useChatChannels(sdId: string | null | undefined) {
       setLoading(true);
       setError(null);
       try {
-        const data = await window.electronAPI.chatChannel.list(sdId);
+        const [active, deleted] = await Promise.all([
+          window.electronAPI.chatChannel.list(sdId),
+          window.electronAPI.chatChannel.listDeleted(sdId),
+        ]);
         if (isActive) {
-          const active = data
-            .filter((c) => !c.deleted)
-            .sort((a, b) => a.name.localeCompare(b.name));
-          setChannels(active);
+          setChannels([...active].sort((a, b) => a.name.localeCompare(b.name)));
+          setDeletedChannels([...deleted].sort((a, b) => a.name.localeCompare(b.name)));
         }
       } catch (err) {
         console.error('[useChatChannels] Failed to load chat channels:', err);
@@ -51,6 +54,14 @@ export function useChatChannels(sdId: string | null | undefined) {
     const cleanupCreated = window.electronAPI.chatChannel.onCreated((_channelId, createdSdId) => {
       if (isActive && createdSdId === sdId) void load();
     });
+    const cleanupDeleted = window.electronAPI.chatChannel.onDeleted((_channelId, deletedSdId) => {
+      if (isActive && deletedSdId === sdId) void load();
+    });
+    const cleanupRestored = window.electronAPI.chatChannel.onRestored(
+      (_channelId, restoredSdId) => {
+        if (isActive && restoredSdId === sdId) void load();
+      }
+    );
     const cleanupPermanentDeleted = window.electronAPI.chatChannel.onPermanentDeleted(() => {
       if (isActive) void load();
     });
@@ -58,9 +69,23 @@ export function useChatChannels(sdId: string | null | undefined) {
     return () => {
       isActive = false;
       cleanupCreated();
+      cleanupDeleted();
+      cleanupRestored();
       cleanupPermanentDeleted();
     };
   }, [sdId]);
 
-  return { channels, loading, error };
+  const deleteChannel = (channelId: string) => window.electronAPI.chatChannel.delete(channelId);
+  const restoreChannel = (channelId: string) => window.electronAPI.chatChannel.restore(channelId);
+  const purgeChannel = (channelId: string) => window.electronAPI.chatChannel.purge(channelId);
+
+  return {
+    channels,
+    deletedChannels,
+    loading,
+    error,
+    deleteChannel,
+    restoreChannel,
+    purgeChannel,
+  };
 }

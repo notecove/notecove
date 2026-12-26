@@ -67,6 +67,9 @@ export interface MockChannelDoc {
   editMessage?: jest.Mock;
   deleteMessage?: jest.Mock;
   purgeChannel?: jest.Mock;
+  deleteChannel?: jest.Mock;
+  restoreChannel?: jest.Mock;
+  getMetadata?: jest.Mock;
 }
 
 export interface MockCRDTManager {
@@ -192,6 +195,7 @@ export interface MockDatabase {
   getPendingSdDeletionsRepository: jest.Mock;
   getNotificationRuleRepository: jest.Mock;
   getChatChannelRepository: jest.Mock;
+  getChatChannelSyncStateRepository: jest.Mock;
   saveSession?: jest.Mock;
   getSessions?: jest.Mock;
   getTotalWordCount?: jest.Mock;
@@ -320,6 +324,9 @@ export function createMockChannelDoc(overrides?: Partial<MockChannelDoc>): MockC
     editMessage: jest.fn(),
     deleteMessage: jest.fn(),
     purgeChannel: jest.fn(),
+    deleteChannel: jest.fn(),
+    restoreChannel: jest.fn(),
+    getMetadata: jest.fn().mockReturnValue({ participants: [] }),
     ...overrides,
   };
 }
@@ -534,6 +541,9 @@ export function createMockDatabase(): MockDatabase {
     getTaskSyncStateRepository: jest.fn().mockReturnValue({
       deleteTaskSyncState: jest.fn().mockResolvedValue(undefined),
     }),
+    getChatChannelSyncStateRepository: jest.fn().mockReturnValue({
+      deleteChatChannelSyncState: jest.fn().mockResolvedValue(undefined),
+    }),
     getProjectsUsingFolderAsDefault: jest.fn().mockResolvedValue([]),
     getProjectRepository: jest.fn().mockReturnValue({
       getProject: jest.fn().mockResolvedValue({ id: 'test-project-id', sdId: 'test-sd-id' }),
@@ -587,6 +597,10 @@ export function createMockDatabase(): MockDatabase {
     getChatChannelRepository: jest.fn().mockReturnValue({
       getChannel: jest.fn().mockResolvedValue(null),
       getChannelsForSD: jest.fn().mockResolvedValue([]),
+      getDeletedChannels: jest.fn().mockResolvedValue([]),
+      upsertChannel: jest.fn().mockResolvedValue(undefined),
+      deleteChannel: jest.fn().mockResolvedValue(undefined),
+      deleteReactionsForChannel: jest.fn().mockResolvedValue(undefined),
       upsertMessage: jest.fn().mockResolvedValue(undefined),
       getMessage: jest.fn().mockResolvedValue(null),
       getMessagesForChannel: jest.fn().mockResolvedValue([]),

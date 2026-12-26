@@ -68,6 +68,10 @@ export function registerChatChannelHandlers(ctx: HandlerContext): void {
   ipcMain.handle('chatChannel:editMessage', handleEditMessage(ctx));
   ipcMain.handle('chatChannel:deleteMessage', handleDeleteMessage(ctx));
   ipcMain.handle('chatChannel:refreshPendingLink', handleRefreshPendingLink(ctx));
+  ipcMain.handle('chatChannel:delete', handleDeleteChannel(ctx));
+  ipcMain.handle('chatChannel:restore', handleRestoreChannel(ctx));
+  ipcMain.handle('chatChannel:purge', handlePurgeChannel(ctx));
+  ipcMain.handle('chatChannel:listDeleted', handleListDeletedChannels(ctx));
 }
 
 /**
@@ -85,6 +89,10 @@ export function unregisterChatChannelHandlers(): void {
   ipcMain.removeHandler('chatChannel:editMessage');
   ipcMain.removeHandler('chatChannel:deleteMessage');
   ipcMain.removeHandler('chatChannel:refreshPendingLink');
+  ipcMain.removeHandler('chatChannel:delete');
+  ipcMain.removeHandler('chatChannel:restore');
+  ipcMain.removeHandler('chatChannel:purge');
+  ipcMain.removeHandler('chatChannel:listDeleted');
 }
 
 // =============================================================================
@@ -595,6 +603,157 @@ function handleRefreshPendingLink(ctx: HandlerContext) {
     );
 
     return { success: true, message };
+  };
+}
+
+/**
+ * Soft-delete an active channel (renderer-triggered equivalent of the CLI's
+ * DELETE /cli/channels/:channelId route — same deleteChannel()/upsert/
+ * broadcast sequence, duplicated rather than shared since the two layers
+ * already diverge this way elsewhere in this module, see the header comment).
+ */
+function handleDeleteChannel(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId
+  ): Promise<{ success: boolean; channel?: unknown; error?: string }> => {
+    const { crdtManager, broadcastToAll } = ctx;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          return { success: false, error: 'Failed to load channel document' };
+        }
+
+        channelDoc.deleteChannel();
+        const metadata = channelDoc.getMetadata();
+        if (!metadata) {
+          return { success: false, error: 'Failed to read channel document' };
+        }
+
+        await chatChannelRepo.upsertChannel({
+          id: metadata.id,
+          sdId: metadata.sdId,
+          name: metadata.name,
+          participantsJson: JSON.stringify(metadata.participants),
+          pinnedLinkId: metadata.pinnedLinkId,
+          deleted: metadata.deleted,
+          purged: metadata.purged,
+          created: metadata.created,
+          modified: metadata.modified,
+        });
+
+        broadcastToAll('channel.deleted', { channelId, sdId: channel.sdId });
+
+        const updatedChannel = await chatChannelRepo.getChannel(channelId);
+        return {
+          success: true,
+          channel: updatedChannel ? channelCacheToResponse(updatedChannel) : undefined,
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+/**
+ * Restore a soft-deleted channel (renderer-triggered equivalent of the CLI's
+ * POST /cli/channels/:channelId/restore route).
+ */
+function handleRestoreChannel(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId
+  ): Promise<{ success: boolean; channel?: unknown; error?: string }> => {
+    const { crdtManager, broadcastToAll } = ctx;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          return { success: false, error: 'Failed to load channel document' };
+        }
+
+        channelDoc.restoreChannel();
+        const metadata = channelDoc.getMetadata();
+        if (!metadata) {
+          return { success: false, error: 'Failed to read channel document' };
+        }
+
+        await chatChannelRepo.upsertChannel({
+          id: metadata.id,
+          sdId: metadata.sdId,
+          name: metadata.name,
+          participantsJson: JSON.stringify(metadata.participants),
+          pinnedLinkId: metadata.pinnedLinkId,
+          deleted: metadata.deleted,
+          purged: metadata.purged,
+          created: metadata.created,
+          modified: metadata.modified,
+        });
+
+        broadcastToAll('channel.restored', { channelId, sdId: channel.sdId });
+
+        const updatedChannel = await chatChannelRepo.getChannel(channelId);
+        return {
+          success: true,
+          channel: updatedChannel ? channelCacheToResponse(updatedChannel) : undefined,
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+/**
+ * Permanently delete (purge) an already-soft-deleted channel. Thin IPC
+ * wrapper around the shared permanentlyDeleteChannel helper below (also used
+ * by the CLI's purge route and the startup auto-cleanup sweep).
+ */
+function handlePurgeChannel(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      await permanentlyDeleteChannel(ctx, channelId);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+/**
+ * List soft-deleted (but not yet purged) channels for a sync directory, for
+ * the "Recently Deleted" channel view.
+ */
+function handleListDeletedChannels(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId: string) => {
+    const chatChannelRepo = getChatChannelRepo(ctx);
+    const channels = await chatChannelRepo.getDeletedChannels(sdId);
+    return channels.map((channel) => channelCacheToResponse(channel));
   };
 }
 
