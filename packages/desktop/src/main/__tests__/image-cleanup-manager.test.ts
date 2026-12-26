@@ -11,7 +11,10 @@ import {
   NoteDoc,
   NoteStorageManager,
   TaskStorageManager,
+  ChannelDoc,
+  ChannelStorageManager,
   SyncDirectoryStructure,
+  getShardedPath,
   type Database,
   type NoteSyncStateDb,
   type TaskSyncStateDb,
@@ -84,6 +87,33 @@ async function writeTaskToSharded(
     'test-instance'
   );
   await manager.saveUpdate(sdId, taskId, paths, Y.encodeStateAsUpdate(taskDoc.doc));
+}
+
+/**
+ * Writes a channel's content to disk using the real sharded append-log storage
+ * format ({SD}/channels/{a}/{b}/{channelId}/logs|snapshots/), mirroring
+ * writeNoteToSharded/writeTaskToSharded. SyncDirectoryStructure has no public
+ * getChannelPaths (only AppendLogManager computes it, privately), so paths are
+ * derived the same way AppendLogManager and cli-server.ts do: getShardedPath.
+ */
+async function writeChannelToSharded(
+  sdPath: string,
+  sdId: string,
+  channelId: string,
+  buildDoc: (channelDoc: ChannelDoc) => void
+): Promise<void> {
+  const channelDoc = new ChannelDoc(channelId);
+  buildDoc(channelDoc);
+
+  const fsAdapter = new NodeFileSystemAdapter();
+  const shardedRelativePath = getShardedPath('channels', channelId).replace(/\/$/, '');
+  const channelRoot = fsAdapter.joinPath(sdPath, shardedRelativePath);
+  const paths = {
+    logs: fsAdapter.joinPath(channelRoot, 'logs'),
+    snapshots: fsAdapter.joinPath(channelRoot, 'snapshots'),
+  };
+  const manager = new ChannelStorageManager(fsAdapter, 'test-profile', 'test-instance');
+  await manager.saveUpdate(sdId, channelId, paths, Y.encodeStateAsUpdate(channelDoc.doc));
 }
 
 describe('ImageCleanupManager', () => {
@@ -514,6 +544,121 @@ describe('ImageCleanupManager', () => {
         if (sql.includes('FROM images')) {
           return [
             { id: 'img-in-task', sd_id: '1', filename: 'img-in-task.png', created: oldDate },
+            { id: 'img-orphan', sd_id: '1', filename: 'img-orphan.png', created: oldDate },
+          ];
+        }
+        return [];
+      });
+
+      const unreferenced = await manager.detectUnreferencedImages('1');
+
+      expect(unreferenced.map((u) => u.imageId)).toEqual(['img-orphan']);
+    });
+  });
+
+  describe('channel message image references (gh#131)', () => {
+    const richDoc = (imageId: string): string =>
+      JSON.stringify({
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'see' }] },
+          { type: 'notecoveImage', attrs: { imageId, sdId: '1' } },
+        ],
+      });
+
+    it('should treat an image referenced only from a channel message as referenced, not orphaned', async () => {
+      const sdPath = path.join(tempDir, 'sd-channel-message');
+      fs.mkdirSync(path.join(sdPath, 'media'), { recursive: true });
+
+      await writeChannelToSharded(sdPath, '1', 'channel-1', (channelDoc) => {
+        channelDoc.initialize({
+          id: 'channel-1',
+          sdId: '1',
+          name: 'Test Channel',
+          participants: ['user-1'],
+          deleted: false,
+        });
+        channelDoc.addMessage({
+          channelId: 'channel-1',
+          authorId: 'user-1',
+          authorName: 'User One',
+          authorHandle: '@user1',
+          content: 'see',
+          contentJson: richDoc('img-in-message'),
+          created: 1,
+          modified: 1,
+        });
+      });
+
+      const oldDate = Date.now() - 100 * 24 * 60 * 60 * 1000;
+      mockAdapter.all.mockImplementation((sql: string) => {
+        if (sql.includes('sqlite_master')) return [{ name: 'images' }];
+        if (sql.includes('storage_dirs')) return [{ id: '1', name: 'Test SD', path: sdPath }];
+        if (sql.includes('FROM notes')) return [];
+        if (sql.includes('FROM tasks')) return [];
+        if (sql.includes('FROM chat_channels')) return [{ id: 'channel-1' }];
+        if (sql.includes('FROM images')) {
+          return [
+            {
+              id: 'img-in-message',
+              sd_id: '1',
+              filename: 'img-in-message.png',
+              created: oldDate,
+            },
+            { id: 'img-orphan', sd_id: '1', filename: 'img-orphan.png', created: oldDate },
+          ];
+        }
+        return [];
+      });
+
+      const unreferenced = await manager.detectUnreferencedImages('1');
+
+      expect(unreferenced.map((u) => u.imageId)).toEqual(['img-orphan']);
+    });
+
+    it('should treat an image referenced only from a channel message reply as referenced, not orphaned', async () => {
+      const sdPath = path.join(tempDir, 'sd-channel-reply');
+      fs.mkdirSync(path.join(sdPath, 'media'), { recursive: true });
+
+      await writeChannelToSharded(sdPath, '1', 'channel-2', (channelDoc) => {
+        channelDoc.initialize({
+          id: 'channel-2',
+          sdId: '1',
+          name: 'Test Channel',
+          participants: ['user-1'],
+          deleted: false,
+        });
+        const messageId = channelDoc.addMessage({
+          channelId: 'channel-2',
+          authorId: 'user-1',
+          authorName: 'User One',
+          authorHandle: '@user1',
+          content: 'no image here',
+          created: 1,
+          modified: 1,
+        });
+        channelDoc.addReply(messageId, {
+          messageId,
+          authorId: 'user-1',
+          authorName: 'User One',
+          authorHandle: '@user1',
+          content: 'see',
+          contentJson: richDoc('img-in-reply'),
+          created: 2,
+          modified: 2,
+        });
+      });
+
+      const oldDate = Date.now() - 100 * 24 * 60 * 60 * 1000;
+      mockAdapter.all.mockImplementation((sql: string) => {
+        if (sql.includes('sqlite_master')) return [{ name: 'images' }];
+        if (sql.includes('storage_dirs')) return [{ id: '1', name: 'Test SD', path: sdPath }];
+        if (sql.includes('FROM notes')) return [];
+        if (sql.includes('FROM tasks')) return [];
+        if (sql.includes('FROM chat_channels')) return [{ id: 'channel-2' }];
+        if (sql.includes('FROM images')) {
+          return [
+            { id: 'img-in-reply', sd_id: '1', filename: 'img-in-reply.png', created: oldDate },
             { id: 'img-orphan', sd_id: '1', filename: 'img-orphan.png', created: oldDate },
           ];
         }
