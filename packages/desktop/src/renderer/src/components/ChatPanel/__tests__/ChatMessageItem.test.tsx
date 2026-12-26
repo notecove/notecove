@@ -25,6 +25,7 @@ function makeMessage(overrides: Partial<ChatMessageResponse> = {}): ChatMessageR
     deleted: false,
     deletedAt: null,
     delivered: true,
+    pending: [],
     replies: [],
     reactions: [],
     ...overrides,
@@ -43,6 +44,7 @@ describe('ChatMessageItem', () => {
         channelId="channel1"
         onEdit={jest.fn()}
         onDelete={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
         formatDate={formatDate}
       />
     );
@@ -58,6 +60,7 @@ describe('ChatMessageItem', () => {
         channelId="channel1"
         onEdit={jest.fn()}
         onDelete={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
         formatDate={formatDate}
       />
     );
@@ -71,6 +74,7 @@ describe('ChatMessageItem', () => {
         channelId="channel1"
         onEdit={jest.fn()}
         onDelete={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
         formatDate={formatDate}
       />
     );
@@ -88,6 +92,7 @@ describe('ChatMessageItem', () => {
         channelId="channel1"
         onEdit={onEdit}
         onDelete={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
         formatDate={formatDate}
       />
     );
@@ -113,6 +118,7 @@ describe('ChatMessageItem', () => {
         channelId="channel1"
         onEdit={jest.fn()}
         onDelete={onDelete}
+        onRefreshPendingLink={jest.fn()}
         formatDate={formatDate}
       />
     );

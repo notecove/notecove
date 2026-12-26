@@ -73,6 +73,7 @@ export type {
   ChatChannelResponse,
   ChatMessageReplyResponse,
   ChatMessageReactionResponse,
+  ChatMessagePendingLink,
   ChatMessageResponse,
   ChatAuthorInput,
   DuplicateNoteEntry,
@@ -1593,6 +1594,15 @@ declare global {
         deleteMessage: (
           channelId: string,
           messageId: string
+        ) => Promise<{
+          success: boolean;
+          message?: ChatMessageResponse;
+          error?: string;
+        }>;
+        refreshPendingLink: (
+          channelId: string,
+          messageId: string,
+          link: { itemType: 'note' | 'task' | 'folder'; itemId: string }
         ) => Promise<{
           success: boolean;
           message?: ChatMessageResponse;

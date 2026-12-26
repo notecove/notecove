@@ -23,15 +23,21 @@ import {
 } from '@mui/material';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import SyncProblemIcon from '@mui/icons-material/SyncProblem';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { CommentEditor, type CommentDraft } from '../CommentPanel/CommentEditor';
 import { RichCommentContent } from '../CommentPanel/RichCommentContent';
-import type { ChatMessageResponse } from '../../types/electron';
+import type { ChatMessageResponse, ChatMessagePendingLink } from '../../types/electron';
 
 interface ChatMessageItemProps {
   message: ChatMessageResponse;
   channelId: string;
   onEdit: (messageId: string, contentJson: string) => Promise<void>;
   onDelete: (messageId: string) => Promise<void>;
+  onRefreshPendingLink: (
+    messageId: string,
+    link: Pick<ChatMessagePendingLink, 'itemType' | 'itemId'>
+  ) => Promise<void>;
   formatDate: (timestamp: number) => string;
 }
 
@@ -40,11 +46,23 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   channelId,
   onEdit,
   onDelete,
+  onRefreshPendingLink,
   formatDate,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<CommentDraft | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [catchingUpDetailsOpen, setCatchingUpDetailsOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefreshPending = (): void => {
+    setRefreshing(true);
+    void Promise.all(
+      message.pending.map((link) =>
+        onRefreshPendingLink(message.id, { itemType: link.itemType, itemId: link.itemId })
+      )
+    ).finally(() => setRefreshing(false));
+  };
 
   const handleSaveEdit = (): void => {
     if (!editDraft || editDraft.isEmpty) return;
@@ -74,7 +92,58 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             (edited)
           </Typography>
         )}
+        {!message.delivered && (
+          <Box
+            data-testid="chat-message-catching-up"
+            role="button"
+            tabIndex={0}
+            onClick={() => setCatchingUpDetailsOpen((open) => !open)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') setCatchingUpDetailsOpen((open) => !open);
+            }}
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 0.5,
+              cursor: 'pointer',
+              color: 'text.secondary',
+            }}
+          >
+            <SyncProblemIcon fontSize="inherit" />
+            <Typography variant="caption">Catching up…</Typography>
+          </Box>
+        )}
       </Box>
+
+      {!message.delivered && catchingUpDetailsOpen && (
+        <Box
+          data-testid="chat-message-catching-up-details"
+          sx={{ mt: 0.5, mb: 0.5, pl: 1, borderLeft: '2px solid', borderColor: 'divider' }}
+        >
+          <Typography variant="caption" color="text.secondary" component="div">
+            Waiting to sync:
+          </Typography>
+          {message.pending.map((link) => (
+            <Typography
+              key={`${link.itemType}:${link.itemId}`}
+              variant="caption"
+              color="text.secondary"
+              component="div"
+            >
+              {link.title ?? link.itemId}
+            </Typography>
+          ))}
+          <Button
+            data-testid="chat-message-catching-up-refresh"
+            size="small"
+            startIcon={<RefreshIcon fontSize="small" />}
+            disabled={refreshing}
+            onClick={handleRefreshPending}
+          >
+            Refresh
+          </Button>
+        </Box>
+      )}
 
       {message.deleted ? (
         <Typography

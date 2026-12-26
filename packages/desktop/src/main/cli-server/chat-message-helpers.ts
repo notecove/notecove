@@ -19,6 +19,7 @@ import {
   evaluateMessageDeliveryStatus,
   type VectorClock,
 } from '@notecove/shared';
+import type { PendingLink } from '@notecove/shared/schemas';
 import {
   chatMessageContentJsonFromInput,
   type EmbeddedLink,
@@ -68,6 +69,7 @@ export async function resolveEmbeddedLinks(
         itemType: 'folder',
         itemId: link.itemId,
         vectorClock: toSimpleVectorClock(JSON.parse(state.vectorClock)),
+        label: link.label,
       });
       continue;
     }
@@ -83,6 +85,7 @@ export async function resolveEmbeddedLinks(
           itemType: resolved.isTask ? 'task' : 'note',
           itemId: link.itemId,
           vectorClock: toSimpleVectorClock(richVc),
+          label: link.label,
         });
       }
     } finally {
@@ -113,23 +116,29 @@ export async function getCachedVectorClockForItem(
   return state ? toSimpleVectorClock(JSON.parse(state.vectorClock)) : undefined;
 }
 
+export interface MessageDeliveryResolution {
+  delivered: boolean;
+  /** Links not yet delivered, for surfacing "what it's waiting on" in the UI. Empty when delivered. */
+  pending: EmbeddedLink[];
+}
+
 /**
- * Whether a chat message's embedded links have all been delivered (gh#131
+ * Resolves a chat message's delivery status from its embedded links (gh#131
  * Phase 3): cheap by design, reading only cached per-item vector clocks from
  * SQL sync-state tables, never a live CRDT doc load. Once delivered, the
  * result is cached locally (not synced) and never re-evaluated.
  */
-export async function resolveMessageDelivered(
+export async function resolveMessageDeliveryStatus(
   database: HandlerContext['database'],
   channelSdId: string,
   messageId: string,
   embeddedLinks: EmbeddedLink[]
-): Promise<boolean> {
-  if (embeddedLinks.length === 0) return true;
+): Promise<MessageDeliveryResolution> {
+  if (embeddedLinks.length === 0) return { delivered: true, pending: [] };
 
   const db = database as SqliteDatabase;
   const deliveryCache = db.getChatMessageDeliveryCacheRepository();
-  if (await deliveryCache.isDelivered(messageId)) return true;
+  if (await deliveryCache.isDelivered(messageId)) return { delivered: true, pending: [] };
 
   const receiverVectorClocks: Record<string, VectorClock> = {};
   for (const link of embeddedLinks) {
@@ -140,9 +149,68 @@ export async function resolveMessageDelivered(
   const status = evaluateMessageDeliveryStatus(embeddedLinks, receiverVectorClocks);
   if (status.status === 'delivered') {
     await deliveryCache.markDelivered(messageId, Date.now());
-    return true;
+    return { delivered: true, pending: [] };
   }
-  return false;
+  return { delivered: false, pending: status.pending };
+}
+
+/**
+ * The title to show for what a "catching up" message is waiting on.
+ * Prefers the send-time label embedded in the link (`[[id|label]]`) over a
+ * live title lookup: by definition the receiver's local copy of a pending
+ * item is stale or (for a never-before-synced item, the common case for
+ * "catching up") entirely absent, so a live title read could show a title
+ * from state the receiver cannot otherwise see yet, or nothing at all. Only
+ * falls back to a live lookup for an old message whose embedded link
+ * predates this label field.
+ */
+export async function resolvePendingLinkTitle(
+  database: HandlerContext['database'],
+  link: Pick<EmbeddedLink, 'itemType' | 'itemId' | 'label'>
+): Promise<string | null> {
+  if (link.label) return link.label;
+
+  const db = database as SqliteDatabase;
+  if (link.itemType === 'folder') {
+    const folder = await db.getFolder(link.itemId);
+    return folder?.name ?? null;
+  }
+  if (link.itemType === 'task') {
+    const task = await db.getTaskRepository().getTask(link.itemId);
+    return task?.title ?? null;
+  }
+  const note = await db.getNoteRepository().getNote(link.itemId);
+  return note?.title ?? null;
+}
+
+/**
+ * Forces a fresh check of one embedded link's delivery state, for the
+ * "catching up" indicator's explicit refresh action (gh#131 Phase 4): nothing
+ * in the gating path above re-checks a stale cached vector clock on its own
+ * (see the Plan note's Phase 4 Outcomes & Deviations for the full
+ * investigation), so the refresh button needs a real, separate mechanism that
+ * forces one. Reuses CRDTManager.syncFromOtherInstances, the same primitive
+ * the SD file-watcher uses to pick up remote changes to an already-loaded
+ * doc - it unconditionally re-reads from storage, merges in anything new, and
+ * persists the merged vector clock to the sync-state cache regardless of the
+ * snapshot manager's adaptive edit-count threshold. Folders have no such
+ * live-doc sync primitive (see resolveEmbeddedLinks' comment on folder
+ * stamping), so there's nothing to force for a folder link; it's a no-op.
+ */
+export async function refreshPendingLinkSyncState(
+  crdtManager: HandlerContext['crdtManager'],
+  link: Pick<EmbeddedLink, 'itemType' | 'itemId'>,
+  sdId: string
+): Promise<void> {
+  if (link.itemType === 'folder') return;
+
+  const isTask = link.itemType === 'task';
+  await crdtManager.loadNote(link.itemId, sdId, isTask);
+  try {
+    await crdtManager.syncFromOtherInstances(link.itemId, sdId);
+  } finally {
+    await crdtManager.unloadNote(link.itemId);
+  }
 }
 
 export interface ChannelResponseInput {
@@ -205,11 +273,18 @@ export async function toMessageResponse(
   replies: unknown[],
   reactions: unknown[]
 ) {
-  const delivered = await resolveMessageDelivered(
+  const { delivered, pending: pendingLinks } = await resolveMessageDeliveryStatus(
     database,
     channelSdId,
     message.id,
     message.embeddedLinks
+  );
+  const pending: PendingLink[] = await Promise.all(
+    pendingLinks.map(async (link) => ({
+      itemType: link.itemType,
+      itemId: link.itemId,
+      title: await resolvePendingLinkTitle(database, link),
+    }))
   );
   const response: Record<string, unknown> = {
     id: message.id,
@@ -224,6 +299,7 @@ export async function toMessageResponse(
     deleted: message.deleted,
     deletedAt: message.deletedAt ?? null,
     delivered,
+    pending,
     replies,
     reactions,
   };

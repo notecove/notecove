@@ -321,6 +321,7 @@ const mockElectronAPI = {
     addReaction: jest.fn().mockResolvedValue(undefined),
     editMessage: jest.fn().mockResolvedValue(undefined),
     deleteMessage: jest.fn().mockResolvedValue(undefined),
+    refreshPendingLink: jest.fn().mockResolvedValue({ success: true }),
     onMessageAdded: jest.fn(() => () => {
       /* unsubscribe */
     }),

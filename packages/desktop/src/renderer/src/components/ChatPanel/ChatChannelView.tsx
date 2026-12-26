@@ -15,7 +15,7 @@ import {
   type CommentEditorHandle,
 } from '../CommentPanel/CommentEditor';
 import { ChatMessageItem } from './ChatMessageItem';
-import type { ChatMessageResponse } from '../../types/electron';
+import type { ChatMessageResponse, ChatMessagePendingLink } from '../../types/electron';
 
 interface ChatChannelViewProps {
   channelId: string;
@@ -24,6 +24,10 @@ interface ChatChannelViewProps {
   onPostMessage: (contentJson: string) => Promise<void>;
   onEditMessage: (messageId: string, contentJson: string) => Promise<void>;
   onDeleteMessage: (messageId: string) => Promise<void>;
+  onRefreshPendingLink: (
+    messageId: string,
+    link: Pick<ChatMessagePendingLink, 'itemType' | 'itemId'>
+  ) => Promise<void>;
 }
 
 function formatDate(timestamp: number): string {
@@ -37,6 +41,7 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
   onPostMessage,
   onEditMessage,
   onDeleteMessage,
+  onRefreshPendingLink,
 }) => {
   const [draft, setDraft] = useState<CommentDraft | null>(null);
   const editorRef = useRef<CommentEditorHandle>(null);
@@ -70,6 +75,7 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
               channelId={channelId}
               onEdit={onEditMessage}
               onDelete={onDeleteMessage}
+              onRefreshPendingLink={onRefreshPendingLink}
               formatDate={formatDate}
             />
           ))

@@ -27,6 +27,7 @@ describe('channel edit-message command', () => {
     modified: 2000,
     deleted: false,
     delivered: true,
+    pending: [],
     replies: [],
     reactions: [],
   };

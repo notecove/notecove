@@ -25,6 +25,7 @@ function makeMessage(overrides: Partial<ChatMessageResponse> = {}): ChatMessageR
     deleted: false,
     deletedAt: null,
     delivered: true,
+    pending: [],
     replies: [],
     reactions: [],
     ...overrides,
@@ -41,6 +42,7 @@ describe('ChatChannelView', () => {
         onPostMessage={jest.fn()}
         onEditMessage={jest.fn()}
         onDeleteMessage={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
       />
     );
     expect(screen.getByTestId('chat-message-list')).toBeInTheDocument();
@@ -58,6 +60,7 @@ describe('ChatChannelView', () => {
         onPostMessage={onPostMessage}
         onEditMessage={jest.fn()}
         onDeleteMessage={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
       />
     );
 
@@ -83,6 +86,7 @@ describe('ChatChannelView', () => {
         onPostMessage={jest.fn()}
         onEditMessage={jest.fn()}
         onDeleteMessage={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
       />
     );
     expect(screen.getByTestId('chat-message-composer-submit')).toBeDisabled();

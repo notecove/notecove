@@ -8,7 +8,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import type { ChatMessageResponse } from '../types/electron';
+import type { ChatMessageResponse, ChatMessagePendingLink } from '../types/electron';
 
 interface UserProfile {
   profileId: string;
@@ -146,6 +146,20 @@ export function useChatMessages(channelId: string | null | undefined) {
     [channelId, load]
   );
 
+  const refreshPendingLink = useCallback(
+    async (messageId: string, link: Pick<ChatMessagePendingLink, 'itemType' | 'itemId'>) => {
+      if (!channelId) return;
+      try {
+        await window.electronAPI.chatChannel.refreshPendingLink(channelId, messageId, link);
+        void load();
+      } catch (err) {
+        console.error('[useChatMessages] Failed to refresh pending link:', err);
+        throw err;
+      }
+    },
+    [channelId, load]
+  );
+
   return {
     messages,
     loading,
@@ -155,5 +169,6 @@ export function useChatMessages(channelId: string | null | undefined) {
     postMessage,
     editMessage,
     deleteMessage,
+    refreshPendingLink,
   };
 }

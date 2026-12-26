@@ -48,6 +48,20 @@ export const ReplyResultSchema = z.strictObject({
   reply: ReplySchema.nullable(),
 });
 
+/**
+ * One embedded link a not-yet-delivered message is "catching up" on, with the
+ * linked item's current title for display — resolved fresh at response-build
+ * time (a plain SQL read, not a live CRDT doc load) rather than carried from
+ * send-time stamping, so it always reflects the item's latest known title.
+ */
+export const PendingLinkSchema = z.strictObject({
+  itemType: z.enum(['note', 'task', 'folder']),
+  itemId: z.string(),
+  title: z.string().nullable(),
+});
+
+export type PendingLink = z.infer<typeof PendingLinkSchema>;
+
 export const MessageSchema = z.strictObject({
   id: z.string(),
   channelId: z.string(),
@@ -62,6 +76,7 @@ export const MessageSchema = z.strictObject({
   deleted: z.boolean(),
   deletedAt: z.number().nullable().optional(),
   delivered: z.boolean(),
+  pending: z.array(PendingLinkSchema),
   replies: z.array(ReplySchema),
   reactions: z.array(ReactionSchema),
 });

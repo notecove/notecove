@@ -181,8 +181,18 @@ describe('ChannelDoc', () => {
 
       const now = Date.now();
       const embeddedLinks = [
-        { itemType: 'note' as const, itemId: 'note-1', vectorClock: { 'desktop-1': 5 } },
-        { itemType: 'task' as const, itemId: 'task-1', vectorClock: { 'desktop-1': 2 } },
+        {
+          itemType: 'note' as const,
+          itemId: 'note-1',
+          vectorClock: { 'desktop-1': 5 },
+          label: 'My Note',
+        },
+        {
+          itemType: 'task' as const,
+          itemId: 'task-1',
+          vectorClock: { 'desktop-1': 2 },
+          label: null,
+        },
       ];
       const id = doc.addMessage({
         channelId: testId,

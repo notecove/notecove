@@ -506,7 +506,12 @@ describe('chat channel CLI routes', () => {
       expect(crdtManager.unloadNote).toHaveBeenCalledWith(TASK_LINK_ID);
       const addMessageCall = channelDoc.addMessage.mock.calls.at(-1)?.[0];
       expect(addMessageCall.embeddedLinks).toEqual([
-        { itemType: 'task', itemId: TASK_LINK_ID, vectorClock: { 'desktop-1': 7 } },
+        {
+          itemType: 'task',
+          itemId: TASK_LINK_ID,
+          vectorClock: { 'desktop-1': 7 },
+          label: 'My Task',
+        },
       ]);
     });
 
@@ -527,7 +532,12 @@ describe('chat channel CLI routes', () => {
       expect(crdtManager.loadNote).not.toHaveBeenCalled();
       const addMessageCall = channelDoc.addMessage.mock.calls.at(-1)?.[0];
       expect(addMessageCall.embeddedLinks).toEqual([
-        { itemType: 'folder', itemId: FOLDER_LINK_ID, vectorClock: { 'desktop-1': 3 } },
+        {
+          itemType: 'folder',
+          itemId: FOLDER_LINK_ID,
+          vectorClock: { 'desktop-1': 3 },
+          label: 'Invoices',
+        },
       ]);
     });
 

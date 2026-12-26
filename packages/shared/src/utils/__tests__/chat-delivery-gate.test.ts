@@ -56,8 +56,8 @@ describe('evaluateMessageDeliveryStatus', () => {
 
   it('is delivered when the receiver has caught up on every embedded link', () => {
     const embeddedLinks: EmbeddedLink[] = [
-      { itemType: 'note', itemId: 'note-1', vectorClock: { 'desktop-1': 5 } },
-      { itemType: 'task', itemId: 'task-1', vectorClock: { 'desktop-1': 2 } },
+      { itemType: 'note', itemId: 'note-1', vectorClock: { 'desktop-1': 5 }, label: null },
+      { itemType: 'task', itemId: 'task-1', vectorClock: { 'desktop-1': 2 }, label: null },
     ];
     const receiverVectorClocks = {
       'note:note-1': { 'desktop-1': 10 },
@@ -70,8 +70,8 @@ describe('evaluateMessageDeliveryStatus', () => {
 
   it('is catching-up with the gated links listed as pending when the receiver is behind on some', () => {
     const embeddedLinks: EmbeddedLink[] = [
-      { itemType: 'note', itemId: 'note-1', vectorClock: { 'desktop-1': 5 } },
-      { itemType: 'task', itemId: 'task-1', vectorClock: { 'desktop-1': 2 } },
+      { itemType: 'note', itemId: 'note-1', vectorClock: { 'desktop-1': 5 }, label: null },
+      { itemType: 'task', itemId: 'task-1', vectorClock: { 'desktop-1': 2 }, label: null },
     ];
     const receiverVectorClocks = {
       'note:note-1': { 'desktop-1': 10 },
@@ -79,13 +79,15 @@ describe('evaluateMessageDeliveryStatus', () => {
     };
     expect(evaluateMessageDeliveryStatus(embeddedLinks, receiverVectorClocks)).toEqual({
       status: 'catching-up',
-      pending: [{ itemType: 'task', itemId: 'task-1', vectorClock: { 'desktop-1': 2 } }],
+      pending: [
+        { itemType: 'task', itemId: 'task-1', vectorClock: { 'desktop-1': 2 }, label: null },
+      ],
     });
   });
 
   it('treats a missing receiver vector clock for a link as not yet seen (gated)', () => {
     const embeddedLinks: EmbeddedLink[] = [
-      { itemType: 'folder', itemId: 'folder-1', vectorClock: { 'desktop-1': 1 } },
+      { itemType: 'folder', itemId: 'folder-1', vectorClock: { 'desktop-1': 1 }, label: null },
     ];
     expect(evaluateMessageDeliveryStatus(embeddedLinks, {})).toEqual({
       status: 'catching-up',

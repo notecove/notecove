@@ -28,7 +28,12 @@ import type { HandlerContext } from './types';
 import type { EntityId } from '@notecove/shared';
 import { getShardedPath } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
-import { chatMessagePlainText, scanEmbeddedLinks, type EmbeddedLink } from '@notecove/shared/chat';
+import {
+  chatMessagePlainText,
+  scanEmbeddedLinks,
+  type EmbeddedLink,
+  type EmbeddedLinkItemType,
+} from '@notecove/shared/chat';
 import {
   resolveEmbeddedLinks,
   channelCacheToResponse,
@@ -36,6 +41,7 @@ import {
   parseChatMessageInput,
   encodeChannelMessageCursor,
   decodeChannelMessageCursor,
+  refreshPendingLinkSyncState,
   DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT,
 } from '../../cli-server/chat-message-helpers';
 
@@ -61,6 +67,7 @@ export function registerChatChannelHandlers(ctx: HandlerContext): void {
   ipcMain.handle('chatChannel:addReaction', handleAddReaction(ctx));
   ipcMain.handle('chatChannel:editMessage', handleEditMessage(ctx));
   ipcMain.handle('chatChannel:deleteMessage', handleDeleteMessage(ctx));
+  ipcMain.handle('chatChannel:refreshPendingLink', handleRefreshPendingLink(ctx));
 }
 
 /**
@@ -77,6 +84,7 @@ export function unregisterChatChannelHandlers(): void {
   ipcMain.removeHandler('chatChannel:addReaction');
   ipcMain.removeHandler('chatChannel:editMessage');
   ipcMain.removeHandler('chatChannel:deleteMessage');
+  ipcMain.removeHandler('chatChannel:refreshPendingLink');
 }
 
 // =============================================================================
@@ -540,6 +548,53 @@ function handleDeleteMessage(ctx: HandlerContext) {
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
+  };
+}
+
+/**
+ * Forces a fresh delivery check for one of a message's pending embedded
+ * links (gh#131 Phase 4's "catching up" indicator refresh action) and
+ * returns the message's updated response, re-evaluated with the now-fresh
+ * sync state. See refreshPendingLinkSyncState's doc comment for why this is
+ * a real, separate mechanism rather than just re-fetching the message.
+ */
+function handleRefreshPendingLink(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId,
+    messageId: EntityId,
+    link: { itemType: EmbeddedLinkItemType; itemId: string }
+  ): Promise<{ success: boolean; message?: unknown; error?: string }> => {
+    const { database, crdtManager } = ctx;
+    const db = database as SqliteDatabase;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    const channel = await chatChannelRepo.getChannel(channelId);
+    if (!channel) {
+      return { success: false, error: 'Channel not found' };
+    }
+
+    const existingMessage = await chatChannelRepo.getMessage(messageId);
+    if (!existingMessage || existingMessage.channelId !== channelId) {
+      return { success: false, error: 'Message not found' };
+    }
+
+    await refreshPendingLinkSyncState(crdtManager, link, channel.sdId);
+
+    const embeddedLinks: EmbeddedLink[] = existingMessage.embeddedLinksJson
+      ? JSON.parse(existingMessage.embeddedLinksJson)
+      : [];
+    const replies = await chatChannelRepo.getRepliesForMessage(messageId);
+    const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
+    const message = await toMessageResponse(
+      { ...existingMessage, embeddedLinks },
+      db,
+      channel.sdId,
+      replies,
+      reactions
+    );
+
+    return { success: true, message };
   };
 }
 

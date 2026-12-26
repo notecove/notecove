@@ -72,6 +72,7 @@ export type {
   ChatChannelResponse,
   ChatMessageReplyResponse,
   ChatMessageReactionResponse,
+  ChatMessagePendingLink,
   ChatMessageResponse,
   ChatAuthorInput,
 } from './chat-channel-types';

@@ -41,6 +41,12 @@ export interface ChatMessageReactionResponse {
   created: number;
 }
 
+export interface ChatMessagePendingLink {
+  itemType: 'note' | 'task' | 'folder';
+  itemId: EntityId;
+  title: string | null;
+}
+
 export interface ChatMessageResponse {
   id: EntityId;
   channelId: EntityId;
@@ -55,6 +61,7 @@ export interface ChatMessageResponse {
   deleted: boolean;
   deletedAt: number | null;
   delivered: boolean;
+  pending: ChatMessagePendingLink[];
   replies: ChatMessageReplyResponse[];
   reactions: ChatMessageReactionResponse[];
 }
@@ -197,6 +204,28 @@ export const chatChannelApi = {
     error?: string;
   }> =>
     ipcRenderer.invoke('chatChannel:deleteMessage', channelId, messageId) as Promise<{
+      success: boolean;
+      message?: ChatMessageResponse;
+      error?: string;
+    }>,
+
+  /**
+   * Force a fresh delivery check for one of a message's pending embedded
+   * links (the "catching up" indicator's refresh action)
+   * @param channelId Channel ID
+   * @param messageId Message containing the pending link
+   * @param link The pending link to refresh
+   */
+  refreshPendingLink: (
+    channelId: EntityId,
+    messageId: EntityId,
+    link: { itemType: 'note' | 'task' | 'folder'; itemId: EntityId }
+  ): Promise<{
+    success: boolean;
+    message?: ChatMessageResponse;
+    error?: string;
+  }> =>
+    ipcRenderer.invoke('chatChannel:refreshPendingLink', channelId, messageId, link) as Promise<{
       success: boolean;
       message?: ChatMessageResponse;
       error?: string;

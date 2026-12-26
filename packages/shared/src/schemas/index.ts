@@ -51,9 +51,11 @@ export {
   MessagePostResultSchema,
   MessageListWithCursorResponseSchema,
   MessageMutationResultSchema,
+  PendingLinkSchema,
   type Reaction,
   type Reply,
   type Message,
+  type PendingLink,
 } from './chat-message.js';
 
 export { SuccessResultSchema, type SuccessResult } from './success-result.js';

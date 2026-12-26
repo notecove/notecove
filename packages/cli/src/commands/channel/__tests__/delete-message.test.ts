@@ -28,6 +28,7 @@ describe('channel delete-message command', () => {
     created: 1000,
     modified: 2000,
     delivered: true,
+    pending: [],
     replies: [],
     reactions: [],
   };

@@ -48,6 +48,15 @@ export interface ChatMessageReactionResponse {
 }
 
 /**
+ * One embedded link a not-yet-delivered message is "catching up" on
+ */
+export interface ChatMessagePendingLink {
+  itemType: 'note' | 'task' | 'folder';
+  itemId: string;
+  title: string | null;
+}
+
+/**
  * Chat message, with its replies/reactions and delivery status for embedded links
  */
 export interface ChatMessageResponse {
@@ -64,6 +73,7 @@ export interface ChatMessageResponse {
   deleted: boolean;
   deletedAt: number | null;
   delivered: boolean;
+  pending: ChatMessagePendingLink[];
   replies: ChatMessageReplyResponse[];
   reactions: ChatMessageReactionResponse[];
 }

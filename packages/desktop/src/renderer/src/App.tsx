@@ -203,6 +203,7 @@ function App(): React.ReactElement | null {
     postMessage: postChatMessage,
     editMessage: editChatMessage,
     deleteMessage: deleteChatMessage,
+    refreshPendingLink: refreshChatPendingLink,
   } = useChatMessages(selectedChannelId);
 
   // Dialog state (settings, feature flags, CLI, auth)
@@ -1192,6 +1193,7 @@ function App(): React.ReactElement | null {
                             onPostMessage={postChatMessage}
                             onEditMessage={editChatMessage}
                             onDeleteMessage={deleteChatMessage}
+                            onRefreshPendingLink={refreshChatPendingLink}
                           />
                         ) : selectedTaskId ? (
                           <TaskDetailPanel

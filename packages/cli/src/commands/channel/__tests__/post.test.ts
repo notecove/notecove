@@ -68,6 +68,7 @@ describe('channel post command', () => {
     deleted: false,
     deletedAt: null,
     delivered: true,
+    pending: [],
     replies: [],
     reactions: [],
   };

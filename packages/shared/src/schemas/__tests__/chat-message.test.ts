@@ -47,6 +47,7 @@ function validMessage(): unknown {
     modified: 1700000000000,
     deleted: false,
     delivered: true,
+    pending: [],
     replies: [validReply()],
     reactions: [validReaction()],
   };
