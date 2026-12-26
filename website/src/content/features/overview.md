@@ -189,6 +189,16 @@ Automate NoteCove from the Shortcuts app or with your voice:
 
 [Learn more about iOS Widgets →](/docs/features/ios-widgets)
 
+### 🔦 Spotlight Search
+
+Find your notes, tasks, folders, and projects from system search:
+
+- **iOS and macOS**: results appear in Spotlight and Siri Suggestions
+- **Always in sync**: creates, edits, and deletes update the index automatically
+- **Privacy-first**: encrypted storage is excluded by default, with an opt-in setting to include it while unlocked
+
+[Learn more about Spotlight Search →](/docs/features/spotlight-search)
+
 ### 🔐 Encrypted Storage (Beta)
 
 Create, attach and unlock encrypted storage spaces on iPhone and iPad, with Face ID or a local password and automatic locking in the background.
