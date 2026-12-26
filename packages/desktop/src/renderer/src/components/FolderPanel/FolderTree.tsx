@@ -235,6 +235,8 @@ export const FolderTree: FC<FolderTreeProps> = ({
   // Note count badges state
   const [noteCounts, setNoteCounts] = useState<Map<string, number>>(new Map());
   const [noteCountRefreshTrigger, setNoteCountRefreshTrigger] = useState(0);
+  // Channel count badge refresh trigger (gh#131 Phase 4 UI rework)
+  const [channelCountRefreshTrigger, setChannelCountRefreshTrigger] = useState(0);
 
   // Drag-and-drop handlers (extracted to hook)
   const {
@@ -508,12 +510,40 @@ export const FolderTree: FC<FolderTreeProps> = ({
     };
   }, []);
 
+  // Auto-refresh the "Channels" badge count when channels change (gh#131 Phase 4 UI rework)
+  useEffect(() => {
+    if (!window.electronAPI?.chatChannel) {
+      return;
+    }
+
+    const refreshChannelCounts = (): void => {
+      setTimeout(() => {
+        setChannelCountRefreshTrigger((prev) => prev + 1);
+      }, 500);
+    };
+
+    const unsubCreated = window.electronAPI.chatChannel.onCreated(refreshChannelCounts);
+    const unsubDeleted = window.electronAPI.chatChannel.onDeleted(refreshChannelCounts);
+    const unsubRestored = window.electronAPI.chatChannel.onRestored(refreshChannelCounts);
+    const unsubPermanentDeleted =
+      window.electronAPI.chatChannel.onPermanentDeleted(refreshChannelCounts);
+
+    return () => {
+      unsubCreated();
+      unsubDeleted();
+      unsubRestored();
+      unsubPermanentDeleted();
+    };
+  }, []);
+
   // Load note counts for badges
   useEffect(() => {
     const loadNoteCounts = async (): Promise<void> => {
       // Guard against tests where electronAPI might not be available
+      const hasNoteApi = Boolean(window.electronAPI?.note);
+      const hasChatChannelApi = Boolean(window.electronAPI?.chatChannel);
 
-      if (!window.electronAPI?.note) {
+      if (!hasNoteApi && !hasChatChannelApi) {
         return;
       }
 
@@ -526,47 +556,69 @@ export const FolderTree: FC<FolderTreeProps> = ({
       if (isMultiSDMode) {
         // Multi-SD mode: load counts for each SD
         for (const sd of sds) {
-          try {
-            // "All Notes" for this SD
-            const allNotesCount = await window.electronAPI.note.getAllNotesCount(sd.id);
-            counts.set(`all-notes:${sd.id}`, allNotesCount);
+          if (hasNoteApi) {
+            try {
+              // "All Notes" for this SD
+              const allNotesCount = await window.electronAPI.note.getAllNotesCount(sd.id);
+              counts.set(`all-notes:${sd.id}`, allNotesCount);
 
-            // Recently Deleted for this SD
-            const deletedCount = await window.electronAPI.note.getDeletedNoteCount(sd.id);
-            counts.set(`recently-deleted:${sd.id}`, deletedCount);
+              // Recently Deleted for this SD
+              const deletedCount = await window.electronAPI.note.getDeletedNoteCount(sd.id);
+              counts.set(`recently-deleted:${sd.id}`, deletedCount);
 
-            // Each folder in this SD
-            const folders = foldersBySd.get(sd.id) ?? [];
-            await Promise.all(
-              folders.map(async (folder) => {
-                const count = await window.electronAPI.note.getCountForFolder(sd.id, folder.id);
-                counts.set(folder.id, count);
-              })
-            );
-          } catch (err) {
-            console.error(`Failed to load note counts for SD ${sd.id}:`, err);
+              // Each folder in this SD
+              const folders = foldersBySd.get(sd.id) ?? [];
+              await Promise.all(
+                folders.map(async (folder) => {
+                  const count = await window.electronAPI.note.getCountForFolder(sd.id, folder.id);
+                  counts.set(folder.id, count);
+                })
+              );
+            } catch (err) {
+              console.error(`Failed to load note counts for SD ${sd.id}:`, err);
+            }
+          }
+
+          if (hasChatChannelApi) {
+            try {
+              const channelsForSd = await window.electronAPI.chatChannel.list(sd.id);
+              counts.set(`channels:${sd.id}`, channelsForSd.length);
+            } catch (err) {
+              console.error(`Failed to load channel count for SD ${sd.id}:`, err);
+            }
           }
         }
       } else if (sdId) {
         // Single SD mode
-        try {
-          // "All Notes"
-          const allNotesCount = await window.electronAPI.note.getAllNotesCount(sdId);
-          counts.set('all-notes', allNotesCount);
+        if (hasNoteApi) {
+          try {
+            // "All Notes"
+            const allNotesCount = await window.electronAPI.note.getAllNotesCount(sdId);
+            counts.set('all-notes', allNotesCount);
 
-          // Recently Deleted
-          const deletedCount = await window.electronAPI.note.getDeletedNoteCount(sdId);
-          counts.set('recently-deleted', deletedCount);
+            // Recently Deleted
+            const deletedCount = await window.electronAPI.note.getDeletedNoteCount(sdId);
+            counts.set('recently-deleted', deletedCount);
 
-          // Each folder
-          await Promise.all(
-            folders.map(async (folder) => {
-              const count = await window.electronAPI.note.getCountForFolder(sdId, folder.id);
-              counts.set(folder.id, count);
-            })
-          );
-        } catch (err) {
-          console.error('Failed to load note counts:', err);
+            // Each folder
+            await Promise.all(
+              folders.map(async (folder) => {
+                const count = await window.electronAPI.note.getCountForFolder(sdId, folder.id);
+                counts.set(folder.id, count);
+              })
+            );
+          } catch (err) {
+            console.error('Failed to load note counts:', err);
+          }
+        }
+
+        if (hasChatChannelApi) {
+          try {
+            const channels = await window.electronAPI.chatChannel.list(sdId);
+            counts.set('channels', channels.length);
+          } catch (err) {
+            console.error('Failed to load channel count:', err);
+          }
         }
       }
 
@@ -574,7 +626,16 @@ export const FolderTree: FC<FolderTreeProps> = ({
     };
 
     void loadNoteCounts();
-  }, [folders, foldersBySd, sds, sdId, isMultiSDMode, refreshTrigger, noteCountRefreshTrigger]);
+  }, [
+    folders,
+    foldersBySd,
+    sds,
+    sdId,
+    isMultiSDMode,
+    refreshTrigger,
+    noteCountRefreshTrigger,
+    channelCountRefreshTrigger,
+  ]);
 
   // Search handlers (must be before early returns to satisfy Rules of Hooks)
   const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {

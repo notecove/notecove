@@ -62,6 +62,8 @@ export function sortNodes(a: NodeModel, b: NodeModel): number {
   // Check if nodes are special items
   const aIsAllNotes = aId === 'all-notes' || aId.startsWith('all-notes:');
   const bIsAllNotes = bId === 'all-notes' || bId.startsWith('all-notes:');
+  const aIsChannels = isChannelsFolder(aId);
+  const bIsChannels = isChannelsFolder(bId);
   const aIsRecentlyDeleted = aId === 'recently-deleted' || aId.startsWith('recently-deleted:');
   const bIsRecentlyDeleted = bId === 'recently-deleted' || bId.startsWith('recently-deleted:');
   const aIsSD = aId.startsWith('sd:');
@@ -87,6 +89,10 @@ export function sortNodes(a: NodeModel, b: NodeModel): number {
   // "All Notes" always first (among siblings)
   if (aIsAllNotes && !bIsAllNotes) return -1;
   if (!aIsAllNotes && bIsAllNotes) return 1;
+
+  // "Channels" always second, right after "All Notes" and before user folders
+  if (aIsChannels && !bIsChannels) return -1;
+  if (!aIsChannels && bIsChannels) return 1;
 
   // "Recently Deleted" always last (among siblings)
   if (aIsRecentlyDeleted && !bIsRecentlyDeleted) return 1;
@@ -165,6 +171,18 @@ export function buildTreeNodes(folders: FolderData[]): NodeModel[] {
     text: 'All Notes/Tasks',
     droppable: true, // Droppable to allow moving folders to root level (like Apple Notes)
     data: { isSpecial: true, noExpand: true }, // But don't show expand/collapse button
+  });
+
+  // Add "Channels" nav row (gh#131 Phase 4): a navigation destination, not an
+  // expandable list of individual channels — selecting it swaps the middle
+  // pane to the channel browser, mirroring how "Recently Deleted" swaps it
+  // to the deleted-notes view.
+  nodes.push({
+    id: 'channels',
+    parent: 0,
+    text: 'Channels',
+    droppable: false,
+    data: { isSpecial: true, isChannels: true },
   });
 
   // Add user folders - root folders (parentId === null) go at top level, not under "All Notes"
@@ -261,6 +279,19 @@ export function buildMultiSDTreeNodes(
       },
     });
 
+    // Add "Channels" nav row under this SD (gh#131 Phase 4)
+    nodes.push({
+      id: `channels:${sd.id}`,
+      parent: `sd:${sd.id}`,
+      text: 'Channels',
+      droppable: false,
+      data: {
+        isSpecial: true,
+        isChannels: true,
+        sdId: sd.id,
+      },
+    });
+
     // Add user folders under this SD
     const folders = foldersBySd.get(sd.id) ?? [];
     for (const folder of folders) {
@@ -344,6 +375,7 @@ export function filterTreeNodes(nodes: NodeModel[], query: string): FilterResult
     return (
       sid === 'all-notes' ||
       sid.startsWith('all-notes:') ||
+      isChannelsFolder(sid) ||
       sid === 'recently-deleted' ||
       sid.startsWith('recently-deleted:') ||
       sid === 'sd-spacer-top' ||
@@ -434,6 +466,22 @@ export function filterTreeNodes(nodes: NodeModel[], query: string): FilterResult
   }
 
   return { filtered, expandedIds };
+}
+
+/**
+ * Check if a folder id represents the "Channels" virtual nav node (gh#131
+ * Phase 4), in either single-SD ("channels") or multi-SD ("channels:sdId")
+ * form. Mirrors @notecove/shared's isRecentlyDeletedFolder.
+ */
+export function isChannelsFolder(folderId: string | null): boolean {
+  if (!folderId) return false;
+  return folderId === 'channels' || folderId.startsWith('channels:');
+}
+
+/** Extracts the SD id from a multi-SD "channels:<sdId>" folder id, or undefined otherwise. */
+export function getChannelsFolderSdId(folderId: string): string | undefined {
+  if (!folderId.startsWith('channels:')) return undefined;
+  return folderId.slice('channels:'.length);
 }
 
 /** The folder's own id plus the ids of everything nested under it (invalid move targets). */

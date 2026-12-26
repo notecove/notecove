@@ -32,6 +32,8 @@ import { ProjectItemDragLayer } from './components/FolderPanel/ProjectItemDragLa
 import { EditorPanel } from './components/EditorPanel/EditorPanel';
 import { TaskDetailPanel } from './components/TaskDetailPanel';
 import { ChatChannelView } from './components/ChatPanel/ChatChannelView';
+import { ChannelsListPanel } from './components/ChatPanel/ChannelsListPanel';
+import { isChannelsFolder, getChannelsFolderSdId } from './components/FolderPanel/FolderTreeUtils';
 import { SettingsDialog } from './components/Settings/SettingsDialog';
 import { FeatureFlagsDialog } from './components/FeatureFlagsDialog';
 import { CliDialog } from './components/Settings/CliDialog';
@@ -152,7 +154,7 @@ function App(): React.ReactElement | null {
     selectedChannelId,
     handleChannelSelect,
     selectedFolderId,
-    setSelectedFolderId,
+    handleFolderSelect,
     activeSdId,
     setActiveSdId,
     activeSdName,
@@ -363,9 +365,9 @@ function App(): React.ReactElement | null {
   // Handle folder navigation from folder link chips — select the folder in the sidebar
   useEffect(() => {
     return window.electronAPI.folder.onSelected((folderId) => {
-      setSelectedFolderId(folderId);
+      handleFolderSelect(folderId);
     });
-  }, [setSelectedFolderId]);
+  }, [handleFolderSelect]);
 
   // Keep the "View History" menu label in sync with the current selection type
   // so it reads "View Note History" or "View Task History" as appropriate.
@@ -1149,7 +1151,7 @@ function App(): React.ReactElement | null {
                           activeSdId={activeSdId}
                           onActiveSdChange={setActiveSdId}
                           selectedFolderId={selectedFolderId}
-                          onFolderSelect={setSelectedFolderId}
+                          onFolderSelect={handleFolderSelect}
                           tagFilters={tagFilters}
                           onTagSelect={handleTagSelect}
                           onClearTagFilters={handleClearTagFilters}
@@ -1159,30 +1161,36 @@ function App(): React.ReactElement | null {
                             setAdvancedSearchEditId(smartFolderId);
                             setAdvancedSearchOpen(true);
                           }}
-                          selectedChannelId={selectedChannelId}
-                          onChannelSelect={handleChannelSelect}
                         />
                       }
                       middlePanel={
-                        <NotesListPanel
-                          selectedNoteId={selectedNoteId}
-                          onNoteSelect={handleNoteSelect}
-                          onNoteCreated={setNewlyCreatedNoteId}
-                          activeSdId={activeSdId}
-                          activeSdName={activeSdName}
-                          selectedFolderId={selectedFolderId}
-                          tagFilters={tagFilters}
-                          exportTrigger={exportTrigger}
-                          onExportComplete={() => {
-                            setExportTrigger(null);
-                          }}
-                          selectedTaskId={selectedTaskId}
-                          onTaskSelect={handleTaskSelect}
-                          onOpenAdvancedSearch={() => {
-                            setAdvancedSearchEditId(null);
-                            setAdvancedSearchOpen(true);
-                          }}
-                        />
+                        isChannelsFolder(selectedFolderId) ? (
+                          <ChannelsListPanel
+                            sdId={getChannelsFolderSdId(selectedFolderId ?? '') ?? activeSdId}
+                            selectedChannelId={selectedChannelId}
+                            onChannelSelect={handleChannelSelect}
+                          />
+                        ) : (
+                          <NotesListPanel
+                            selectedNoteId={selectedNoteId}
+                            onNoteSelect={handleNoteSelect}
+                            onNoteCreated={setNewlyCreatedNoteId}
+                            activeSdId={activeSdId}
+                            activeSdName={activeSdName}
+                            selectedFolderId={selectedFolderId}
+                            tagFilters={tagFilters}
+                            exportTrigger={exportTrigger}
+                            onExportComplete={() => {
+                              setExportTrigger(null);
+                            }}
+                            selectedTaskId={selectedTaskId}
+                            onTaskSelect={handleTaskSelect}
+                            onOpenAdvancedSearch={() => {
+                              setAdvancedSearchEditId(null);
+                              setAdvancedSearchOpen(true);
+                            }}
+                          />
+                        )
                       }
                       rightPanel={
                         selectedChannelId ? (

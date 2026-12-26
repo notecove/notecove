@@ -57,6 +57,7 @@ interface SelectionStateResult {
   handleNoteSelect: (noteId: string | null) => void;
   handleTaskSelect: (taskId: string | null) => void;
   handleChannelSelect: (channelId: string | null) => void;
+  handleFolderSelect: (folderId: string | null) => void;
   handleNavigateToNote: (noteId: string, headingId?: string) => void;
   handleNoteLoaded: () => void;
   handleTagSelect: (tagId: string) => void;
@@ -700,6 +701,15 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     }
   }, []);
 
+  // Folder-tree selection (including the "Channels" node) always clears any
+  // open chat channel, so the right pane doesn't get stuck on a stale
+  // ChatChannelView after the user navigates away from — or back into —
+  // the Channels browser in the middle pane.
+  const handleFolderSelect = useCallback((folderId: string | null) => {
+    setSelectedFolderId(folderId);
+    setSelectedChannelId(null);
+  }, []);
+
   const handleTagSelect = useCallback((tagId: string) => {
     setTagFilters((prev) => {
       const current = prev[tagId];
@@ -763,6 +773,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     handleNoteSelect,
     handleTaskSelect,
     handleChannelSelect,
+    handleFolderSelect,
     handleNavigateToNote,
     handleNoteLoaded,
     handleTagSelect,

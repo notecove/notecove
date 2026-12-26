@@ -763,3 +763,35 @@ describe('useSelectionState — comment/backlinks/attachments side panels are mu
     expect(result.current.attachmentsPanelOpen).toBe(false);
   });
 });
+
+describe('useSelectionState — handleFolderSelect clears selectedChannelId', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockNoteOnDeleted.mockReturnValue(() => {});
+    mockNoteOnPermanentDeleted.mockReturnValue(() => {});
+    mockSdList.mockResolvedValue([]);
+    mockAppStateGet.mockResolvedValue(null);
+  });
+
+  it('clears a previously selected chat channel when a plain folder is selected', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.handleChannelSelect('channel-1'));
+    expect(result.current.selectedChannelId).toBe('channel-1');
+
+    act(() => result.current.handleFolderSelect('folder-1'));
+
+    expect(result.current.selectedFolderId).toBe('folder-1');
+    expect(result.current.selectedChannelId).toBeNull();
+  });
+
+  it('clears selectedChannelId when the Channels folder itself is freshly selected', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.handleChannelSelect('channel-1'));
+    act(() => result.current.handleFolderSelect('channels'));
+
+    expect(result.current.selectedFolderId).toBe('channels');
+    expect(result.current.selectedChannelId).toBeNull();
+  });
+});

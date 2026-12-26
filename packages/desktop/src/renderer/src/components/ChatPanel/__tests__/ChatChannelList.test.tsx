@@ -50,6 +50,27 @@ describe('ChatChannelList', () => {
     expect(screen.queryByTestId(/chat-channel-item-/)).not.toBeInTheDocument();
   });
 
+  it('renders a "Channels" header so the section is identifiable even when empty', () => {
+    render(<ChatChannelList channels={[]} selectedChannelId={null} onChannelSelect={jest.fn()} />);
+    expect(screen.getByText('Channels')).toBeInTheDocument();
+  });
+
+  it('shows an empty-state message when there are no channels', () => {
+    render(<ChatChannelList channels={[]} selectedChannelId={null} onChannelSelect={jest.fn()} />);
+    expect(screen.getByText('No channels yet')).toBeInTheDocument();
+  });
+
+  it('does not show the empty-state message when channels are present', () => {
+    render(
+      <ChatChannelList
+        channels={[makeChannel()]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+      />
+    );
+    expect(screen.queryByText('No channels yet')).not.toBeInTheDocument();
+  });
+
   it('does not render delete buttons when onDeleteChannel is not provided', () => {
     render(
       <ChatChannelList

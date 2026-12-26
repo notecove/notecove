@@ -62,6 +62,14 @@ const recentlyDeletedNode: NodeModel = {
   data: { isSpecial: true },
 };
 
+const channelsNode: NodeModel = {
+  id: 'channels',
+  parent: 0,
+  text: 'Channels',
+  droppable: false,
+  data: { isSpecial: true, isChannels: true },
+};
+
 const sdNode: NodeModel = {
   id: 'sd:sd-1',
   parent: 0,
@@ -106,6 +114,17 @@ describe('FolderTreeNode icon rendering', () => {
     const deletedSvgs = deletedContainer.querySelectorAll('svg');
 
     expect(deletedSvgs.length).toBe(folderSvgs.length);
+  });
+
+  it('renders a distinct (non-Delete) icon for the "Channels" nav node', () => {
+    // The Channels node is not droppable, like Recently Deleted, but it is a
+    // navigation destination (channel browser), not a delete view — it must
+    // not fall through to DeleteIcon (gh#131 Phase 4 UI rework).
+    const { container } = renderWithDnd(<FolderTreeNode {...makeProps(channelsNode)} />);
+    expect(container.querySelector('[data-testid="folder-tree-node-icon-delete"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="folder-tree-node-icon-channels"]')
+    ).not.toBeNull();
   });
 });
 

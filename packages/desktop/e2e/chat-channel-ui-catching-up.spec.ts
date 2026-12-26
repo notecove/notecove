@@ -133,6 +133,12 @@ test.describe('Chat message "catching up" indicator', () => {
       await disableTipDialog(restartedReceiver.window);
 
       const window = restartedReceiver.window;
+      // The channel browser lives in the middle pane, behind the folder tree's
+      // "Channels" nav row (gh#131 Phase 4 UI rework) — not always visible. The
+      // desktop renderer always runs FolderTree in multi-SD mode (no sdId prop
+      // passed down from FolderPanel), so the nav row's node id/testid is
+      // "channels:<sdId>", not the single-SD "channels".
+      await window.locator(`[data-testid="folder-tree-node-channels:${sdId}"]`).click();
       await window.locator(`[data-testid="chat-channel-item-${channelId}"]`).click();
 
       const messageList = window.locator('[data-testid="chat-message-list"]');

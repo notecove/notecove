@@ -64,12 +64,19 @@ test.describe('Chat Channel UI', () => {
 
     await waitForEditorReady(window, { timeout: 30000 });
 
-    const { channelId } = await seedChannelWithMessage(
+    const { sdId, channelId } = await seedChannelWithMessage(
       window,
       socketPath,
       'general',
       'Hello from the channel'
     );
+
+    // The channel browser lives in the middle pane, behind the folder tree's
+    // "Channels" nav row (gh#131 Phase 4 UI rework) — not always visible. The
+    // desktop renderer always runs FolderTree in multi-SD mode (no sdId prop
+    // passed down from FolderPanel), so the nav row's node id/testid is
+    // "channels:<sdId>", not the single-SD "channels".
+    await window.locator(`[data-testid="folder-tree-node-channels:${sdId}"]`).click();
 
     const channelList = window.locator('[data-testid="chat-channel-list"]');
     await expect(channelList).toBeVisible({ timeout: 15000 });
@@ -98,13 +105,14 @@ test.describe('Chat Channel UI', () => {
 
     await waitForEditorReady(window, { timeout: 30000 });
 
-    const { channelId } = await seedChannelWithMessage(
+    const { sdId, channelId } = await seedChannelWithMessage(
       window,
       socketPath,
       'general',
       'Seed message'
     );
 
+    await window.locator(`[data-testid="folder-tree-node-channels:${sdId}"]`).click();
     await window.locator(`[data-testid="chat-channel-item-${channelId}"]`).click();
 
     const composer = window.locator('[data-testid="chat-message-composer"]');

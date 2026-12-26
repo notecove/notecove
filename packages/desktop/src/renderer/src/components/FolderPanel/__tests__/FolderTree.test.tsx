@@ -16,6 +16,19 @@ const mockSdList = jest.fn();
 const mockSdSetActive = jest.fn();
 const mockAppStateGet = jest.fn();
 const mockAppStateSet = jest.fn();
+const mockChatChannelList = jest.fn();
+const mockChatChannelOnCreated = jest.fn().mockReturnValue(() => {
+  /* unsubscribe */
+});
+const mockChatChannelOnDeleted = jest.fn().mockReturnValue(() => {
+  /* unsubscribe */
+});
+const mockChatChannelOnRestored = jest.fn().mockReturnValue(() => {
+  /* unsubscribe */
+});
+const mockChatChannelOnPermanentDeleted = jest.fn().mockReturnValue(() => {
+  /* unsubscribe */
+});
 global.window.electronAPI = {
   folder: {
     list: mockFolderList,
@@ -30,6 +43,13 @@ global.window.electronAPI = {
     get: mockAppStateGet,
     set: mockAppStateSet,
   } as Partial<typeof window.electronAPI.appState>,
+  chatChannel: {
+    list: mockChatChannelList,
+    onCreated: mockChatChannelOnCreated,
+    onDeleted: mockChatChannelOnDeleted,
+    onRestored: mockChatChannelOnRestored,
+    onPermanentDeleted: mockChatChannelOnPermanentDeleted,
+  } as Partial<typeof window.electronAPI.chatChannel>,
 } as unknown as typeof window.electronAPI;
 
 describe('FolderTree', () => {
@@ -41,6 +61,19 @@ describe('FolderTree', () => {
     });
     // Default appState mock - no saved SD order
     mockAppStateGet.mockResolvedValue(null);
+    mockChatChannelList.mockResolvedValue([]);
+    mockChatChannelOnCreated.mockReturnValue(() => {
+      /* unsubscribe */
+    });
+    mockChatChannelOnDeleted.mockReturnValue(() => {
+      /* unsubscribe */
+    });
+    mockChatChannelOnRestored.mockReturnValue(() => {
+      /* unsubscribe */
+    });
+    mockChatChannelOnPermanentDeleted.mockReturnValue(() => {
+      /* unsubscribe */
+    });
   });
 
   it('should render loading state initially', () => {
@@ -472,6 +505,56 @@ describe('FolderTree', () => {
         expect(screen.getByText('Personal')).toBeInTheDocument();
         expect(screen.getByText('Work')).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Channels badge count (gh#131 Phase 4 UI rework)', () => {
+    it('shows the active channel count as a badge on the Channels nav row', async () => {
+      mockFolderList.mockResolvedValue([]);
+      mockChatChannelList.mockResolvedValue([
+        { id: 'c1', sdId: 'default' },
+        { id: 'c2', sdId: 'default' },
+      ]);
+
+      render(<FolderTree sdId="default" />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('folder-tree-node-channels')).toHaveTextContent('2');
+      });
+    });
+
+    it('does not show a badge when there are no channels', async () => {
+      mockFolderList.mockResolvedValue([]);
+      mockChatChannelList.mockResolvedValue([]);
+
+      render(<FolderTree sdId="default" />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Channels')).toBeInTheDocument();
+      });
+      expect(screen.getByTestId('folder-tree-node-channels')).not.toHaveTextContent(/\d/);
+    });
+
+    it('refreshes the channel count when a channel is created', async () => {
+      mockFolderList.mockResolvedValue([]);
+      mockChatChannelList.mockResolvedValue([]);
+
+      render(<FolderTree sdId="default" />);
+
+      await waitFor(() => {
+        expect(mockChatChannelOnCreated).toHaveBeenCalled();
+      });
+
+      mockChatChannelList.mockResolvedValue([{ id: 'c1', sdId: 'default' }]);
+      const onCreatedCallback = mockChatChannelOnCreated.mock.calls[0][0] as () => void;
+      onCreatedCallback();
+
+      await waitFor(
+        () => {
+          expect(screen.getByTestId('folder-tree-node-channels')).toHaveTextContent('1');
+        },
+        { timeout: 2000 }
+      );
     });
   });
 });

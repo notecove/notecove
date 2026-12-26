@@ -16,8 +16,10 @@ import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import StorageIcon from '@mui/icons-material/Storage';
 import LockIcon from '@mui/icons-material/Lock';
 import DeleteIcon from '@mui/icons-material/Delete';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { useClippedTitle } from '../../hooks/useClippedTitle';
+import { isChannelsFolder } from './FolderTreeUtils';
 
 // ============================================================================
 // Types
@@ -114,6 +116,7 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
   const isSDNode = nodeData.isSD ?? false;
   const isActiveSD = nodeData.isActive ?? false;
   const isSpecialNode = nodeData.isSpecial ?? false;
+  const isChannelsNode = isChannelsFolder(nodeId);
 
   // Check if this node has children
   const hasChildren = treeData.some((n) => n.parent === node.id);
@@ -212,6 +215,12 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
       <Box sx={{ mr: 1, display: 'flex', alignItems: 'center' }}>
         {isSDNode ? (
           <StorageIcon fontSize="small" color={isActiveSD ? 'primary' : 'action'} />
+        ) : isChannelsNode ? (
+          <ForumOutlinedIcon
+            fontSize="small"
+            color="action"
+            data-testid="folder-tree-node-icon-channels"
+          />
         ) : node.droppable ? (
           isExpanded ? (
             <FolderOpenIcon fontSize="small" />
@@ -219,7 +228,7 @@ export const FolderTreeNode: FC<FolderTreeNodeProps> = ({
             <FolderIcon fontSize="small" />
           )
         ) : (
-          <DeleteIcon fontSize="small" color="action" />
+          <DeleteIcon fontSize="small" color="action" data-testid="folder-tree-node-icon-delete" />
         )}
       </Box>
 

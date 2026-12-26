@@ -23,6 +23,7 @@ import {
   ListItemButton,
   ListItemSecondaryAction,
   ListItemText,
+  Typography,
 } from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
 import type { ChatChannelResponse } from '../../types/electron';
@@ -53,6 +54,17 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
 
   return (
     <>
+      <Typography
+        variant="overline"
+        sx={{ px: 1, pt: 0.5, display: 'block', color: 'text.secondary' }}
+      >
+        Channels
+      </Typography>
+      {channels.length === 0 && (
+        <Typography variant="body2" sx={{ px: 1, pb: 0.5, color: 'text.secondary' }}>
+          No channels yet
+        </Typography>
+      )}
       <List data-testid="chat-channel-list" dense disablePadding>
         {channels.map((channel) => (
           <ListItemButton

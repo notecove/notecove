@@ -61,6 +61,14 @@ test.describe('Chat Channel Delete/Restore/Purge UI', () => {
 
     await waitForEditorReady(window, { timeout: 30000 });
 
+    // The channel browser lives in the middle pane, behind the folder tree's
+    // "Channels" nav row (gh#131 Phase 4 UI rework) — not always visible. The
+    // desktop renderer always runs FolderTree in multi-SD mode (no sdId prop
+    // passed down from FolderPanel), so the nav row's node id/testid is
+    // "channels:<sdId>", not the single-SD "channels".
+    const sdId = await getFirstSdId(window);
+    await window.locator(`[data-testid="folder-tree-node-channels:${sdId}"]`).click();
+
     const { channelId } = await seedChannel(window, socketPath, 'to-delete');
 
     const channelItem = window.locator(`[data-testid="chat-channel-item-${channelId}"]`);
@@ -81,6 +89,14 @@ test.describe('Chat Channel Delete/Restore/Purge UI', () => {
     const socketPath = getTestSocketPath(instanceId);
 
     await waitForEditorReady(window, { timeout: 30000 });
+
+    // The channel browser lives in the middle pane, behind the folder tree's
+    // "Channels" nav row (gh#131 Phase 4 UI rework) — not always visible. The
+    // desktop renderer always runs FolderTree in multi-SD mode (no sdId prop
+    // passed down from FolderPanel), so the nav row's node id/testid is
+    // "channels:<sdId>", not the single-SD "channels".
+    const sdId = await getFirstSdId(window);
+    await window.locator(`[data-testid="folder-tree-node-channels:${sdId}"]`).click();
 
     const { channelId } = await seedChannel(window, socketPath, 'recently-deleted-target');
     await expect(window.locator(`[data-testid="chat-channel-item-${channelId}"]`)).toBeVisible({
@@ -111,6 +127,14 @@ test.describe('Chat Channel Delete/Restore/Purge UI', () => {
 
     await waitForEditorReady(window, { timeout: 30000 });
 
+    // The channel browser lives in the middle pane, behind the folder tree's
+    // "Channels" nav row (gh#131 Phase 4 UI rework) — not always visible. The
+    // desktop renderer always runs FolderTree in multi-SD mode (no sdId prop
+    // passed down from FolderPanel), so the nav row's node id/testid is
+    // "channels:<sdId>", not the single-SD "channels".
+    const sdId = await getFirstSdId(window);
+    await window.locator(`[data-testid="folder-tree-node-channels:${sdId}"]`).click();
+
     const { channelId } = await seedChannel(window, socketPath, 'restore-me');
     await softDeleteChannelViaCli(socketPath, channelId);
     await expect(window.locator(`[data-testid="chat-channel-item-${channelId}"]`)).toHaveCount(0, {
@@ -140,6 +164,14 @@ test.describe('Chat Channel Delete/Restore/Purge UI', () => {
     const socketPath = getTestSocketPath(instanceId);
 
     await waitForEditorReady(window, { timeout: 30000 });
+
+    // The channel browser lives in the middle pane, behind the folder tree's
+    // "Channels" nav row (gh#131 Phase 4 UI rework) — not always visible. The
+    // desktop renderer always runs FolderTree in multi-SD mode (no sdId prop
+    // passed down from FolderPanel), so the nav row's node id/testid is
+    // "channels:<sdId>", not the single-SD "channels".
+    const sdId = await getFirstSdId(window);
+    await window.locator(`[data-testid="folder-tree-node-channels:${sdId}"]`).click();
 
     const { channelId } = await seedChannel(window, socketPath, 'purge-me');
     await softDeleteChannelViaCli(socketPath, channelId);

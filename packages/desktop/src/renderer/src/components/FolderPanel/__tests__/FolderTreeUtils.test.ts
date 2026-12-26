@@ -10,6 +10,8 @@ import {
   buildTreeNodes,
   buildMultiSDTreeNodes,
   getFolderAndDescendantIds,
+  isChannelsFolder,
+  getChannelsFolderSdId,
 } from '../FolderTreeUtils';
 import type { FolderData, StorageDirectory } from '../FolderTreeUtils';
 
@@ -196,6 +198,78 @@ describe('filterTreeNodes', () => {
       const result = filterTreeNodes(multiTree, 'gamma');
       expect(result.expandedIds).toContain('sd:sd2');
       expect(result.expandedIds).toContain('beta');
+    });
+  });
+});
+
+describe('channels tree node (gh#131 Phase 4 UI rework)', () => {
+  it('buildTreeNodes includes a "channels" node right after "all-notes" and before user folders', () => {
+    const nodes = buildTreeNodes([folder('work', 'Work')]);
+    const ids = nodes.map((n) => n.id);
+    expect(ids).toContain('channels');
+    expect(ids.indexOf('all-notes')).toBeLessThan(ids.indexOf('channels'));
+    expect(ids.indexOf('channels')).toBeLessThan(ids.indexOf('work'));
+    expect(ids.indexOf('channels')).toBeLessThan(ids.indexOf('recently-deleted'));
+  });
+
+  it('the "channels" node is not droppable', () => {
+    const nodes = buildTreeNodes([]);
+    const channelsNode = nodes.find((n) => n.id === 'channels');
+    expect(channelsNode?.droppable).toBe(false);
+  });
+
+  it('buildMultiSDTreeNodes includes a per-SD "channels:<sdId>" node after "all-notes:<sdId>"', () => {
+    const sds: StorageDirectory[] = [
+      { id: 'sd1', name: 'Work SD', path: '/work', created: 1, isActive: true },
+    ];
+    const foldersBySd = new Map<string, FolderData[]>([
+      [
+        'sd1',
+        [{ id: 'alpha', name: 'Alpha', parentId: null, sdId: 'sd1', order: 0, deleted: false }],
+      ],
+    ]);
+    const nodes = buildMultiSDTreeNodes(sds, foldersBySd, 'sd1');
+    const ids = nodes.map((n) => n.id);
+    expect(ids).toContain('channels:sd1');
+    expect(ids.indexOf('all-notes:sd1')).toBeLessThan(ids.indexOf('channels:sd1'));
+    expect(ids.indexOf('channels:sd1')).toBeLessThan(ids.indexOf('alpha'));
+    expect(ids.indexOf('channels:sd1')).toBeLessThan(ids.indexOf('recently-deleted:sd1'));
+  });
+
+  it('filterTreeNodes excludes "channels" nodes from search like other special nodes', () => {
+    const nodes = buildTreeNodes([folder('work', 'Work')]);
+    const result = filterTreeNodes(nodes, 'chan');
+    expect(result.filtered.map((n) => n.id)).not.toContain('channels');
+  });
+
+  describe('isChannelsFolder', () => {
+    it('returns true for "channels"', () => {
+      expect(isChannelsFolder('channels')).toBe(true);
+    });
+
+    it('returns true for "channels:sd-123"', () => {
+      expect(isChannelsFolder('channels:sd-123')).toBe(true);
+    });
+
+    it('returns false for other folder ids and null', () => {
+      expect(isChannelsFolder('all-notes')).toBe(false);
+      expect(isChannelsFolder('recently-deleted')).toBe(false);
+      expect(isChannelsFolder('work')).toBe(false);
+      expect(isChannelsFolder(null)).toBe(false);
+    });
+  });
+
+  describe('getChannelsFolderSdId', () => {
+    it('extracts the sdId from "channels:<sdId>"', () => {
+      expect(getChannelsFolderSdId('channels:sd-123')).toBe('sd-123');
+    });
+
+    it('returns undefined for the single-SD "channels" node', () => {
+      expect(getChannelsFolderSdId('channels')).toBeUndefined();
+    });
+
+    it('returns undefined for a non-channels folder id', () => {
+      expect(getChannelsFolderSdId('work')).toBeUndefined();
     });
   });
 });

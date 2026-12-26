@@ -12,18 +12,6 @@ jest.mock('../../FolderPanel/FolderPanel', () => ({
   FolderPanel: () => <div data-testid="folder-panel">Folder Panel</div>,
 }));
 
-jest.mock('../../../hooks/useChatChannels', () => ({
-  useChatChannels: () => ({
-    channels: [],
-    deletedChannels: [],
-    loading: false,
-    error: null,
-    deleteChannel: jest.fn(),
-    restoreChannel: jest.fn(),
-    purgeChannel: jest.fn(),
-  }),
-}));
-
 const theme = createTheme();
 
 const defaultProps = {
@@ -66,13 +54,8 @@ describe('LeftSidebar', () => {
     expect(screen.getByTestId('folder-panel')).toBeInTheDocument();
   });
 
-  it('should not render the chat channel list when onChannelSelect is not provided', () => {
+  it('never renders a chat channel list (moved to the middle-pane ChannelsListPanel, gh#131 Phase 4 UI rework)', () => {
     renderLeftSidebar();
     expect(screen.queryByTestId('chat-channel-list')).not.toBeInTheDocument();
-  });
-
-  it('should render the chat channel list when onChannelSelect is provided', () => {
-    renderLeftSidebar({ onChannelSelect: jest.fn() });
-    expect(screen.getByTestId('chat-channel-list')).toBeInTheDocument();
   });
 });
