@@ -12,11 +12,15 @@ import {
   NoteDoc,
   NoteStorageManager,
   TaskStorageManager,
+  ChannelDoc,
+  ChannelStorageManager,
   SyncDirectoryStructure,
+  getShardedPath,
   type NoteSyncStateDb,
   type TaskSyncStateDb,
 } from '@notecove/shared';
 import { commentImageIds } from '@notecove/shared/comments';
+import { chatMessageImageIds } from '@notecove/shared/chat';
 import * as fsp from 'fs/promises';
 import { getSdFileSystem } from './storage/sd-file-system';
 import * as path from 'path';
@@ -171,6 +175,7 @@ export class ImageCleanupManager {
       'image-cleanup',
       'image-cleanup'
     );
+    const channelStorage = new ChannelStorageManager(fs, 'image-cleanup', 'image-cleanup');
 
     const addReferencesFromDoc = (itemId: string, doc: Y.Doc): void => {
       const itemDoc = new NoteDoc(itemId, doc);
@@ -227,6 +232,43 @@ export class ImageCleanupManager {
         addReferencesFromDoc(task.id, doc);
       } catch (error) {
         console.error(`[ImageCleanupManager] Failed to scan task ${task.id}:`, error);
+      }
+    }
+
+    // Get all chat channels for this SD. The channel (not the individual message)
+    // is the attachment-owning item, mirroring how comment images are owned by
+    // their parent note/task — see ADR/architecture/rich-text-comments.md L28-33.
+    // SyncDirectoryStructure has no public getChannelPaths, so the sharded path
+    // is derived directly via getShardedPath, same as AppendLogManager does internally.
+    const channels = await this.db.getAdapter().all<{
+      id: string;
+    }>(
+      `
+      SELECT id
+      FROM chat_channels
+      WHERE sd_id = ?
+    `,
+      [sdId]
+    );
+
+    for (const channel of channels) {
+      try {
+        const channelRoot = fs.joinPath(sdPath, getShardedPath('channels', channel.id));
+        const channelPaths = {
+          logs: fs.joinPath(channelRoot, 'logs'),
+          snapshots: fs.joinPath(channelRoot, 'snapshots'),
+        };
+        const { doc } = await channelStorage.loadChannel(sdId, channel.id, channelPaths);
+        const channelDoc = new ChannelDoc(channel.id, doc);
+        for (const message of channelDoc.getMessages()) {
+          for (const id of chatMessageImageIds(message.contentJson)) referencedIds.add(id);
+          for (const reply of channelDoc.getReplies(message.id)) {
+            for (const id of chatMessageImageIds(reply.contentJson)) referencedIds.add(id);
+          }
+        }
+        channelDoc.destroy();
+      } catch (error) {
+        console.error(`[ImageCleanupManager] Failed to scan channel ${channel.id}:`, error);
       }
     }
 
