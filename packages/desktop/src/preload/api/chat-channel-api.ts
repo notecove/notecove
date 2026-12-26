@@ -393,6 +393,28 @@ export const chatChannelApi = {
       ipcRenderer.removeListener('chatChannel:messageDeleted', listener);
     };
   },
+  /**
+   * Fires when a channel's own CRDT doc was reloaded from a cross-instance
+   * sync (ActivitySync's chatChannel reload branch in
+   * sd-watcher-callbacks.ts), covering both a brand-new channel first
+   * appearing on this instance and any change (message, metadata, etc.) to
+   * one already known here. The other `on*` listeners above only fire for
+   * actions taken through *this* instance's own IPC handlers, so without
+   * this, a channel or message created on another device never live-updates
+   * the UI here.
+   */
+  onSyncUpdated: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { channelId: EntityId; sdId: string }
+    ): void => {
+      callback(data.channelId, data.sdId);
+    };
+    ipcRenderer.on('chatChannel.updated', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel.updated', listener);
+    };
+  },
 };
 
 /**

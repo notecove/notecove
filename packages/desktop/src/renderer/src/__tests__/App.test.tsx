@@ -480,6 +480,9 @@ const mockElectronAPI = {
     onMessageDeleted: jest.fn(() => () => {
       /* unsubscribe */
     }),
+    onSyncUpdated: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
   },
   windowState: {
     reportCurrentNote: jest.fn().mockResolvedValue(undefined),

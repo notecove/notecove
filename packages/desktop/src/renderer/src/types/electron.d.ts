@@ -1632,6 +1632,7 @@ declare global {
         onPermanentDeleted: (callback: (channelId: string) => void) => () => void;
         onMessageEdited: (callback: (channelId: string, messageId: string) => void) => () => void;
         onMessageDeleted: (callback: (channelId: string, messageId: string) => void) => () => void;
+        onSyncUpdated: (callback: (channelId: string, sdId: string) => void) => () => void;
       };
 
       chatChannelHistory: {

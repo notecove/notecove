@@ -20,9 +20,14 @@ const mockWatcher = {
   close: jest.fn().mockResolvedValue(undefined),
 };
 
-const chokidar = {
-  watch: jest.fn().mockReturnValue(mockWatcher),
-};
+const watch = jest.fn().mockReturnValue(mockWatcher);
 
+const chokidar = { watch };
+
+// Real chokidar exposes `watch` both as a named export and on the default export.
+// `await import('chokidar')` (dynamic import, used by sync-simulator.ts) resolves to
+// the whole module namespace object, so `watch` must be exported here too - a default
+// export alone leaves `(await import('chokidar')).watch` undefined under this mock.
+export { watch };
 export default chokidar;
 export type { FSWatcher } from 'chokidar';

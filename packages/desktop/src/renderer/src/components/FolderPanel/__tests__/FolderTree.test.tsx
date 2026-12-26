@@ -29,6 +29,9 @@ const mockChatChannelOnRestored = jest.fn().mockReturnValue(() => {
 const mockChatChannelOnPermanentDeleted = jest.fn().mockReturnValue(() => {
   /* unsubscribe */
 });
+const mockChatChannelOnSyncUpdated = jest.fn().mockReturnValue(() => {
+  /* unsubscribe */
+});
 global.window.electronAPI = {
   folder: {
     list: mockFolderList,
@@ -49,6 +52,7 @@ global.window.electronAPI = {
     onDeleted: mockChatChannelOnDeleted,
     onRestored: mockChatChannelOnRestored,
     onPermanentDeleted: mockChatChannelOnPermanentDeleted,
+    onSyncUpdated: mockChatChannelOnSyncUpdated,
   } as Partial<typeof window.electronAPI.chatChannel>,
 } as unknown as typeof window.electronAPI;
 
@@ -72,6 +76,9 @@ describe('FolderTree', () => {
       /* unsubscribe */
     });
     mockChatChannelOnPermanentDeleted.mockReturnValue(() => {
+      /* unsubscribe */
+    });
+    mockChatChannelOnSyncUpdated.mockReturnValue(() => {
       /* unsubscribe */
     });
   });

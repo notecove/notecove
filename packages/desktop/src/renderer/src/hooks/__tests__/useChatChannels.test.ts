@@ -9,6 +9,7 @@ import type { ChatChannelResponse } from '../../types/electron';
 let onCreatedCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onDeletedCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onRestoredCallback: ((channelId: string, sdId: string) => void) | null = null;
+let onSyncUpdatedCallback: ((channelId: string, sdId: string) => void) | null = null;
 const mockList = jest.fn();
 const mockListDeleted = jest.fn();
 const mockOnCreated = jest.fn().mockImplementation((cb) => {
@@ -32,6 +33,12 @@ const mockOnRestored = jest.fn().mockImplementation((cb) => {
 const mockOnPermanentDeleted = jest.fn().mockImplementation(() => () => {
   /* unsubscribe */
 });
+const mockOnSyncUpdated = jest.fn().mockImplementation((cb) => {
+  onSyncUpdatedCallback = cb;
+  return () => {
+    onSyncUpdatedCallback = null;
+  };
+});
 const mockDelete = jest.fn();
 const mockRestore = jest.fn();
 const mockPurge = jest.fn();
@@ -46,6 +53,7 @@ Object.defineProperty(window, 'electronAPI', {
       onDeleted: mockOnDeleted,
       onRestored: mockOnRestored,
       onPermanentDeleted: mockOnPermanentDeleted,
+      onSyncUpdated: mockOnSyncUpdated,
       delete: mockDelete,
       restore: mockRestore,
       purge: mockPurge,
@@ -73,6 +81,7 @@ describe('useChatChannels', () => {
     onCreatedCallback = null;
     onDeletedCallback = null;
     onRestoredCallback = null;
+    onSyncUpdatedCallback = null;
     mockList.mockResolvedValue([]);
     mockListDeleted.mockResolvedValue([]);
   });
@@ -164,6 +173,48 @@ describe('useChatChannels', () => {
       expect(mockList).toHaveBeenCalled();
     });
     expect(mockListDeleted).toHaveBeenCalled();
+  });
+
+  it('reloads the channel list when a chatChannel.updated sync event fires for the active SD', async () => {
+    mockList.mockResolvedValueOnce([]);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.channels).toEqual([]);
+
+    // Unlike channel.created (fired only by this instance's own IPC
+    // handlers), chatChannel.updated is what actually fires when a channel
+    // is reloaded via cross-instance sync - a channel synced in from
+    // another device must also refresh the list.
+    mockList.mockResolvedValueOnce([createMockChannel({ id: 'channel-synced', name: 'general' })]);
+
+    act(() => {
+      onSyncUpdatedCallback?.('channel-synced', 'sd-1');
+    });
+
+    await waitFor(() => {
+      expect(result.current.channels).toHaveLength(1);
+    });
+    expect(result.current.channels[0]?.id).toBe('channel-synced');
+  });
+
+  it('ignores a chatChannel.updated sync event for a different SD', async () => {
+    mockList.mockResolvedValue([]);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockList.mockClear();
+
+    act(() => {
+      onSyncUpdatedCallback?.('channel-other', 'sd-other');
+    });
+
+    expect(mockList).not.toHaveBeenCalled();
   });
 
   it('delegates deleteChannel/restoreChannel/purgeChannel to the electronAPI', async () => {

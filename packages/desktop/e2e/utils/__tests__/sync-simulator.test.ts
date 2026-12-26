@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
-import { mkdtemp, rm, writeFile, mkdir } from 'fs/promises';
+import { mkdtemp, rm, writeFile, mkdir, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -14,6 +14,7 @@ import {
   validateAllSequences,
   SimulatorLogger,
   defaultLogConfig,
+  FileSyncSimulator,
 } from '../sync-simulator';
 
 describe('sync-simulator utilities', () => {
@@ -309,6 +310,50 @@ describe('sync-simulator utilities', () => {
       );
       expect(note2Result).toBeDefined();
       expect(note2Result![1].valid).toBe(false);
+    });
+  });
+
+  describe('FileSyncSimulator.barrier()', () => {
+    let sd1: string;
+    let sd2: string;
+    let simulator: FileSyncSimulator | undefined;
+
+    beforeEach(async () => {
+      sd1 = join(testDir, 'sd1');
+      sd2 = join(testDir, 'sd2');
+      await mkdir(sd1, { recursive: true });
+      await mkdir(sd2, { recursive: true });
+    });
+
+    afterEach(async () => {
+      await simulator?.stop();
+      simulator = undefined;
+    });
+
+    it('fully syncs a newly-discovered file even when its first sync is partial', async () => {
+      // Regression test: a file not yet seen by the simulator (e.g. one that was
+      // excluded and then un-excluded) that is discovered on the SAME poll that
+      // barrier() itself triggers, and whose sync is probabilistically partial,
+      // must still be fully present on the other side by the time barrier()
+      // returns - not just "an operation resolved", since a partial write's
+      // completion is scheduled separately and finishes later.
+      simulator = new FileSyncSimulator(sd1, sd2, {
+        syncDelayRange: [10, 20],
+        partialCompletionDelayRange: [50, 100],
+        partialSyncProbability: 1.0, // always do a partial write first
+        partialSyncRatio: [0.1, 0.3],
+        logger: new SimulatorLogger({ enabled: false }),
+      });
+      await simulator.start();
+
+      const fileName = 'full-content.txt';
+      const fullContent = 'x'.repeat(2000);
+      await writeFile(join(sd1, fileName), fullContent);
+
+      await simulator.barrier(10000);
+
+      const destContent = await readFile(join(sd2, fileName), 'utf-8');
+      expect(destContent).toBe(fullContent);
     });
   });
 });

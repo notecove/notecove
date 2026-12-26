@@ -635,6 +635,19 @@ interface FileSyncSimulatorConfig {
   randomSeed?: number;
   /** Logger for simulator events */
   logger: SimulatorLogger;
+  /**
+   * When set, paths for which this returns true are never scheduled for sync
+   * (checked against the absolute file path). Lets a test deterministically
+   * withhold one item's files from ever reaching disk on the other side -
+   * e.g. to genuinely gate a chat message's cross-item link resolution
+   * rather than racing it - instead of relying on relative timing between
+   * independently-delayed files, which is what makes most sync delays
+   * probabilistic. Cleared (or narrowed) later with setExcludePredicate to
+   * let withheld files sync normally; already-excluded paths are picked up
+   * as "new" on the next poll since their size is never recorded while
+   * excluded.
+   */
+  excludePredicate?: ((filePath: string) => boolean) | undefined;
 }
 
 /**
@@ -685,6 +698,15 @@ export class FileSyncSimulator {
     this.config = { ...this.config, partialSyncProbability: probability };
   }
 
+  /** See FileSyncSimulatorConfig.excludePredicate. Pass undefined to clear. */
+  setExcludePredicate(predicate: ((filePath: string) => boolean) | undefined): void {
+    this.config = { ...this.config, excludePredicate: predicate };
+  }
+
+  private isPathExcluded(filePath: string): boolean {
+    return this.config.excludePredicate?.(filePath) ?? false;
+  }
+
   /**
    * Get the number of pending sync operations
    * Useful for debugging and testing
@@ -729,10 +751,21 @@ export class FileSyncSimulator {
     await this.flushPendingSyncs();
 
     // Phase 5: Wait for all sync operations to complete
+    // IMPORTANT: a partial sync's tracked operation (pendingSyncOperations) resolves as
+    // soon as its partial bytes are written - the *rest* of the bytes are written later,
+    // by a separately-scheduled completion callback tracked only in
+    // pendingPartialCompletions. A file discovered as new during this very call's own
+    // pollForChanges (Phase 3) can therefore finish its "operation" during Phase 4's
+    // flush while still owing a completion, so the loop must keep going until BOTH maps
+    // are empty - checking only pendingSyncOperations lets barrier() return while a file
+    // is left genuinely truncated on disk.
     let iterations = 0;
     const maxIterations = 100; // Prevent infinite loops
 
-    while (this.pendingSyncOperations.size > 0 && iterations < maxIterations) {
+    while (
+      (this.pendingSyncOperations.size > 0 || this.pendingPartialCompletions.size > 0) &&
+      iterations < maxIterations
+    ) {
       const elapsed = Date.now() - startTime;
       if (elapsed >= timeoutMs) {
         throw new Error(
@@ -745,12 +778,17 @@ export class FileSyncSimulator {
 
       if (this.debugSync) {
         this.config.logger.log(
-          `[barrier] Waiting for ${this.pendingSyncOperations.size} operations (iteration ${iterations})`
+          `[barrier] Waiting for ${this.pendingSyncOperations.size} operations, ` +
+            `${this.pendingPartialCompletions.size} partial completions (iteration ${iterations})`
         );
       }
 
       // Wait for current operations
       await Promise.all(this.pendingSyncOperations.values());
+
+      // Force-complete any partial syncs now outstanding (including ones whose
+      // operation already resolved above) before checking again.
+      await this.completePendingPartialSyncs();
 
       // Check again after operations complete
       await this.pollForChanges();
@@ -937,6 +975,12 @@ export class FileSyncSimulator {
             if (entry.isDirectory()) {
               await scanRecursive(fullPath);
             } else if (entry.isFile()) {
+              if (this.isPathExcluded(fullPath)) {
+                // Deliberately skip recording a size for an excluded path, so
+                // it's seen as "new" again on the next poll once excludePredicate
+                // is cleared/narrowed.
+                continue;
+              }
               try {
                 const stats = await fsStat(fullPath);
                 const prevSize = this.fileSizes.get(fullPath);
@@ -988,6 +1032,11 @@ export class FileSyncSimulator {
     destSD: string,
     direction: string
   ): void {
+    if (this.isPathExcluded(filePath)) {
+      this.config.logger.verbose(`Skipping excluded path: ${filePath}`);
+      return;
+    }
+
     // Cancel any pending sync for this file
     const existingTimeout = this.pendingSyncs.get(filePath);
     if (existingTimeout) {

@@ -65,6 +65,16 @@ export function useChatChannels(sdId: string | null | undefined) {
     const cleanupPermanentDeleted = window.electronAPI.chatChannel.onPermanentDeleted(() => {
       if (isActive) void load();
     });
+    // A channel created or changed on another device only ever reaches here
+    // through ActivitySync's cross-instance reload, which broadcasts
+    // chatChannel.updated - not channel.created/deleted/restored (those are
+    // local-IPC-only signals). Without this, a channel synced in from
+    // another instance never appears in the list until a manual reload.
+    const cleanupSyncUpdated = window.electronAPI.chatChannel.onSyncUpdated(
+      (_channelId, updatedSdId) => {
+        if (isActive && updatedSdId === sdId) void load();
+      }
+    );
 
     return () => {
       isActive = false;
@@ -72,6 +82,7 @@ export function useChatChannels(sdId: string | null | undefined) {
       cleanupDeleted();
       cleanupRestored();
       cleanupPermanentDeleted();
+      cleanupSyncUpdated();
     };
   }, [sdId]);
 
