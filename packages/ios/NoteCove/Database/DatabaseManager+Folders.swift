@@ -5,8 +5,8 @@ import GRDB
 
 extension DatabaseManager {
     /// Fetch all folders
-    func fetchFolders(sdId: String? = nil, includeDeleted: Bool = false) throws -> [FolderRecord] {
-        try pool.read { db in
+    nonisolated func fetchFolders(sdId: String? = nil, includeDeleted: Bool = false) throws -> [FolderRecord] {
+        try poolForCRUD.read { db in
             var request = FolderRecord.all()
             if !includeDeleted {
                 request = request.filter(FolderRecord.Columns.deleted == false)
@@ -21,15 +21,15 @@ extension DatabaseManager {
     }
 
     /// Fetch a single folder by ID
-    func fetchFolder(id: String) throws -> FolderRecord? {
-        try pool.read { db in
+    nonisolated func fetchFolder(id: String) throws -> FolderRecord? {
+        try poolForCRUD.read { db in
             try FolderRecord.fetchOne(db, key: id)
         }
     }
 
     /// Insert or update a folder
-    func upsertFolder(_ folder: FolderRecord) throws {
-        try pool.write { db in
+    nonisolated func upsertFolder(_ folder: FolderRecord) throws {
+        try poolForCRUD.write { db in
             try folder.save(db)
         }
     }
@@ -39,8 +39,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Fetch folder sync state for an SD
-    func fetchFolderSyncState(sdId: String) throws -> FolderSyncStateRecord? {
-        try pool.read { db in
+    nonisolated func fetchFolderSyncState(sdId: String) throws -> FolderSyncStateRecord? {
+        try poolForCRUD.read { db in
             try FolderSyncStateRecord
                 .filter(FolderSyncStateRecord.Columns.sdId == sdId)
                 .fetchOne(db)
@@ -48,8 +48,8 @@ extension DatabaseManager {
     }
 
     /// Upsert folder sync state (insert or update)
-    func upsertFolderSyncState(_ record: FolderSyncStateRecord) throws {
-        try pool.write { db in
+    nonisolated func upsertFolderSyncState(_ record: FolderSyncStateRecord) throws {
+        try poolForCRUD.write { db in
             try record.save(db)
         }
     }

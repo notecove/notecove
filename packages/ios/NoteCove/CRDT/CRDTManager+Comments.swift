@@ -473,11 +473,11 @@ extension CRDTManager {
             return
         }
 
-        // Phase 2: Write to DB on MainActor
+        // Phase 2: Write to DB
         let capturedNoteId = noteId
         let capturedThreadData = threadData
-        Task { @MainActor in
-            let dbManager = DatabaseManager.shared
+        Task {
+            let dbManager = DatabaseManager.sharedForCRDT!
             do {
                 try dbManager.deleteCommentThreadsForNote(noteId: capturedNoteId)
                 for td in capturedThreadData {

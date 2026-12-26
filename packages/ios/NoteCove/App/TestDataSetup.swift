@@ -47,7 +47,7 @@ class TestDataSetup {
 
             // Also clean up the filesystem test storage so CRDT files don't accumulate.
             if let sdURL = activeDir.url {
-                for subdir in ["folders", "tasks", "projects", "notes"] {
+                for subdir in ["folders", "tasks", "projects", "notes", "virtual-folders"] {
                     let subdirURL = sdURL.appendingPathComponent(subdir)
                     if let files = try? FileManager.default.contentsOfDirectory(atPath: subdirURL.path) {
                         for file in files {

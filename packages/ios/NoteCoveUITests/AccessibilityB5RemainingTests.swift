@@ -42,19 +42,32 @@ final class AccessibilityB5RemainingTests: AccessibilityFixtureTestCase {
 
     // MARK: - Tags (sidebar TagsListSection)
 
+    /// The sidebar List renders the Tags section at the bottom, below the storage directory's
+    /// folders/smart folders — on the test fixture it's off-screen until the List is scrolled,
+    /// and SwiftUI's List lazily removes off-screen rows from the accessibility tree entirely.
+    private func scrollToTagPill() -> XCUIElement {
+        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '#alpha-tag'")).firstMatch
+        var swipes = 0
+        while !pill.waitForExistence(timeout: 2) && swipes < 5 {
+            app.swipeUp()
+            swipes += 1
+        }
+        return pill
+    }
+
     func testTagsSectionTagPillsHaveLabelsAndHint() throws {
         goToSidebar()
-        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '#alpha-tag'")).firstMatch
+        let pill = scrollToTagPill()
         XCTAssertTrue(
-            pill.waitForExistence(timeout: 30),
+            pill.exists,
             "Seeded tag pill not found in sidebar (tag seeding failed?). Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.label })")
         XCTAssertTrue(pill.label.contains("note"), "Tag pill label should announce the note count, got \"\(pill.label)\"")
     }
 
     func testTagsSectionClearFiltersHasLabel() throws {
         goToSidebar()
-        let pill = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '#alpha-tag'")).firstMatch
-        XCTAssertTrue(pill.waitForExistence(timeout: 30), "Seeded tag pill not found in sidebar")
+        let pill = scrollToTagPill()
+        XCTAssertTrue(pill.exists, "Seeded tag pill not found in sidebar")
         pill.tap()  // activate a filter so "Clear Filters" appears
         assertButton("Clear Filters", "sidebar tags section after activating a tag filter")
     }
@@ -73,6 +86,9 @@ final class AccessibilityB5RemainingTests: AccessibilityFixtureTestCase {
 
     func testSmartFolderEditorTagRowsHaveCycleHint() throws {
         openSmartFolderEditor()
+        // The "Tags" filter picker is a DisclosureGroup that starts collapsed, so its tag rows
+        // aren't in the accessibility tree until it's expanded.
+        tap("Tags", in: "smart folder editor")
         // The hint itself is not readable through XCUIElement; assert the tag rows exist with the
         // "#tag" label so the hint-bearing control is the one under test.
         let row = app.descendants(matching: .any).matching(

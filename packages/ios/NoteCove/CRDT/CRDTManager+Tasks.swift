@@ -181,11 +181,11 @@ extension CRDTManager {
 
         // Try to load from DB cache first
         var cachedVectorClock: String?
-        let cachedState: NoteSyncStateRecord? = await MainActor.run {
-            let db = DatabaseManager.shared
-            guard db.isInitialized else { return nil }
+        let cachedState: NoteSyncStateRecord? = {
+            let db = DatabaseManager.sharedForCRDT!
+            guard db.isInitializedForCRUD else { return nil }
             return try? db.fetchNoteSyncState(noteId: taskId, sdId: sdId)
-        }
+        }()
         if let cachedState = cachedState {
             let success = bridge.invokeMethod(
                 "loadNoteFromCache",
@@ -694,7 +694,7 @@ extension CRDTManager {
             let task = NCTask(from: taskInfoResult.taskInfo, sdId: activeDir.id)
             let t = task
             let contentText = taskInfoResult.contentText
-            try await MainActor.run { try DatabaseManager.shared.saveTask(t, contentText: contentText) }
+            try DatabaseManager.sharedForCRDT!.saveTask(t, contentText: contentText)
             print("[CRDTManager] Created new task and synced to database: \(taskId)")
         } catch {
             print("[CRDTManager] Warning: Created task \(taskId) but failed to sync to database: \(error)")
@@ -824,7 +824,7 @@ extension CRDTManager {
         sdId: String,
         bridgeMethod: String,
         arguments: [Any],
-        cacheUpdate: @MainActor () throws -> Void = {}
+        cacheUpdate: () throws -> Void = {}
     ) async throws {
         guard isInitialized, let bridge = bridge else {
             throw CRDTError.bridgeNotInitialized
@@ -852,7 +852,7 @@ extension CRDTManager {
         }
 
         try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64, sdId: sdId)
-        try await MainActor.run { try cacheUpdate() }
+        try cacheUpdate()
     }
 
     /// Executes a read operation on a task CRDT, handling the load/close lifecycle.
@@ -882,7 +882,7 @@ extension CRDTManager {
     /// - Throws: CRDTError if update fails
     func updateTaskTitle(taskId: String, sdId: String, title: String) async throws {
         try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskTitle", arguments: [taskId, title]) {
-            try DatabaseManager.shared.updateTaskTitle(id: taskId, title: title)
+            try DatabaseManager.sharedForCRDT!.updateTaskTitle(id: taskId, title: title)
         }
         print("[CRDTManager] Updated task \(taskId) title to: \(title)")
     }
@@ -907,7 +907,7 @@ extension CRDTManager {
     /// - Throws: CRDTError if update fails
     func updateTaskState(taskId: String, sdId: String, stateId: String) async throws {
         try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskState", arguments: [taskId, stateId]) {
-            try DatabaseManager.shared.updateTaskState(id: taskId, stateId: stateId)
+            try DatabaseManager.sharedForCRDT!.updateTaskState(id: taskId, stateId: stateId)
         }
         print("[CRDTManager] Updated task \(taskId) state to: \(stateId)")
     }
@@ -919,7 +919,7 @@ extension CRDTManager {
     /// - Throws: CRDTError if update fails
     func updateTaskPriority(taskId: String, sdId: String, priority: Int) async throws {
         try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskPriority", arguments: [taskId, priority]) {
-            try DatabaseManager.shared.updateTaskPriority(id: taskId, priority: priority)
+            try DatabaseManager.sharedForCRDT!.updateTaskPriority(id: taskId, priority: priority)
         }
         print("[CRDTManager] Updated task \(taskId) priority to: \(priority)")
     }
@@ -932,7 +932,7 @@ extension CRDTManager {
     func updateTaskType(taskId: String, sdId: String, typeId: String?) async throws {
         let typeIdArg: Any = typeId ?? NSNull()
         try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskType", arguments: [taskId, typeIdArg]) {
-            try DatabaseManager.shared.updateTaskType(id: taskId, typeId: typeId)
+            try DatabaseManager.sharedForCRDT!.updateTaskType(id: taskId, typeId: typeId)
         }
         print("[CRDTManager] Updated task \(taskId) type to: \(typeId ?? "nil")")
     }
@@ -944,7 +944,7 @@ extension CRDTManager {
     /// - Throws: CRDTError if update fails
     func updateTaskTypes(taskId: String, sdId: String, typeIds: [String]) async throws {
         try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "updateTaskTypes", arguments: [taskId, typeIds]) {
-            try DatabaseManager.shared.updateTaskTypes(id: taskId, typeIds: typeIds)
+            try DatabaseManager.sharedForCRDT!.updateTaskTypes(id: taskId, typeIds: typeIds)
         }
         print("[CRDTManager] Updated task \(taskId) types to: \(typeIds)")
     }
@@ -957,7 +957,7 @@ extension CRDTManager {
     func setTaskParent(taskId: String, sdId: String, parentTaskId: String?) async throws {
         let parentArg: Any = parentTaskId ?? NSNull()
         try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "setTaskParent", arguments: [taskId, parentArg]) {
-            try DatabaseManager.shared.updateTaskParent(id: taskId, parentTaskId: parentTaskId)
+            try DatabaseManager.sharedForCRDT!.updateTaskParent(id: taskId, parentTaskId: parentTaskId)
         }
         print("[CRDTManager] Set task \(taskId) parent to: \(parentTaskId ?? "nil")")
     }
@@ -1051,9 +1051,9 @@ extension CRDTManager {
         let capturedTaskId = taskId
         let capturedBlockerIds = blockerIds
         let capturedDiscoveredFromIds = discoveredFromIds
-        Task { @MainActor in
+        Task {
             do {
-                try DatabaseManager.shared.syncTaskRelationships(taskId: capturedTaskId, blockerIds: capturedBlockerIds, discoveredFromIds: capturedDiscoveredFromIds)
+                try DatabaseManager.sharedForCRDT!.syncTaskRelationships(taskId: capturedTaskId, blockerIds: capturedBlockerIds, discoveredFromIds: capturedDiscoveredFromIds)
             } catch {
                 print("[CRDTManager] syncTaskRelationshipsToDatabase: failed for \(capturedTaskId): \(error)")
             }
@@ -1083,7 +1083,7 @@ extension CRDTManager {
                 columnId: columnId,
                 position: position
             )
-            try DatabaseManager.shared.saveTaskBoardPosition(positionRecord)
+            try DatabaseManager.sharedForCRDT!.saveTaskBoardPosition(positionRecord)
         }
         print("[CRDTManager] Updated task \(taskId) board position: board=\(boardId) col=\(columnId) pos=\(position)")
     }
@@ -1095,7 +1095,7 @@ extension CRDTManager {
     /// - Throws: CRDTError if update fails
     func removeTaskBoardPosition(taskId: String, sdId: String, boardId: String) async throws {
         try await performTaskUpdate(taskId: taskId, sdId: sdId, bridgeMethod: "removeTaskBoardPosition", arguments: [taskId, boardId]) {
-            try DatabaseManager.shared.removeTaskBoardPosition(taskId: taskId, boardId: boardId)
+            try DatabaseManager.sharedForCRDT!.removeTaskBoardPosition(taskId: taskId, boardId: boardId)
         }
         print("[CRDTManager] Removed task \(taskId) board position from board \(boardId)")
     }
@@ -1146,7 +1146,7 @@ extension CRDTManager {
             bridgeMethod: "moveTaskToProject",
             arguments: [taskId, projectId, stateId, typeIdArg, folderIdArg]
         ) {
-            try DatabaseManager.shared.moveTaskToProject(
+            try DatabaseManager.sharedForCRDT!.moveTaskToProject(
                 id: taskId,
                 projectId: projectId,
                 stateId: stateId,

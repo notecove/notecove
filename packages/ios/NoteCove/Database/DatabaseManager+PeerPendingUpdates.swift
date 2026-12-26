@@ -13,8 +13,8 @@ struct PeerPendingGroup {
 
 extension DatabaseManager {
     /// Insert a received peer update into peer_pending_updates.
-    func insertPeerPendingUpdate(record: PeerPendingUpdateRecord) throws {
-        try pool.write { db in
+    nonisolated func insertPeerPendingUpdate(record: PeerPendingUpdateRecord) throws {
+        try poolForCRUD.write { db in
             try record.insert(db)
         }
     }
@@ -22,13 +22,13 @@ extension DatabaseManager {
     /// Delete peer_pending_updates rows whose sender_sequence is <= the given threshold.
     /// Called after iCloud delivers a .crdtlog file — rows covered by the new vector clock
     /// are redundant and can be removed.
-    func deletePeerPendingUpdates(
+    nonisolated func deletePeerPendingUpdates(
         itemId: String,
         itemType: String,
         senderInstanceId: String,
         senderSequence: Int64
     ) throws {
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(
                 sql: """
                     DELETE FROM peer_pending_updates
@@ -42,8 +42,8 @@ extension DatabaseManager {
     /// Delete ALL peer_pending_updates rows for an item.
     /// Called by applyAllPeerPendingUpdates after a successful disk-path merge: the on-disk
     /// CRDT state is now authoritative, so all pending rows are redundant.
-    func deleteAllPeerPendingUpdates(itemId: String, itemType: String) throws {
-        try pool.write { db in
+    nonisolated func deleteAllPeerPendingUpdates(itemId: String, itemType: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(
                 sql: "DELETE FROM peer_pending_updates WHERE item_id = ? AND item_type = ?",
                 arguments: [itemId, itemType]
@@ -53,8 +53,8 @@ extension DatabaseManager {
 
     /// Return all distinct (itemId, itemType, senderInstanceId) groups in peer_pending_updates.
     /// Used by the startup sweep to enumerate items with pending rows without loading full update data.
-    func getAllPeerPendingGroups() throws -> [PeerPendingGroup] {
-        try pool.read { db in
+    nonisolated func getAllPeerPendingGroups() throws -> [PeerPendingGroup] {
+        try poolForCRUD.read { db in
             let rows = try Row.fetchAll(
                 db,
                 sql: "SELECT DISTINCT item_id, item_type, sender_instance_id FROM peer_pending_updates"
@@ -71,8 +71,8 @@ extension DatabaseManager {
 
     /// Fetch all pending updates for an item, ordered by sender_sequence ASC.
     /// Used by the post-nearby-sync sweep to apply CRDT deltas before iCloud delivers canonical files.
-    func fetchPendingUpdates(itemId: String, itemType: String) throws -> [PeerPendingUpdateRecord] {
-        try pool.read { db in
+    nonisolated func fetchPendingUpdates(itemId: String, itemType: String) throws -> [PeerPendingUpdateRecord] {
+        try poolForCRUD.read { db in
             try PeerPendingUpdateRecord.fetchAll(
                 db,
                 sql: """

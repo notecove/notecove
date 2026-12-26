@@ -17,8 +17,8 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     private func ensureStorageAccess() async {
         await MainActor.run {
             StorageDirectoryManager.shared.ensureAccessForIntents()
-            DatabaseManager.shared.resumeForIntents()
         }
+        DatabaseManager.sharedForCRDT!.resumeForIntents()
     }
 
     // MARK: - Note Operations
@@ -34,7 +34,9 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         let sdId = try await resolveSdForNoteCreate(folderId: folderId, requestedSdId: storageDirectoryId)
 
         // createNewNote uses the active SD — validate the resolved SD matches
-        let sdm = await MainActor.run { StorageDirectoryManager.shared }
+        guard let sdm = StorageDirectoryManager.sharedForCRDT else {
+            throw IntentError.serviceUnavailable
+        }
         guard sdm.concurrentActiveDirectory?.id == sdId else {
             throw IntentError.serviceUnavailable
         }
@@ -60,25 +62,23 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         // DB sync swallows errors silently, so the note may not be in the DB at all.
         // Always write the record here so the note is immediately visible.
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        try await MainActor.run {
-            let existing = try? DatabaseManager.shared.fetchNote(id: noteId)
-            let record = NoteRecord(
-                id: noteId,
-                title: title,
-                sdId: sdId,
-                folderId: folderId,
-                created: existing?.created ?? now,
-                modified: now,
-                deleted: false,
-                pinned: existing?.pinned ?? false,
-                contentPreview: String((content ?? "").prefix(200)),
-                contentText: noteContent,
-                headingsJson: existing?.headingsJson,
-                listPosition: existing?.listPosition
-            )
-            try DatabaseManager.shared.upsertNote(record)
-            NotificationCenter.default.post(name: .notesDidChange, object: nil)
-        }
+        let existing = try? DatabaseManager.sharedForCRDT!.fetchNote(id: noteId)
+        let record = NoteRecord(
+            id: noteId,
+            title: title,
+            sdId: sdId,
+            folderId: folderId,
+            created: existing?.created ?? now,
+            modified: now,
+            deleted: false,
+            pinned: existing?.pinned ?? false,
+            contentPreview: String((content ?? "").prefix(200)),
+            contentText: noteContent,
+            headingsJson: existing?.headingsJson,
+            listPosition: existing?.listPosition
+        )
+        try DatabaseManager.sharedForCRDT!.upsertNote(record)
+        NotificationCenter.default.post(name: .notesDidChange, object: nil)
 
         return NoteResult(
             id: noteId,
@@ -96,13 +96,11 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         folderId: String?,
         storageDirectoryId: String?
     ) async throws -> [NoteResult] {
-        let records = try await MainActor.run {
-            try DatabaseManager.shared.fetchNotesByTitle(
-                title: title,
-                folderId: folderId,
-                sdId: storageDirectoryId
-            )
-        }
+        let records = try DatabaseManager.sharedForCRDT!.fetchNotesByTitle(
+            title: title,
+            folderId: folderId,
+            sdId: storageDirectoryId
+        )
         return records.map { NoteResult(from: $0) }
     }
 
@@ -112,31 +110,27 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         storageDirectoryId: String?
     ) async throws -> [NoteResult] {
         if let query = query, !query.isEmpty {
-            let results = try await MainActor.run {
-                try DatabaseManager.shared.searchNotesFullRecords(
-                    query: query,
-                    folderId: folderId
-                )
-            }
+            let results = try DatabaseManager.sharedForCRDT!.searchNotesFullRecords(
+                query: query,
+                folderId: folderId
+            )
             return results.compactMap { r in
                 guard !r.deleted else { return nil }
                 if let sdFilter = storageDirectoryId, r.sdId != sdFilter { return nil }
                 return NoteResult(fromSearch: r)
             }
         } else {
-            let records = try await MainActor.run {
-                try DatabaseManager.shared.fetchNotes(
-                    folderId: folderId,
-                    sdId: storageDirectoryId,
-                    includeDeleted: false
-                )
-            }
+            let records = try DatabaseManager.sharedForCRDT!.fetchNotes(
+                folderId: folderId,
+                sdId: storageDirectoryId,
+                includeDeleted: false
+            )
             return records.map { NoteResult(from: $0) }
         }
     }
 
     func getNote(id: String) async throws -> NoteResult {
-        let record = try await MainActor.run { try DatabaseManager.shared.fetchNote(id: id) }
+        let record = try DatabaseManager.sharedForCRDT!.fetchNote(id: id)
         guard let record = record, !record.deleted else {
             throw IntentError.serviceUnavailable
         }
@@ -145,7 +139,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
 
     func getNoteContent(id: String, format: ContentFormat) async throws -> String {
         await ensureStorageAccess()
-        let record = try await MainActor.run { try DatabaseManager.shared.fetchNote(id: id) }
+        let record = try DatabaseManager.sharedForCRDT!.fetchNote(id: id)
         guard let record = record, !record.deleted else {
             throw IntentError.serviceUnavailable
         }
@@ -154,7 +148,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
 
     func appendToNote(id: String, text: String, format: ContentFormat) async throws -> NoteResult {
         await ensureStorageAccess()
-        let record = try await MainActor.run { try DatabaseManager.shared.fetchNote(id: id) }
+        let record = try DatabaseManager.sharedForCRDT!.fetchNote(id: id)
         guard let record = record, !record.deleted else {
             throw IntentError.serviceUnavailable
         }
@@ -169,7 +163,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
 
     func editNote(id: String, content: String, format: ContentFormat) async throws -> NoteResult {
         await ensureStorageAccess()
-        let record = try await MainActor.run { try DatabaseManager.shared.fetchNote(id: id) }
+        let record = try DatabaseManager.sharedForCRDT!.fetchNote(id: id)
         guard let record = record, !record.deleted else {
             throw IntentError.serviceUnavailable
         }
@@ -189,7 +183,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
 
     func moveNote(id: String, toFolderId: String, storageDirectoryId: String) async throws -> NoteResult {
         await ensureStorageAccess()
-        let targetFolder = try await MainActor.run { try DatabaseManager.shared.fetchFolder(id: toFolderId) }
+        let targetFolder = try DatabaseManager.sharedForCRDT!.fetchFolder(id: toFolderId)
         guard let targetFolder = targetFolder else {
             throw IntentError.serviceUnavailable
         }
@@ -203,7 +197,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
             folderId: toFolderId
         )
 
-        let record = try await MainActor.run { try DatabaseManager.shared.fetchNote(id: id) }
+        let record = try DatabaseManager.sharedForCRDT!.fetchNote(id: id)
         guard let record = record else { throw IntentError.serviceUnavailable }
         return NoteResult(from: record)
     }
@@ -211,7 +205,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     func setNotePinned(id: String, storageDirectoryId: String, pinned: Bool) async throws -> NoteResult {
         await ensureStorageAccess()
         try await CRDTManager.shared.setPinned(noteId: id, sdId: storageDirectoryId, pinned: pinned)
-        let record = try await MainActor.run { try DatabaseManager.shared.fetchNote(id: id) }
+        let record = try DatabaseManager.sharedForCRDT!.fetchNote(id: id)
         guard let record = record else { throw IntentError.serviceUnavailable }
         return NoteResult(from: record)
     }
@@ -230,9 +224,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     }
 
     func findFolders(query: String?, storageDirectoryId: String?) async throws -> [FolderResult] {
-        let records = try await MainActor.run {
-            try DatabaseManager.shared.fetchFolders(sdId: storageDirectoryId, includeDeleted: false)
-        }
+        let records = try DatabaseManager.sharedForCRDT!.fetchFolders(sdId: storageDirectoryId, includeDeleted: false)
         if let query = query, !query.isEmpty {
             return records
                 .filter { $0.name.localizedCaseInsensitiveContains(query) }
@@ -242,7 +234,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     }
 
     func getFolder(id: String, storageDirectoryId: String) async throws -> FolderResult {
-        let record = try await MainActor.run { try DatabaseManager.shared.fetchFolder(id: id) }
+        let record = try DatabaseManager.sharedForCRDT!.fetchFolder(id: id)
         guard let record = record, !record.deleted, record.sdId == storageDirectoryId else {
             throw IntentError.serviceUnavailable
         }
@@ -251,7 +243,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
 
     func renameFolder(id: String, storageDirectoryId: String, newName: String) async throws -> FolderResult {
         await ensureStorageAccess()
-        let record = try await MainActor.run { try DatabaseManager.shared.fetchFolder(id: id) }
+        let record = try DatabaseManager.sharedForCRDT!.fetchFolder(id: id)
         guard let record = record, !record.deleted, record.sdId == storageDirectoryId else {
             throw IntentError.serviceUnavailable
         }
@@ -261,7 +253,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
 
     func deleteFolder(id: String, storageDirectoryId: String) async throws {
         await ensureStorageAccess()
-        let record = try await MainActor.run { try DatabaseManager.shared.fetchFolder(id: id) }
+        let record = try DatabaseManager.sharedForCRDT!.fetchFolder(id: id)
         guard let record = record, !record.deleted, record.sdId == storageDirectoryId else {
             throw IntentError.serviceUnavailable
         }
@@ -269,7 +261,9 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     }
 
     func getStorageDirectories() async throws -> [StorageDirectoryResult] {
-        let sdm = await MainActor.run { StorageDirectoryManager.shared }
+        guard let sdm = StorageDirectoryManager.sharedForCRDT else {
+            throw IntentError.serviceUnavailable
+        }
         return sdm.concurrentRegisteredDirectories.map {
             StorageDirectoryResult(id: $0.id, name: $0.name)
         }
@@ -287,8 +281,8 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         contentFormat: ContentFormat
     ) async throws -> TaskResult {
         await ensureStorageAccess()
-        let sdm = await MainActor.run { StorageDirectoryManager.shared }
-        guard sdm.concurrentActiveDirectory != nil else {
+        guard let sdm = StorageDirectoryManager.sharedForCRDT,
+              sdm.concurrentActiveDirectory != nil else {
             throw IntentError.serviceUnavailable
         }
 
@@ -308,7 +302,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
             try await CRDTManager.shared.intentReplaceTaskContent(taskId: taskId, sdId: sdm.concurrentActiveDirectory!.id, content: content, format: contentFormat)
         }
 
-        guard let record = try await MainActor.run(body: { try DatabaseManager.shared.getTask(id: taskId) }) else {
+        guard let record = try DatabaseManager.sharedForCRDT!.getTask(id: taskId) else {
             throw IntentError.taskNotFound(id: taskId)
         }
         return try await taskResult(from: record)
@@ -323,26 +317,20 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     ) async throws -> [TaskResult] {
         let records: [TaskRecord]
         if let query = query, !query.isEmpty {
-            records = try await MainActor.run {
-                try DatabaseManager.shared.searchTasksFullRecords(
-                    query: query,
-                    projectId: projectId,
-                    folderId: folderId,
-                    limit: limit
-                )
-            }
+            records = try DatabaseManager.sharedForCRDT!.searchTasksFullRecords(
+                query: query,
+                projectId: projectId,
+                folderId: folderId,
+                limit: limit
+            )
         } else if let projectId {
             if let stateId {
-                records = try await MainActor.run {
-                    try DatabaseManager.shared.getTasks(projectId: projectId, stateId: stateId)
-                }
+                records = try DatabaseManager.sharedForCRDT!.getTasks(projectId: projectId, stateId: stateId)
             } else {
-                records = try await MainActor.run {
-                    try DatabaseManager.shared.getTasks(projectId: projectId)
-                }
+                records = try DatabaseManager.sharedForCRDT!.getTasks(projectId: projectId)
             }
         } else {
-            records = try await MainActor.run { try DatabaseManager.shared.getAllTasks() }
+            records = try DatabaseManager.sharedForCRDT!.getAllTasks()
         }
         var results: [TaskResult] = []
         for record in records.prefix(limit) {
@@ -352,14 +340,14 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     }
 
     func getTask(id: String) async throws -> TaskResult {
-        guard let record = try await MainActor.run(body: { try DatabaseManager.shared.getTask(id: id) }) else {
+        guard let record = try DatabaseManager.sharedForCRDT!.getTask(id: id) else {
             throw IntentError.taskNotFound(id: id)
         }
         return try await taskResult(from: record)
     }
 
     func getTaskContent(id: String, format: ContentFormat) async throws -> String {
-        guard let record = try await MainActor.run(body: { try DatabaseManager.shared.getTask(id: id) }) else {
+        guard let record = try DatabaseManager.sharedForCRDT!.getTask(id: id) else {
             throw IntentError.taskNotFound(id: id)
         }
         await ensureStorageAccess()
@@ -379,7 +367,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         content: String?,
         contentFormat: ContentFormat
     ) async throws -> TaskResult {
-        guard let record = try await MainActor.run(body: { try DatabaseManager.shared.getTask(id: id) }) else {
+        guard let record = try DatabaseManager.sharedForCRDT!.getTask(id: id) else {
             throw IntentError.taskNotFound(id: id)
         }
         await ensureStorageAccess()
@@ -398,14 +386,14 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
             try await CRDTManager.shared.intentReplaceTaskContent(taskId: id, sdId: sdId, content: content, format: contentFormat)
         }
 
-        guard let updated = try await MainActor.run(body: { try DatabaseManager.shared.getTask(id: id) }) else {
+        guard let updated = try DatabaseManager.sharedForCRDT!.getTask(id: id) else {
             throw IntentError.taskNotFound(id: id)
         }
         return try await taskResult(from: updated)
     }
 
     func deleteTask(id: String) async throws {
-        guard let record = try await MainActor.run(body: { try DatabaseManager.shared.getTask(id: id) }) else {
+        guard let record = try DatabaseManager.sharedForCRDT!.getTask(id: id) else {
             throw IntentError.taskNotFound(id: id)
         }
         await ensureStorageAccess()
@@ -415,9 +403,9 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     func getReadyTasks(projectId: String?, minPriority: Int?, limit: Int) async throws -> [TaskResult] {
         let allRecords: [TaskRecord]
         if let projectId {
-            allRecords = try await MainActor.run { try DatabaseManager.shared.getTasks(projectId: projectId) }
+            allRecords = try DatabaseManager.sharedForCRDT!.getTasks(projectId: projectId)
         } else {
-            allRecords = try await MainActor.run { try DatabaseManager.shared.getAllTasks() }
+            allRecords = try DatabaseManager.sharedForCRDT!.getAllTasks()
         }
 
         // Cache project states to avoid repeated DB calls
@@ -427,7 +415,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
             // Filter: not blocked, not in terminal state
             guard record.blockerCount == 0 else { continue }
             if statesCache[record.projectId] == nil {
-                let states = (try? await MainActor.run { try DatabaseManager.shared.getProjectStates(projectId: record.projectId) }) ?? []
+                let states = (try? try DatabaseManager.sharedForCRDT!.getProjectStates(projectId: record.projectId)) ?? []
                 statesCache[record.projectId] = states
             }
             let states = statesCache[record.projectId] ?? []
@@ -448,7 +436,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     }
 
     func addComment(taskId: String, content: String) async throws -> CommentResult {
-        guard let record = try await MainActor.run(body: { try DatabaseManager.shared.getTask(id: taskId) }) else {
+        guard let record = try DatabaseManager.sharedForCRDT!.getTask(id: taskId) else {
             throw IntentError.taskNotFound(id: taskId)
         }
         await ensureStorageAccess()
@@ -474,7 +462,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     }
 
     func addBlocker(taskId: String, blockerTaskId: String) async throws {
-        guard let record = try await MainActor.run(body: { try DatabaseManager.shared.getTask(id: taskId) }) else {
+        guard let record = try DatabaseManager.sharedForCRDT!.getTask(id: taskId) else {
             throw IntentError.taskNotFound(id: taskId)
         }
         await ensureStorageAccess()
@@ -482,7 +470,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     }
 
     func removeBlocker(taskId: String, blockerTaskId: String) async throws {
-        guard let record = try await MainActor.run(body: { try DatabaseManager.shared.getTask(id: taskId) }) else {
+        guard let record = try DatabaseManager.sharedForCRDT!.getTask(id: taskId) else {
             throw IntentError.taskNotFound(id: taskId)
         }
         await ensureStorageAccess()
@@ -492,12 +480,14 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     // MARK: - Project Operations
 
     func findProjects() async throws -> [ProjectResult] {
-        let sdm = await MainActor.run { StorageDirectoryManager.shared }
+        guard let sdm = StorageDirectoryManager.sharedForCRDT else {
+            throw IntentError.serviceUnavailable
+        }
         var results: [ProjectResult] = []
         for sd in sdm.concurrentRegisteredDirectories {
-            let projects = (try? await MainActor.run { try DatabaseManager.shared.getProjects(sdId: sd.id) }) ?? []
+            let projects = (try? try DatabaseManager.sharedForCRDT!.getProjects(sdId: sd.id)) ?? []
             for proj in projects {
-                let states = (try? await MainActor.run { try DatabaseManager.shared.getProjectStates(projectId: proj.id) }) ?? []
+                let states = (try? try DatabaseManager.sharedForCRDT!.getProjectStates(projectId: proj.id)) ?? []
                 results.append(ProjectResult(from: proj, states: states))
             }
         }
@@ -505,10 +495,10 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
     }
 
     func getProject(id: String) async throws -> ProjectResult {
-        guard let record = try await MainActor.run(body: { try DatabaseManager.shared.getProject(id: id) }) else {
+        guard let record = try DatabaseManager.sharedForCRDT!.getProject(id: id) else {
             throw IntentError.projectNotFound(id: id)
         }
-        let states = (try? await MainActor.run { try DatabaseManager.shared.getProjectStates(projectId: id) }) ?? []
+        let states = (try? try DatabaseManager.sharedForCRDT!.getProjectStates(projectId: id)) ?? []
         return ProjectResult(from: record, states: states)
     }
 
@@ -540,11 +530,9 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         var results: [SearchResultItem] = []
 
         if typeFilter == .all || typeFilter == .notes {
-            let noteRecords = try await MainActor.run {
-                try DatabaseManager.shared.searchNotesFullRecords(
-                    query: query, folderId: folderId, limit: limit
-                )
-            }
+            let noteRecords = try DatabaseManager.sharedForCRDT!.searchNotesFullRecords(
+                query: query, folderId: folderId, limit: limit
+            )
             for record in noteRecords {
                 guard !record.deleted else { continue }
                 results.append(SearchResultItem(note: NoteResult(fromSearch: record)))
@@ -554,9 +542,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
         if typeFilter == .all || typeFilter == .tasks {
             let remaining = limit - results.count
             if remaining > 0 {
-                let taskRecords = try await MainActor.run {
-                    try DatabaseManager.shared.searchTasksFullRecords(query: query, folderId: folderId, limit: remaining)
-                }
+                let taskRecords = try DatabaseManager.sharedForCRDT!.searchTasksFullRecords(query: query, folderId: folderId, limit: remaining)
                 for record in taskRecords {
                     if let taskResult = try? await taskResult(from: record) {
                         results.append(SearchResultItem(task: taskResult))
@@ -572,7 +558,7 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
 
     /// Build a TaskResult from a TaskRecord, looking up state name + isTerminal from the project.
     private func taskResult(from record: TaskRecord) async throws -> TaskResult {
-        let states = (try? await MainActor.run { try DatabaseManager.shared.getProjectStates(projectId: record.projectId) }) ?? []
+        let states = (try? try DatabaseManager.sharedForCRDT!.getProjectStates(projectId: record.projectId)) ?? []
         let stateInfo = states.first { $0.id == record.stateId }
         return TaskResult(
             from: record,
@@ -585,12 +571,12 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
 
     private func resolveSdForNoteCreate(folderId: String?, requestedSdId: String?) async throws -> String {
         if let folderId = folderId,
-           let folder = try await MainActor.run(body: { try DatabaseManager.shared.fetchFolder(id: folderId) }) {
+           let folder = try DatabaseManager.sharedForCRDT!.fetchFolder(id: folderId) {
             return folder.sdId
         }
         if let sdId = requestedSdId { return sdId }
-        let sdm1 = await MainActor.run { StorageDirectoryManager.shared }
-        guard let activeDir = sdm1.concurrentActiveDirectory else {
+        guard let sdm1 = StorageDirectoryManager.sharedForCRDT,
+              let activeDir = sdm1.concurrentActiveDirectory else {
             throw IntentError.serviceUnavailable
         }
         return activeDir.id
@@ -598,12 +584,12 @@ final class IntentService: IntentServiceProtocol, @unchecked Sendable {
 
     private func resolveSdForFolderCreate(parentFolderId: String?, requestedSdId: String?) async throws -> String {
         if let parentId = parentFolderId,
-           let folder = try await MainActor.run(body: { try DatabaseManager.shared.fetchFolder(id: parentId) }) {
+           let folder = try DatabaseManager.sharedForCRDT!.fetchFolder(id: parentId) {
             return folder.sdId
         }
         if let sdId = requestedSdId { return sdId }
-        let sdm2 = await MainActor.run { StorageDirectoryManager.shared }
-        guard let activeDir = sdm2.concurrentActiveDirectory else {
+        guard let sdm2 = StorageDirectoryManager.sharedForCRDT,
+              let activeDir = sdm2.concurrentActiveDirectory else {
             throw IntentError.serviceUnavailable
         }
         return activeDir.id

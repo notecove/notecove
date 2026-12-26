@@ -29,8 +29,28 @@ final class DatabaseManager: ObservableObject {
     /// Shared instance for the app
     static let shared = DatabaseManager()
 
+    /// Nonisolated escape hatch for the shared instance, mirroring `ProfileID.sharedForCRDT` /
+    /// `InstanceID.sharedForCRDT` / `StorageDirectoryManager.sharedForCRDT`. `DatabaseManager`
+    /// itself stays `@MainActor` (its `dbPool`/`databaseURL` stored properties and the
+    /// `setupDatabase(at:)`/`reset()` lifecycle methods are still main-actor-isolated), but the
+    /// `nonisolated` CRUD methods in the `DatabaseManager+*` extension files need to reach the
+    /// instance itself without a MainActor hop. Set synchronously in `init()`, so it is
+    /// guaranteed non-nil by the time any App Intent's `perform()` can run (NoteCoveApp touches
+    /// `DatabaseManager.shared` during its own `@main` App struct construction, before any
+    /// intent can execute).
+    nonisolated(unsafe) static var sharedForCRDT: DatabaseManager?
+
     /// The database connection pool (internal for extension file access)
     private(set) var dbPool: DatabasePool?
+
+    /// Guards `_dbPoolSnapshot` so the `nonisolated` CRUD methods in the `DatabaseManager+*`
+    /// extension files can read the pool without a MainActor hop. GRDB's `DatabasePool` is
+    /// itself thread-safe for concurrent reads/writes once obtained; this lock only protects
+    /// the *reference* against being read mid-swap by `setupDatabase(at:)`/`reset()` (both
+    /// @MainActor, called only at app/test startup and teardown — never during steady-state
+    /// CRUD access).
+    private let dbPoolLock = NSLock()
+    nonisolated(unsafe) private var _dbPoolSnapshot: DatabasePool?
 
     /// Database file URL
     private var databaseURL: URL?
@@ -38,7 +58,9 @@ final class DatabaseManager: ObservableObject {
     /// Direct access to the optional pool (for migrations before pool is guaranteed)
     var dbPoolForMigrations: DatabasePool? { dbPool }
 
-    private init() {}
+    private init() {
+        Self.sharedForCRDT = self
+    }
 
     // MARK: - Database Setup
 
@@ -58,7 +80,11 @@ final class DatabaseManager: ObservableObject {
         }
 
         // Create the database pool
-        dbPool = try DatabasePool(path: url.path, configuration: config)
+        let newPool = try DatabasePool(path: url.path, configuration: config)
+        dbPool = newPool
+        dbPoolLock.lock()
+        _dbPoolSnapshot = newPool
+        dbPoolLock.unlock()
 
         // Run migrations
         try runMigrations()
@@ -72,9 +98,28 @@ final class DatabaseManager: ObservableObject {
         return dbPool
     }
 
+    /// Nonisolated equivalent of `pool`, for CRUD methods that no longer require a MainActor
+    /// hop. See `_dbPoolSnapshot`'s doc comment for the thread-safety rationale.
+    nonisolated var poolForCRUD: DatabasePool {
+        dbPoolLock.lock()
+        defer { dbPoolLock.unlock() }
+        guard let pool = _dbPoolSnapshot else {
+            fatalError("Database not initialized. Call setupDatabase(at:) first.")
+        }
+        return pool
+    }
+
     /// Check if database is initialized
     var isInitialized: Bool {
         dbPool != nil
+    }
+
+    /// Nonisolated equivalent of `isInitialized`, for CRUD methods that no longer require a
+    /// MainActor hop.
+    nonisolated var isInitializedForCRUD: Bool {
+        dbPoolLock.lock()
+        defer { dbPoolLock.unlock() }
+        return _dbPoolSnapshot != nil
     }
 
     /// Close the database pool and reset state.
@@ -85,13 +130,16 @@ final class DatabaseManager: ObservableObject {
         // deleted immediately after this call without triggering "vnode unlinked" errors.
         try? dbPool?.close()
         dbPool = nil
+        dbPoolLock.lock()
+        _dbPoolSnapshot = nil
+        dbPoolLock.unlock()
         databaseURL = nil
     }
 
     /// Resume the database pool for intent operations running while the app is backgrounded.
     /// GRDB suspends the pool on UIApplication.didEnterBackground to prevent 0xdead10cc crashes;
     /// posting the resume notification re-enables access for the duration of the intent call.
-    func resumeForIntents() {
+    nonisolated func resumeForIntents() {
         NotificationCenter.default.post(name: Database.resumeNotification, object: nil)
     }
 

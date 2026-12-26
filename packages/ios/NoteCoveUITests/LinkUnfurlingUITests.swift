@@ -64,9 +64,17 @@ final class LinkUnfurlingUITests: XCTestCase {
             throw XCTSkip("Editor did not load")
         }
 
-        // Focus editor
-        webView.tap()
-        sleep(1)
+        // Focus editor. TipTap (the webView's JS rich-text editor) needs a moment to initialize
+        // and register focus after the tap, and that can be slow enough under CI load that a flat
+        // sleep(1) occasionally isn't enough, leaving `typeText` unable to synthesize a keystroke
+        // ("Neither element nor any descendant has keyboard focus"). Retry the tap until focus
+        // actually lands instead of guessing at a fixed delay.
+        var focusAttempts = 0
+        while !webView.hasFocus && focusAttempts < 10 {
+            webView.tap()
+            sleep(1)
+            focusAttempts += 1
+        }
 
         return webView
     }

@@ -966,7 +966,7 @@ extension CRDTManager {
             throw CRDTError.bridgeNotInitialized
         }
 
-        let taskIds = try await MainActor.run { try DatabaseManager.shared.getTaskIdsForProject(projectId: projectId) }
+        let taskIds = try DatabaseManager.sharedForCRDT!.getTaskIdsForProject(projectId: projectId)
         NSLog("[CRDTManager+Projects] Purging project \(projectId): \(taskIds.count) tasks to permanently delete")
 
         for taskId in taskIds {
@@ -991,7 +991,7 @@ extension CRDTManager {
         }
 
         try await saveProjectUpdate(sdId: sdId, updateBase64: updateBase64)
-        try await MainActor.run { try DatabaseManager.shared.hardDeleteProject(id: projectId) }
+        try DatabaseManager.sharedForCRDT!.hardDeleteProject(id: projectId)
 
         NSLog("[CRDTManager+Projects] Purged project \(projectId): \(taskIds.count) tasks permanently deleted")
         return taskIds.count

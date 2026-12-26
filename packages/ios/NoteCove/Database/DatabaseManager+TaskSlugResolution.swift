@@ -34,8 +34,8 @@ extension DatabaseManager {
     /// Task ID prefix matching is case-insensitive. `slug_short`/`slug_full` are read
     /// directly from the `tasks` table (iOS precomputes and persists these at write time),
     /// so this does not recompute `uniquePrefixLength` the way desktop does on read.
-    func resolveTaskSlugPrefix(projectSlugPrefix: String, partialId: String) throws -> SlugResolutionResult {
-        let project = try pool.read { db in
+    nonisolated func resolveTaskSlugPrefix(projectSlugPrefix: String, partialId: String) throws -> SlugResolutionResult {
+        let project = try poolForCRUD.read { db in
             try ProjectRecord.fetchOne(db, sql: """
                 SELECT * FROM projects
                 WHERE LOWER(slug_prefix) = LOWER(?) AND deleted = 0 AND purged = 0
@@ -46,7 +46,7 @@ extension DatabaseManager {
         }
 
         let normalizedPartialId = partialId.lowercased()
-        let rows = try pool.read { db in
+        let rows = try poolForCRUD.read { db in
             try Row.fetchAll(db, sql: """
                 SELECT t.note_id, n.title, t.slug_short, t.slug_full
                 FROM tasks t
@@ -84,8 +84,8 @@ extension DatabaseManager {
     /// storage directory. Swift-side equivalent of desktop's `window.electronAPI.project.list()`
     /// used by TicketAutolink.ts's getKnownProjectSlugPrefixes, backing the
     /// "getKnownProjectSlugPrefixes" bridge endpoint for ticket autolink (gh#130 Phase 7).
-    func getKnownProjectSlugPrefixes() throws -> [String] {
-        try pool.read { db in
+    nonisolated func getKnownProjectSlugPrefixes() throws -> [String] {
+        try poolForCRUD.read { db in
             try String.fetchAll(db, sql: """
                 SELECT slug_prefix FROM projects WHERE deleted = 0 AND purged = 0
             """)
@@ -94,7 +94,7 @@ extension DatabaseManager {
 
     /// Splits "{projectSlugPrefix}-{uniquePrefix}:{rest}" into (uniquePrefix, rest),
     /// mirroring how formatTaskSlug in packages/shared/src/utils/task-slug.ts builds slug_full.
-    private static func splitSlugFull(_ slugFull: String, projectSlugPrefix: String) -> (uniquePrefix: String, rest: String) {
+    nonisolated private static func splitSlugFull(_ slugFull: String, projectSlugPrefix: String) -> (uniquePrefix: String, rest: String) {
         let withoutPrefix = slugFull.hasPrefix("\(projectSlugPrefix)-")
             ? String(slugFull.dropFirst(projectSlugPrefix.count + 1))
             : slugFull

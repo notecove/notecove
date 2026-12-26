@@ -5,8 +5,8 @@ import GRDB
 
 extension DatabaseManager { // swiftlint:disable:this type_body_length
     /// Fetch all tasks (for polling group full repoll)
-    func getAllTasks() throws -> [TaskRecord] {
-        try pool.read { db in
+    nonisolated func getAllTasks() throws -> [TaskRecord] {
+        try poolForCRUD.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
@@ -24,8 +24,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Fetch tasks for a project
-    func getTasks(projectId: String) throws -> [TaskRecord] {
-        try pool.read { db in
+    nonisolated func getTasks(projectId: String) throws -> [TaskRecord] {
+        try poolForCRUD.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
@@ -44,8 +44,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Fetch tasks by state
-    func getTasks(projectId: String, stateId: String) throws -> [TaskRecord] {
-        try pool.read { db in
+    nonisolated func getTasks(projectId: String, stateId: String) throws -> [TaskRecord] {
+        try poolForCRUD.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
@@ -64,8 +64,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Fetch a single task by ID
-    func getTask(id: String) throws -> TaskRecord? {
-        try pool.read { db in
+    nonisolated func getTask(id: String) throws -> TaskRecord? {
+        try poolForCRUD.read { db in
             try TaskRecord.fetchOne(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
@@ -82,13 +82,13 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Save or update a task
-    func saveTask(_ task: NCTask, contentText: String = "") throws {
+    nonisolated func saveTask(_ task: NCTask, contentText: String = "") throws {
         let created = Int64(task.createdAt.timeIntervalSince1970 * 1000)
         let modified = Int64(task.modifiedAt.timeIntervalSince1970 * 1000)
         NSLog("💾 [DatabaseManager] saveTask: id=%@, projectId=%@, sdId=%@, deleted=%@, title=%@",
               task.id, task.projectId, task.sdId, task.deleted ? "true" : "false", task.title)
         let preview = String(contentText.prefix(200))
-        try pool.write { db in
+        try poolForCRUD.write { db in
             // First ensure the note exists
             let noteExists = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM notes WHERE id = ?", arguments: [task.id]) ?? 0
             if noteExists == 0 {
@@ -188,9 +188,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
 
     /// Update a task's state in the database cache
     /// Called after CRDT update to keep UI in sync
-    func updateTaskState(id: String, stateId: String) throws {
+    nonisolated func updateTaskState(id: String, stateId: String) throws {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE tasks
                 SET state_id = ?, modified = ?
@@ -231,9 +231,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Update a task's priority in the database cache
-    func updateTaskPriority(id: String, priority: Int?) throws {
+    nonisolated func updateTaskPriority(id: String, priority: Int?) throws {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE tasks
                 SET priority = ?, modified = ?
@@ -249,9 +249,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Update a task's type in the database cache
-    func updateTaskType(id: String, typeId: String?) throws {
+    nonisolated func updateTaskType(id: String, typeId: String?) throws {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE tasks
                 SET type_id = ?, modified = ?
@@ -267,13 +267,13 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Update a task's types in the database cache (multi-type support)
-    func updateTaskTypes(id: String, typeIds: [String]) throws {
+    nonisolated func updateTaskTypes(id: String, typeIds: [String]) throws {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let primaryTypeId = typeIds.first
         let typeIdsJson: String? = typeIds.count > 1
             ? (try? String(data: JSONEncoder().encode(typeIds), encoding: .utf8)) ?? nil
             : nil
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE tasks
                 SET type_id = ?, type_ids_json = ?, modified = ?
@@ -289,9 +289,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Update a task's title in the database cache
-    func updateTaskTitle(id: String, title: String) throws {
+    nonisolated func updateTaskTitle(id: String, title: String) throws {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE notes
                 SET title = ?, modified = ?
@@ -307,9 +307,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Update a task's parent in the database cache
-    func updateTaskParent(id: String, parentTaskId: String?) throws {
+    nonisolated func updateTaskParent(id: String, parentTaskId: String?) throws {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE tasks
                 SET parent_task_id = ?, modified = ?
@@ -325,9 +325,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Move a task to a different project, updating all project-related fields
-    func moveTaskToProject(id: String, projectId: String, stateId: String, typeId: String?, folderId: String?) throws {
+    nonisolated func moveTaskToProject(id: String, projectId: String, stateId: String, typeId: String?, folderId: String?) throws {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE tasks
                 SET project_id = ?, state_id = ?, type_id = ?, parent_task_id = NULL, modified = ?
@@ -343,8 +343,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Delete a task (soft delete the underlying note)
-    func deleteTask(id: String) throws {
-        try pool.write { db in
+    nonisolated func deleteTask(id: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE notes
                 SET deleted = 1, modified = ?
@@ -355,8 +355,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
 
     /// Permanently delete a task from the database (hard delete)
     /// Removes from both tasks table and notes table, plus cleans up sync state
-    func hardDeleteTask(id: String) throws {
-        try pool.write { db in
+    nonisolated func hardDeleteTask(id: String) throws {
+        try poolForCRUD.write { db in
             // Delete from tasks table first (foreign key constraint)
             try db.execute(sql: "DELETE FROM tasks WHERE note_id = ?", arguments: [id])
             // Delete from notes table
@@ -368,8 +368,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
 
     /// Permanently delete a note from the database (hard delete)
     /// Alias for deleteNote, kept for consistency with hardDeleteTask naming
-    func hardDeleteNote(id: String) throws {
-        try pool.write { db in
+    nonisolated func hardDeleteNote(id: String) throws {
+        try poolForCRUD.write { db in
             // Delete from notes table (cascades to tasks via foreign key)
             try db.execute(sql: "DELETE FROM notes WHERE id = ?", arguments: [id])
             // Clean up note sync state
@@ -382,7 +382,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
 
 extension DatabaseManager {
     /// Observe tasks for a project
-    func observeTasks(projectId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+    nonisolated func observeTasks(projectId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
@@ -402,7 +402,7 @@ extension DatabaseManager {
     }
 
     /// Observe tasks by state
-    func observeTasksByState(projectId: String, stateId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+    nonisolated func observeTasksByState(projectId: String, stateId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
@@ -422,7 +422,7 @@ extension DatabaseManager {
     }
 
     /// Observe deleted tasks (Recently Deleted folder)
-    func observeDeletedTasks() -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+    nonisolated func observeDeletedTasks() -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
@@ -445,8 +445,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Get child tasks (tasks that have this task as parent)
-    func getChildTasks(parentId: String) throws -> [TaskRecord] {
-        try pool.read { db in
+    nonisolated func getChildTasks(parentId: String) throws -> [TaskRecord] {
+        try poolForCRUD.read { db in
             return try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
@@ -464,8 +464,8 @@ extension DatabaseManager {
     }
 
     /// Get blocker task IDs from task_relationships table
-    func getBlockerTaskIds(taskId: String) throws -> [String] {
-        try pool.read { db in
+    nonisolated func getBlockerTaskIds(taskId: String) throws -> [String] {
+        try poolForCRUD.read { db in
             try String.fetchAll(db, sql: """
                 SELECT related_task_id FROM task_relationships
                 WHERE task_id = ? AND relationship_type = 'blocks'
@@ -474,8 +474,8 @@ extension DatabaseManager {
     }
 
     /// Get discovered-from task IDs from task_relationships table
-    func getDiscoveredFromTaskIds(taskId: String) throws -> [String] {
-        try pool.read { db in
+    nonisolated func getDiscoveredFromTaskIds(taskId: String) throws -> [String] {
+        try poolForCRUD.read { db in
             try String.fetchAll(db, sql: """
                 SELECT related_task_id FROM task_relationships
                 WHERE task_id = ? AND relationship_type = 'discovered_from'
@@ -484,16 +484,16 @@ extension DatabaseManager {
     }
 
     /// Get both blocker and discovered-from task IDs
-    func getTaskRelationships(taskId: String) throws -> (blockerIds: [String], discoveredFromIds: [String]) {
+    nonisolated func getTaskRelationships(taskId: String) throws -> (blockerIds: [String], discoveredFromIds: [String]) {
         let blockers = try getBlockerTaskIds(taskId: taskId)
         let discoveredFrom = try getDiscoveredFromTaskIds(taskId: taskId)
         return (blockerIds: blockers, discoveredFromIds: discoveredFrom)
     }
 
     /// Sync task relationships from CRDT — clear and reinsert
-    func syncTaskRelationships(taskId: String, blockerIds: [String], discoveredFromIds: [String]) throws {
+    nonisolated func syncTaskRelationships(taskId: String, blockerIds: [String], discoveredFromIds: [String]) throws {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(sql: "DELETE FROM task_relationships WHERE task_id = ?", arguments: [taskId])
             for blockerId in blockerIds {
                 try db.execute(sql: """
@@ -536,8 +536,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Fetch non-deleted tasks in a specific folder (synchronous)
-    func getTasksByFolder(folderId: String) throws -> [TaskRecord] {
-        try pool.read { db in
+    nonisolated func getTasksByFolder(folderId: String) throws -> [TaskRecord] {
+        try poolForCRUD.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
@@ -555,8 +555,8 @@ extension DatabaseManager {
     }
 
     /// Fetch non-deleted tasks in a storage directory (synchronous)
-    func getTasksBySd(sdId: String) throws -> [TaskRecord] {
-        try pool.read { db in
+    nonisolated func getTasksBySd(sdId: String) throws -> [TaskRecord] {
+        try poolForCRUD.read { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
                        t.project_id, t.state_id, t.type_id, t.type_ids_json, t.priority,
@@ -574,7 +574,7 @@ extension DatabaseManager {
     }
 
     /// Observe non-deleted tasks in a specific folder
-    func observeTasksByFolder(folderId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+    nonisolated func observeTasksByFolder(folderId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
@@ -593,7 +593,7 @@ extension DatabaseManager {
     }
 
     /// Observe non-deleted tasks across all storage directories.
-    func observeAllTasks() -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+    nonisolated func observeAllTasks() -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
@@ -612,7 +612,7 @@ extension DatabaseManager {
     }
 
     /// Observe non-deleted tasks in a storage directory
-    func observeTasksBySd(sdId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
+    nonisolated func observeTasksBySd(sdId: String) -> ValueObservation<ValueReducers.Fetch<[TaskRecord]>> {
         ValueObservation.tracking { db in
             try TaskRecord.fetchAll(db, sql: """
                 SELECT t.note_id, n.sd_id, n.title, n.folder_id,
@@ -631,13 +631,13 @@ extension DatabaseManager {
     }
 
     /// Full-text search across tasks using the tasks_fts FTS5 table.
-    func searchTasksFullRecords(
+    nonisolated func searchTasksFullRecords(
         query: String,
         projectId: String? = nil,
         folderId: String? = nil,
         limit: Int = 50
     ) throws -> [TaskRecord] {
-        try pool.read { db in
+        try poolForCRUD.read { db in
             let escapedQuery = query.replacingOccurrences(of: "\"", with: "\"\"")
 
             var sql = """

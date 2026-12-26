@@ -66,11 +66,11 @@ extension CRDTManager {
         #endif
         var cachedVectorClock: String?
         var cachedBase64FromDB: String?  // For bypass: skip getDocumentState when 0 new records
-        let cachedState: NoteSyncStateRecord? = await MainActor.run {
-            let db = DatabaseManager.shared
-            guard db.isInitialized else { return nil }
+        let cachedState: NoteSyncStateRecord? = {
+            let db = DatabaseManager.sharedForCRDT!
+            guard db.isInitializedForCRUD else { return nil }
             return try? db.fetchNoteSyncState(noteId: noteId, sdId: sdId)
-        }
+        }()
         if let cachedState = cachedState {
             let base64 = cachedState.documentState.base64EncodedString()
             let success = bridge.invokeMethod(
@@ -244,11 +244,11 @@ extension CRDTManager {
         // Tier 1: Try DB cache (fastest path)
         var cachedVectorClock: String?
         var cachedBase64FromDB: String?
-        let cachedState: NoteSyncStateRecord? = await MainActor.run {
-            let db = DatabaseManager.shared
-            guard db.isInitialized else { return nil }
+        let cachedState: NoteSyncStateRecord? = {
+            let db = DatabaseManager.sharedForCRDT!
+            guard db.isInitializedForCRUD else { return nil }
             return try? db.fetchNoteSyncState(noteId: noteId, sdId: sdId)
-        }
+        }()
         if let cachedState = cachedState {
             let base64 = cachedState.documentState.base64EncodedString()
             let success = bridge.invokeMethod(
@@ -863,7 +863,7 @@ extension CRDTManager {
         }
 
         // Get current pinned state from database
-        let note: NoteRecord? = await MainActor.run { try? DatabaseManager.shared.fetchNote(id: noteId) }
+        let note: NoteRecord? = try? DatabaseManager.sharedForCRDT!.fetchNote(id: noteId)
         guard let note = note else {
             throw CRDTError.fileNotFound("Note \(noteId) not found in database")
         }
@@ -973,7 +973,7 @@ extension CRDTManager {
             contentText: note.contentText,
             headingsJson: note.headingsJson
         )
-        try await MainActor.run { try DatabaseManager.shared.upsertNote(pinRecord) }
+        try DatabaseManager.sharedForCRDT!.upsertNote(pinRecord)
 
         NotificationCenter.default.post(name: .notesDidChange, object: nil)
 

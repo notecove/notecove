@@ -101,6 +101,9 @@ final class AccessibilityAuditTests: XCTestCase {
         newNote.tap()
         require(app.webViews.firstMatch, "Note editor web view", timeout: 60)
         sleep(2) // let TipTap initialise
-        try AccessibilityAuditSupport.audit(app, screen: "Main: note editor")
+        try AccessibilityAuditSupport.audit(app, screen: "Main: note editor", suppressions: [
+            ("sufficientElementDescription", "",
+             "system keyboard QuickType predictive-text bar cell (TUIPredictionViewCell); not app-controlled UI"),
+        ])
     }
 }

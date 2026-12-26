@@ -84,7 +84,7 @@ extension CRDTManager {
         if !wasOpen { bridge.invokeMethod("closeNote", withArguments: [noteId]) }
 
         // SQL cache update
-        let note: NoteRecord? = await MainActor.run { try? DatabaseManager.shared.fetchNote(id: noteId) }
+        let note: NoteRecord? = try? DatabaseManager.sharedForCRDT!.fetchNote(id: noteId)
         guard let note = note else {
             throw CRDTError.fileNotFound("Note \(noteId) not found in database")
         }
@@ -102,7 +102,7 @@ extension CRDTManager {
             contentText: note.contentText,
             headingsJson: note.headingsJson
         )
-        try await MainActor.run { try DatabaseManager.shared.upsertNote(updated) }
+        try DatabaseManager.sharedForCRDT!.upsertNote(updated)
 
         NotificationCenter.default.post(name: .notesDidChange, object: nil)
     }

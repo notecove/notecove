@@ -9,11 +9,11 @@ extension DatabaseManager {
 
     /// Fetch the full DB catalog for all items in the given SD keys.
     /// Returns notes (non-tasks), tasks, folders, and projects with embedded states/types.
-    func getCatalogRecords(sdKeys: [String]) async throws -> [CatalogRecord] {
+    nonisolated func getCatalogRecords(sdKeys: [String]) async throws -> [CatalogRecord] {
         guard !sdKeys.isEmpty else { return [] }
         let placeholders = sdKeys.map { _ in "?" }.joined(separator: ", ")
 
-        return try await pool.read { db -> [CatalogRecord] in
+        return try await poolForCRUD.read { db -> [CatalogRecord] in
             var records: [CatalogRecord] = []
 
             // Notes (not tasks)
@@ -172,7 +172,7 @@ extension DatabaseManager {
     /// Upsert order: projects → folders → notes → tasks (respects FK dependencies).
     /// Tie-breaking: accept peer version only if it doesn't exist locally or peer.modified > local.modified.
     /// Folders have no modified timestamp — always overwrite.
-    func upsertPeerCatalogRecord(_ record: CatalogRecord) async throws {
+    nonisolated func upsertPeerCatalogRecord(_ record: CatalogRecord) async throws {
         switch record {
         case .note(let p):    try await upsertPeerNoteRecord(p)
         case .task(let p):    try await upsertPeerTaskRecord(p)
@@ -181,8 +181,8 @@ extension DatabaseManager {
         }
     }
 
-    private func upsertPeerNoteRecord(_ p: CatalogRecord.NotePayload) async throws {
-        try await pool.write { db in
+    nonisolated private func upsertPeerNoteRecord(_ p: CatalogRecord.NotePayload) async throws {
+        try await poolForCRUD.write { db in
             try db.execute(sql: """
                 INSERT INTO notes (id, title, sd_id, folder_id, created, modified, deleted, pinned,
                                    content_preview, content_text, list_position, folder_list_position, headings_json)
@@ -209,7 +209,7 @@ extension DatabaseManager {
         }
     }
 
-    private func upsertPeerTaskRecord(_ p: CatalogRecord.TaskPayload) async throws {
+    nonisolated private func upsertPeerTaskRecord(_ p: CatalogRecord.TaskPayload) async throws {
         // Upsert the note row first (tie-break by note.modified)
         let notePayload = CatalogRecord.NotePayload(
             id: p.id, sdKey: p.sdKey, title: p.title, folderId: p.folderId,
@@ -221,7 +221,7 @@ extension DatabaseManager {
         try await upsertPeerNoteRecord(notePayload)
 
         // Upsert the task row (tie-break by task.modified)
-        try await pool.write { db in
+        try await poolForCRUD.write { db in
             try db.execute(sql: """
                 INSERT INTO tasks (note_id, project_id, state_id, priority, type_id, type_ids_json,
                                    parent_task_id, position, list_position, folder_list_position,
@@ -249,8 +249,8 @@ extension DatabaseManager {
         }
     }
 
-    private func upsertPeerFolderRecord(_ p: CatalogRecord.FolderPayload) async throws {
-        try await pool.write { db in
+    nonisolated private func upsertPeerFolderRecord(_ p: CatalogRecord.FolderPayload) async throws {
+        try await poolForCRUD.write { db in
             try db.execute(sql: """
                 INSERT INTO folders (id, name, sd_id, parent_id, "order", deleted)
                 VALUES (?, ?, ?, ?, ?, ?)
@@ -264,14 +264,14 @@ extension DatabaseManager {
         }
     }
 
-    private func upsertPeerProjectRecord(_ p: CatalogRecord.ProjectPayload) async throws {
+    nonisolated private func upsertPeerProjectRecord(_ p: CatalogRecord.ProjectPayload) async throws {
         // Tie-break on project.modified
-        let existing = try await pool.read { db in
+        let existing = try await poolForCRUD.read { db in
             try Int64.fetchOne(db, sql: "SELECT modified FROM projects WHERE id = ?", arguments: [p.id])
         }
         if let existingModified = existing, existingModified >= p.modified { return }
 
-        try await pool.write { db in
+        try await poolForCRUD.write { db in
             try db.execute(sql: """
                 INSERT INTO projects (id, sd_id, name, slug_prefix, description, default_folder_id,
                                       deleted, purged, created, modified, sort_order)

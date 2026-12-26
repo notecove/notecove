@@ -6,8 +6,8 @@ import GRDB
 extension DatabaseManager {
 
     /// Fetch all embeddings for a given note (used by tests).
-    func fetchEmbeddings(noteId: String) throws -> [NoteEmbeddingRecord] {
-        try pool.read { db in
+    nonisolated func fetchEmbeddings(noteId: String) throws -> [NoteEmbeddingRecord] {
+        try poolForCRUD.read { db in
             try NoteEmbeddingRecord
                 .filter(NoteEmbeddingRecord.Columns.noteId == noteId)
                 .fetchAll(db)
@@ -15,23 +15,23 @@ extension DatabaseManager {
     }
 
     /// Fetch a single embedding row by its composite ID.
-    func fetchEmbedding(id: String) throws -> NoteEmbeddingRecord? {
-        try pool.read { db in
+    nonisolated func fetchEmbedding(id: String) throws -> NoteEmbeddingRecord? {
+        try poolForCRUD.read { db in
             try NoteEmbeddingRecord.fetchOne(db, key: id)
         }
     }
 
     /// Upsert (insert or replace) an embedding record.
-    func upsertEmbedding(_ record: NoteEmbeddingRecord) throws {
-        try pool.write { db in
+    nonisolated func upsertEmbedding(_ record: NoteEmbeddingRecord) throws {
+        try poolForCRUD.write { db in
             try record.save(db)
         }
     }
 
     /// Fetch all non-deleted notes that have no rows in note_section_embeddings.
     /// Mirrors the desktop `indexNotesWithMissingEmbeddings` query.
-    func fetchNotesWithoutEmbeddings() throws -> [NoteRecord] {
-        try pool.read { db in
+    nonisolated func fetchNotesWithoutEmbeddings() throws -> [NoteRecord] {
+        try poolForCRUD.read { db in
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
                 LEFT JOIN note_section_embeddings nse ON n.id = nse.note_id
@@ -42,8 +42,8 @@ extension DatabaseManager {
 
     /// Fetch all embeddings for non-deleted notes, optionally filtered by folder or SD.
     /// Used by SemanticSearchService for brute-force cosine similarity ranking.
-    func fetchEmbeddingsForSearch(folderId: String? = nil, sdId: String? = nil) throws -> [NoteEmbeddingRecord] {
-        try pool.read { db in
+    nonisolated func fetchEmbeddingsForSearch(folderId: String? = nil, sdId: String? = nil) throws -> [NoteEmbeddingRecord] {
+        try poolForCRUD.read { db in
             var sql = """
                 SELECT nse.* FROM note_section_embeddings nse
                 JOIN notes n ON n.id = nse.note_id

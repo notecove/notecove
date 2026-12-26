@@ -390,7 +390,7 @@ extension CRDTManager {
                 headingsJson: noteInfo.headingsJson
             )
             let r = record
-            try await MainActor.run { try DatabaseManager.shared.upsertNote(r) }
+            try DatabaseManager.sharedForCRDT!.upsertNote(r)
             print("[CRDTManager] Created new note and synced to database: \(noteId)")
         } catch {
             print("[CRDTManager] Warning: Created note \(noteId) but failed to sync to database: \(error)")

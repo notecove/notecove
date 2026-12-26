@@ -5,21 +5,21 @@ import GRDB
 
 extension DatabaseManager {
     /// Fetch all storage directories
-    func fetchStorageDirs() throws -> [StorageDirRecord] {
-        guard isInitialized else {
+    nonisolated func fetchStorageDirs() throws -> [StorageDirRecord] {
+        guard isInitializedForCRUD else {
             return []
         }
-        return try pool.read { db in
+        return try poolForCRUD.read { db in
             try StorageDirRecord.fetchAll(db)
         }
     }
 
     /// Fetch the active storage directory
-    func fetchActiveStorageDir() throws -> StorageDirRecord? {
-        guard isInitialized else {
+    nonisolated func fetchActiveStorageDir() throws -> StorageDirRecord? {
+        guard isInitializedForCRUD else {
             return nil
         }
-        return try pool.read { db in
+        return try poolForCRUD.read { db in
             try StorageDirRecord
                 .filter(StorageDirRecord.Columns.isActive == true)
                 .fetchOne(db)
@@ -27,8 +27,8 @@ extension DatabaseManager {
     }
 
     /// Set a storage directory as active (deactivates others)
-    func setActiveStorageDir(id: String) throws {
-        try pool.write { db in
+    nonisolated func setActiveStorageDir(id: String) throws {
+        try poolForCRUD.write { db in
             // Deactivate all
             try db.execute(sql: "UPDATE storage_dirs SET is_active = 0")
             // Activate the specified one
@@ -37,15 +37,15 @@ extension DatabaseManager {
     }
 
     /// Insert or update a storage directory
-    func upsertStorageDir(_ sd: StorageDirRecord) throws {
+    nonisolated func upsertStorageDir(_ sd: StorageDirRecord) throws {
         NSLog("[DatabaseManager] upsertStorageDir called for: %@ (%@), isInitialized: %@",
-              sd.id, sd.name, isInitialized ? "YES" : "NO")
-        guard isInitialized else {
+              sd.id, sd.name, isInitializedForCRUD ? "YES" : "NO")
+        guard isInitializedForCRUD else {
             NSLog("[DatabaseManager] ERROR: Cannot upsert storage dir - database not initialized!")
             throw DatabaseError.notInitialized
         }
         do {
-            try pool.write { db in
+            try poolForCRUD.write { db in
                 try sd.save(db)
             }
             NSLog("[DatabaseManager] Successfully saved storage dir: %@ (%@)", sd.id, sd.name)
@@ -56,22 +56,22 @@ extension DatabaseManager {
     }
 
     /// Fetch a single storage directory by ID
-    func fetchStorageDir(id: String) throws -> StorageDirRecord? {
-        guard isInitialized else {
+    nonisolated func fetchStorageDir(id: String) throws -> StorageDirRecord? {
+        guard isInitializedForCRUD else {
             return nil
         }
-        return try pool.read { db in
+        return try poolForCRUD.read { db in
             try StorageDirRecord.fetchOne(db, key: id)
         }
     }
 
     /// Delete a storage directory record
     /// Note: This only removes the database record, not the actual files
-    func deleteStorageDir(id: String) throws {
-        guard isInitialized else {
+    nonisolated func deleteStorageDir(id: String) throws {
+        guard isInitializedForCRUD else {
             return
         }
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try db.execute(sql: "DELETE FROM storage_dirs WHERE id = ?", arguments: [id])
         }
     }
@@ -79,9 +79,9 @@ extension DatabaseManager {
     /// Delete all database records associated with a specific SD.
     /// Used by TestDataSetup to clean up stale data from previous test runs before
     /// creating fresh test data (avoids accumulation when using a fixed SD GUID).
-    func deleteAllDataForSD(id sdId: String) throws {
-        guard isInitialized else { return }
-        try pool.write { db in
+    nonisolated func deleteAllDataForSD(id sdId: String) throws {
+        guard isInitializedForCRUD else { return }
+        try poolForCRUD.write { db in
             // Tasks: tasks table has no sd_id — join via notes to find tasks for this SD.
             // The ON DELETE CASCADE on tasks.note_id means deleting notes also deletes tasks,
             // but we delete tasks first to satisfy the FK constraint ordering.
@@ -104,9 +104,9 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Get an app state value
-    func getAppState(key: AppStateKey) throws -> String? {
-        guard let dbPool else { return nil }
-        return try dbPool.read { db in
+    nonisolated func getAppState(key: AppStateKey) throws -> String? {
+        guard isInitializedForCRUD else { return nil }
+        return try poolForCRUD.read { db in
             try AppStateRecord
                 .filter(AppStateRecord.Columns.key == key.rawValue)
                 .fetchOne(db)?
@@ -115,20 +115,20 @@ extension DatabaseManager {
     }
 
     /// Set an app state value
-    func setAppState(key: AppStateKey, value: String) throws {
-        try pool.write { db in
+    nonisolated func setAppState(key: AppStateKey, value: String) throws {
+        try poolForCRUD.write { db in
             let record = AppStateRecord(key: key.rawValue, value: value)
             try record.save(db)
         }
     }
 
     /// Whether semantic search is enabled. Defaults to true (opt-out model: unset == enabled).
-    func isSemanticSearchEnabled() throws -> Bool {
+    nonisolated func isSemanticSearchEnabled() throws -> Bool {
         let stored = try getAppState(key: .semanticSearchEnabled)
         return stored != "false"
     }
 
-    func setSemanticSearchEnabled(_ enabled: Bool) throws {
+    nonisolated func setSemanticSearchEnabled(_ enabled: Bool) throws {
         try setAppState(key: .semanticSearchEnabled, value: enabled ? "true" : "false")
     }
 }
@@ -137,8 +137,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Upsert a profile presence cache entry
-    func upsertProfilePresence(_ presence: CachedProfilePresence) throws {
-        try pool.write { db in
+    nonisolated func upsertProfilePresence(_ presence: CachedProfilePresence) throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 INSERT INTO profile_presence_cache (
                     profile_id, sd_id, profile_name, user, username, hostname,
@@ -171,8 +171,8 @@ extension DatabaseManager {
     }
 
     /// Get profile presence by profileId and sdId
-    func getProfilePresence(profileId: String, sdId: String) throws -> CachedProfilePresence? {
-        try pool.read { db in
+    nonisolated func getProfilePresence(profileId: String, sdId: String) throws -> CachedProfilePresence? {
+        try poolForCRUD.read { db in
             let row = try Row.fetchOne(db, sql: """
                 SELECT * FROM profile_presence_cache
                 WHERE profile_id = ? AND sd_id = ?
@@ -189,8 +189,8 @@ extension DatabaseManager {
     }
 
     /// Get all profile presences for a storage directory
-    func getProfilePresencesBySd(sdId: String) throws -> [CachedProfilePresence] {
-        try pool.read { db in
+    nonisolated func getProfilePresencesBySd(sdId: String) throws -> [CachedProfilePresence] {
+        try poolForCRUD.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT * FROM profile_presence_cache
                 WHERE sd_id = ?
@@ -207,8 +207,8 @@ extension DatabaseManager {
     }
 
     /// Get all profile presences
-    func getAllProfilePresences() throws -> [CachedProfilePresence] {
-        try pool.read { db in
+    nonisolated func getAllProfilePresences() throws -> [CachedProfilePresence] {
+        try poolForCRUD.read { db in
             let rows = try Row.fetchAll(db, sql: "SELECT * FROM profile_presence_cache")
             return rows.map { row in
                 var dict: [String: Any] = [:]
@@ -221,15 +221,15 @@ extension DatabaseManager {
     }
 
     /// Clear profile presence cache for a storage directory (for testing)
-    func clearProfilePresenceCache(sdId: String) throws {
-        try pool.write { db in
+    nonisolated func clearProfilePresenceCache(sdId: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: "DELETE FROM profile_presence_cache WHERE sd_id = ?", arguments: [sdId])
         }
     }
 
     /// Clear all profile presence cache (for testing)
-    func clearAllProfilePresenceCache() throws {
-        try pool.write { db in
+    nonisolated func clearAllProfilePresenceCache() throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: "DELETE FROM profile_presence_cache")
         }
     }
@@ -239,8 +239,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Clear all cached data (for re-sync from CRDT)
-    func clearCache() throws {
-        try pool.write { db in
+    nonisolated func clearCache() throws {
+        try poolForCRUD.write { db in
             // Delete tasks first (foreign key constraint)
             try db.execute(sql: "DELETE FROM tasks")
             try db.execute(sql: "DELETE FROM notes")
@@ -259,8 +259,8 @@ extension DatabaseManager {
     }
 
     /// Get database statistics
-    func getStats() throws -> DatabaseStats {
-        try pool.read { db in
+    nonisolated func getStats() throws -> DatabaseStats {
+        try poolForCRUD.read { db in
             let noteCount = try NoteRecord.filter(NoteRecord.Columns.deleted == false).fetchCount(db)
             let folderCount = try FolderRecord.filter(FolderRecord.Columns.deleted == false).fetchCount(db)
             let sdCount = try StorageDirRecord.fetchCount(db)
@@ -269,8 +269,8 @@ extension DatabaseManager {
     }
 
     /// Get row count for a table (for debug purposes)
-    func getRowCount(tableName: String) throws -> Int {
-        try pool.read { db in
+    nonisolated func getRowCount(tableName: String) throws -> Int {
+        try poolForCRUD.read { db in
             // Sanitize table name to prevent SQL injection
             let validTables = ["notes", "notes_fts", "folders", "storage_dirs", "tags", "note_tags",
                                "app_state", "schema_version", "note_sync_state", "folder_sync_state",
@@ -290,8 +290,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Fetch all note sync states for an SD (covers both notes and tasks)
-    func fetchAllNoteSyncStates(sdId: String) throws -> [NoteSyncStateRecord] {
-        try pool.read { db in
+    nonisolated func fetchAllNoteSyncStates(sdId: String) throws -> [NoteSyncStateRecord] {
+        try poolForCRUD.read { db in
             try NoteSyncStateRecord
                 .filter(NoteSyncStateRecord.Columns.sdId == sdId)
                 .fetchAll(db)

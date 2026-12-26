@@ -28,7 +28,7 @@ extension CRDTManager {
         try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64, sdId: sdId)
 
         // Fetch current note to preserve other fields
-        let note: NoteRecord? = await MainActor.run { try? DatabaseManager.shared.fetchNote(id: noteId) }
+        let note: NoteRecord? = try? DatabaseManager.sharedForCRDT!.fetchNote(id: noteId)
         guard let note = note else {
             throw CRDTError.fileNotFound("Note not found in database: \(noteId)")
         }
@@ -40,7 +40,7 @@ extension CRDTManager {
         updatedNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
 
         let deletedNote = updatedNote
-        try await MainActor.run { try DatabaseManager.shared.upsertNote(deletedNote) }
+        try DatabaseManager.sharedForCRDT!.upsertNote(deletedNote)
 
         print("[CRDTManager] Deleted note: \(noteId), saved update to disk")
     }
@@ -70,7 +70,7 @@ extension CRDTManager {
         try await saveNoteUpdate(noteId: noteId, updateBase64: updateBase64, sdId: sdId)
 
         // Fetch current note to preserve other fields
-        let note: NoteRecord? = await MainActor.run { try? DatabaseManager.shared.fetchNote(id: noteId) }
+        let note: NoteRecord? = try? DatabaseManager.sharedForCRDT!.fetchNote(id: noteId)
         guard let note = note else {
             throw CRDTError.fileNotFound("Note not found in database: \(noteId)")
         }
@@ -81,7 +81,7 @@ extension CRDTManager {
         updatedNote.modified = Int64(Date().timeIntervalSince1970 * 1000)
 
         let restoredNote = updatedNote
-        try await MainActor.run { try DatabaseManager.shared.upsertNote(restoredNote) }
+        try DatabaseManager.sharedForCRDT!.upsertNote(restoredNote)
 
         print("[CRDTManager] Restored note: \(noteId), saved update to disk")
     }
@@ -114,7 +114,7 @@ extension CRDTManager {
         try await saveTaskUpdate(taskId: taskId, updateBase64: updateBase64, sdId: sdId)
 
         // Update database: set deleted = true by updating the notes table directly
-        try await MainActor.run { try DatabaseManager.shared.deleteTask(id: taskId) }
+        try DatabaseManager.sharedForCRDT!.deleteTask(id: taskId)
 
         print("[CRDTManager] Deleted task: \(taskId), saved update to disk")
     }
@@ -145,14 +145,12 @@ extension CRDTManager {
 
         // Update database: set deleted = false by updating the notes table directly
         let capturedTaskId = taskId
-        try await MainActor.run {
-            try DatabaseManager.shared.pool.write { db in
-                try db.execute(sql: """
-                    UPDATE notes
-                    SET deleted = 0, modified = ?
-                    WHERE id = ?
-                """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), capturedTaskId])
-            }
+        try await DatabaseManager.sharedForCRDT!.poolForCRUD.write { db in
+            try db.execute(sql: """
+                UPDATE notes
+                SET deleted = 0, modified = ?
+                WHERE id = ?
+            """, arguments: [Int64(Date().timeIntervalSince1970 * 1000), capturedTaskId])
         }
 
         print("[CRDTManager] Restored task: \(taskId), saved update to disk")
@@ -192,8 +190,8 @@ extension CRDTManager {
             }
         }
 
-        // Determine item type (check if this is a task) — @MainActor access via MainActor.run
-        let isTask = await MainActor.run { (try? DatabaseManager.shared.getTask(id: noteId)) != nil }
+        // Determine item type (check if this is a task)
+        let isTask = (try? DatabaseManager.sharedForCRDT!.getTask(id: noteId)) != nil
         let itemType = isTask ? "task" : "note"
 
         // IMPORTANT: Record deletion BEFORE deleting files
@@ -224,11 +222,11 @@ extension CRDTManager {
             }
         }
 
-        // Delete from database — @MainActor access via MainActor.run
-        try await MainActor.run { try DatabaseManager.shared.deleteNote(id: noteId) }
+        // Delete from database
+        try DatabaseManager.sharedForCRDT!.deleteNote(id: noteId)
 
         // Delete sync state
-        try? await MainActor.run { try DatabaseManager.shared.deleteNoteSyncState(noteId: noteId, sdId: sdId) }
+        try? DatabaseManager.sharedForCRDT!.deleteNoteSyncState(noteId: noteId, sdId: sdId)
 
         // Close the note if it's open
         bridge?.invokeMethod("closeNote", withArguments: [noteId])

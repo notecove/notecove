@@ -1291,6 +1291,7 @@
 		4F81FE54DF8E5DFABF5682A4 /* leftwards hand medium skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = CB8D21233035FD61E95C7851 /* leftwards hand medium skin tone.svg */; };
 		4F86C8BAE6CF3CC32E8EA170 /* person bouncing ball medium-light skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 16812A29A33DD826EBDB7FC0 /* person bouncing ball medium-light skin tone.svg */; };
 		4F94BDDB99C1A01366AF796A /* emoji_u1f6c0_1f3ff.svg in Resources */ = {isa = PBXBuildFile; fileRef = 35155C992C74352663B04E69 /* emoji_u1f6c0_1f3ff.svg */; };
+		4F9FBB8985EDA88441BD5DC8 /* DatabaseManagerConcurrencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 390529747990BD37E6818D83 /* DatabaseManagerConcurrencyTests.swift */; };
 		4FA884E032E2B234AD77FF2A /* TagFilterer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4830235D307FF70C8E51FAD6 /* TagFilterer.swift */; };
 		4FB76A4CBB874B1DAE3CFF25 /* elf medium skin tone.svg in Resources */ = {isa = PBXBuildFile; fileRef = 4B087F4DA6E39401DD437B0C /* elf medium skin tone.svg */; };
 		4FB96EF48382C46DB2B965DB /* emoji_u1f6d0.svg in Resources */ = {isa = PBXBuildFile; fileRef = 252102736FA452B62F680C63 /* emoji_u1f6d0.svg */; };
@@ -3375,6 +3376,7 @@
 		D29B825D7CD7923A7830030B /* DebugLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31165E472DE16D02F4178935 /* DebugLogger.swift */; };
 		D2A584A2CB873073ACAB8B2C /* emoji_u1f940.svg in Resources */ = {isa = PBXBuildFile; fileRef = DE143FFDB119C58E53BB239B /* emoji_u1f940.svg */; };
 		D2ADA789FC121F1745CE6085 /* CRDTManager+Notes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 909E31ACCCF5C1C0BA94EBE2 /* CRDTManager+Notes.swift */; };
+		D2B130DDA8C74CC4D153A743 /* StorageDirectoryManagerConcurrencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09A595DEFBA336F78932B287 /* StorageDirectoryManagerConcurrencyTests.swift */; };
 		D2BD13BF3487DCDED323AF8A /* emoji_u1f622.svg in Resources */ = {isa = PBXBuildFile; fileRef = 752704BDD622BE637BD434A5 /* emoji_u1f622.svg */; };
 		D2C1C6765C9EAF73364D96BD /* Phase2Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38767A83D7774A2F9E909D76 /* Phase2Tests.swift */; };
 		D2F1E3C4FC85D24E5DE784F7 /* emoji_u20e3.svg in Resources */ = {isa = PBXBuildFile; fileRef = F1DFAC7FB11893B3ECD3DF23 /* emoji_u20e3.svg */; };
@@ -4084,6 +4086,20 @@
 			remoteGlobalIDString = A6F610A7C1215B680EA5F4E1;
 			remoteInfo = NoteCove;
 		};
+		0C1C01E193B1CCADADA22803 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1D909F8182ADAA9402ABC738 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EFC4952CB58235775D6ADB27;
+			remoteInfo = NoteCoveWidget;
+		};
+		44DA1CD7921751F93142D779 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1D909F8182ADAA9402ABC738 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACEAF271F062189636610F0C;
+			remoteInfo = NoteCoveShare;
+		};
 		8E74C8E2A4182BFEA489080A /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 1D909F8182ADAA9402ABC738 /* Project object */;
@@ -4280,6 +4296,7 @@
 		09793D2927DF9D128794E1D6 /* OEmbedCacheRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OEmbedCacheRepository.swift; sourceTree = "<group>"; };
 		09906976DF3CFC24768720EB /* man fairy medium-dark skin tone.svg */ = {isa = PBXFileReference; path = "man fairy medium-dark skin tone.svg"; sourceTree = "<group>"; };
 		0994A2155D40229CCDAEF06A /* emoji_u1f64d_1f3ff_200d_2640.svg */ = {isa = PBXFileReference; path = emoji_u1f64d_1f3ff_200d_2640.svg; sourceTree = "<group>"; };
+		09A595DEFBA336F78932B287 /* StorageDirectoryManagerConcurrencyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StorageDirectoryManagerConcurrencyTests.swift; sourceTree = "<group>"; };
 		09B997ECF0D9C3DB62DD72F4 /* person playing handball.svg */ = {isa = PBXFileReference; path = "person playing handball.svg"; sourceTree = "<group>"; };
 		09BEA43332B12D30E41D4EE2 /* emoji_u1f469_1f3ff_200d_1f692.svg */ = {isa = PBXFileReference; path = emoji_u1f469_1f3ff_200d_1f692.svg; sourceTree = "<group>"; };
 		09D84392ED03FCE69587C356 /* guard medium-dark skin tone.svg */ = {isa = PBXFileReference; path = "guard medium-dark skin tone.svg"; sourceTree = "<group>"; };
@@ -5007,6 +5024,7 @@
 		38767A83D7774A2F9E909D76 /* Phase2Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase2Tests.swift; sourceTree = "<group>"; };
 		3889D5B28FAB5798BCB3D2DF /* leftwards hand medium-dark skin tone.svg */ = {isa = PBXFileReference; path = "leftwards hand medium-dark skin tone.svg"; sourceTree = "<group>"; };
 		38A1F698174E889887A505CA /* BoardEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardEditorView.swift; sourceTree = "<group>"; };
+		390529747990BD37E6818D83 /* DatabaseManagerConcurrencyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DatabaseManagerConcurrencyTests.swift; sourceTree = "<group>"; };
 		39315D32A6E627AED77A2981 /* emoji_u1f468_1f3fe_200d_1f3a4.svg */ = {isa = PBXFileReference; path = emoji_u1f468_1f3fe_200d_1f3a4.svg; sourceTree = "<group>"; };
 		3942D97EDCF3670F45DBB654 /* construction worker medium skin tone.svg */ = {isa = PBXFileReference; path = "construction worker medium skin tone.svg"; sourceTree = "<group>"; };
 		39440CE72FA420B53194BEA4 /* person biking dark skin tone.svg */ = {isa = PBXFileReference; path = "person biking dark skin tone.svg"; sourceTree = "<group>"; };
@@ -8424,6 +8442,8 @@
 				67DBC7035889942CE15FE0F6 /* ShareExtension */,
 				FBBE23197663FC266E8CDE83 /* Storage */,
 				8E41AB9D57CBB9EA0DA70D8B /* SyncTestHelpers */,
+				09A595DEFBA336F78932B287 /* StorageDirectoryManagerConcurrencyTests.swift */,
+				390529747990BD37E6818D83 /* DatabaseManagerConcurrencyTests.swift */,
 			);
 			path = NoteCoveTests;
 			sourceTree = "<group>";
@@ -12646,8 +12666,6 @@
 				C14C3704439B08DE0CC812A3 /* PBXTargetDependency */,
 			);
 			name = NoteCoveTests;
-			packageProductDependencies = (
-			);
 			productName = NoteCoveTests;
 			productReference = AEB5841B19AF45DCB5986817 /* NoteCoveTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -12662,6 +12680,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				89C61299AA349347FFDD5A08 /* PBXTargetDependency */,
 			);
 			name = NoteCoveShareTests;
 			packageProductDependencies = (
@@ -12682,6 +12701,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				E74686073A275C4BA8FB2470 /* PBXTargetDependency */,
 			);
 			name = NoteCoveWidgetTests;
 			packageProductDependencies = (
@@ -12703,8 +12723,6 @@
 				753AEE06C319B76AC702D2E5 /* PBXTargetDependency */,
 			);
 			name = NoteCoveUITests;
-			packageProductDependencies = (
-			);
 			productName = NoteCoveUITests;
 			productReference = 8A5B02D2F68923922EC149E1 /* NoteCoveUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
@@ -16883,6 +16901,8 @@
 				39C02F3388DAEAFFFCC9B263 /* UnlockBehaviourTests.swift in Sources */,
 				DF964C40B728954BEBB83C82 /* VectorClockHarnessTests.swift in Sources */,
 				78FE74779F4206F1D6D237CA /* WordCountTests.swift in Sources */,
+				D2B130DDA8C74CC4D153A743 /* StorageDirectoryManagerConcurrencyTests.swift in Sources */,
+				4F9FBB8985EDA88441BD5DC8 /* DatabaseManagerConcurrencyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -17030,10 +17050,22 @@
 			target = A6F610A7C1215B680EA5F4E1 /* NoteCove */;
 			targetProxy = B628D826892E34A1452C0EDE /* PBXContainerItemProxy */;
 		};
+		89C61299AA349347FFDD5A08 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = NoteCoveShare;
+			target = ACEAF271F062189636610F0C /* NoteCoveShare */;
+			targetProxy = 44DA1CD7921751F93142D779 /* PBXContainerItemProxy */;
+		};
 		C14C3704439B08DE0CC812A3 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A6F610A7C1215B680EA5F4E1 /* NoteCove */;
 			targetProxy = 08B2E8B256ED2CB08E97AAF8 /* PBXContainerItemProxy */;
+		};
+		E74686073A275C4BA8FB2470 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = NoteCoveWidget;
+			target = EFC4952CB58235775D6ADB27 /* NoteCoveWidget */;
+			targetProxy = 0C1C01E193B1CCADADA22803 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 

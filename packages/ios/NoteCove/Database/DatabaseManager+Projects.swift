@@ -5,8 +5,8 @@ import GRDB
 
 extension DatabaseManager { // swiftlint:disable:this type_body_length
     /// Fetch all projects for a storage directory
-    func getProjects(sdId: String) throws -> [ProjectRecord] {
-        try pool.read { db in
+    nonisolated func getProjects(sdId: String) throws -> [ProjectRecord] {
+        try poolForCRUD.read { db in
             try ProjectRecord
                 .filter(ProjectRecord.Columns.deleted == false)
                 .filter(ProjectRecord.Columns.purged == false)
@@ -17,8 +17,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Fetch a single project by ID
-    func getProject(id: String) throws -> ProjectRecord? {
-        try pool.read { db in
+    nonisolated func getProject(id: String) throws -> ProjectRecord? {
+        try poolForCRUD.read { db in
             try ProjectRecord
                 .filter(ProjectRecord.Columns.id == id)
                 .fetchOne(db)
@@ -26,7 +26,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Fetch a fully populated Project (with states, types, and boards) by ID
-    func getFullProject(id: String) throws -> Project? {
+    nonisolated func getFullProject(id: String) throws -> Project? {
         guard let record = try getProject(id: id) else { return nil }
         var project = Project(from: record)
         project.states = (try? getProjectStates(projectId: id)) ?? []
@@ -36,9 +36,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Save or update a project
-    func saveProject(_ project: Project) throws {
+    nonisolated func saveProject(_ project: Project) throws {
         NSLog("💾 [DatabaseManager] Saving project: '\(project.name)' (id: \(project.id), sdId: \(project.sdId))")
-        try pool.write { db in
+        try poolForCRUD.write { db in
             let record = ProjectRecord(
                 id: project.id,
                 sdId: project.sdId,
@@ -116,8 +116,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Get all task IDs for a project (including soft-deleted tasks)
-    func getTaskIdsForProject(projectId: String) throws -> [String] {
-        try pool.read { db in
+    nonisolated func getTaskIdsForProject(projectId: String) throws -> [String] {
+        try poolForCRUD.read { db in
             try String.fetchAll(db, sql: """
                 SELECT t.note_id FROM tasks t WHERE t.project_id = ?
             """, arguments: [projectId])
@@ -125,8 +125,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Hard-delete a project and all related data (CASCADE handles states, types, boards)
-    func hardDeleteProject(id: String) throws {
-        try pool.write { db in
+    nonisolated func hardDeleteProject(id: String) throws {
+        try poolForCRUD.write { db in
             // Delete board positions first (no CASCADE from projects)
             try db.execute(sql: """
                 DELETE FROM task_board_positions WHERE board_id IN (
@@ -141,8 +141,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Soft delete a project
-    func deleteProject(id: String) throws {
-        try pool.write { db in
+    nonisolated func deleteProject(id: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE projects
                 SET deleted = 1, modified = ?
@@ -153,9 +153,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
 
     /// Batch-fetch states for multiple projects in a single query.
     /// Returns a dictionary keyed by project ID.
-    func getAllProjectStates(projectIds: [String]) throws -> [String: [StateConfig]] {
+    nonisolated func getAllProjectStates(projectIds: [String]) throws -> [String: [StateConfig]] {
         guard !projectIds.isEmpty else { return [:] }
-        return try pool.read { db in
+        return try poolForCRUD.read { db in
             let records = try ProjectStateRecord
                 .filter(projectIds.contains(ProjectStateRecord.Columns.projectId))
                 .order(ProjectStateRecord.Columns.projectId.asc, ProjectStateRecord.Columns.sortOrder.asc)
@@ -177,9 +177,9 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
 
     /// Batch-fetch types for multiple projects in a single query.
     /// Returns a dictionary keyed by project ID.
-    func getAllProjectTypes(projectIds: [String]) throws -> [String: [TypeConfig]] {
+    nonisolated func getAllProjectTypes(projectIds: [String]) throws -> [String: [TypeConfig]] {
         guard !projectIds.isEmpty else { return [:] }
-        return try pool.read { db in
+        return try poolForCRUD.read { db in
             let records = try ProjectTypeRecord
                 .filter(projectIds.contains(ProjectTypeRecord.Columns.projectId))
                 .order(ProjectTypeRecord.Columns.projectId.asc, ProjectTypeRecord.Columns.sortOrder.asc)
@@ -199,8 +199,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Fetch states for a project
-    func getProjectStates(projectId: String) throws -> [StateConfig] {
-        try pool.read { db in
+    nonisolated func getProjectStates(projectId: String) throws -> [StateConfig] {
+        try poolForCRUD.read { db in
             let records = try ProjectStateRecord
                 .filter(ProjectStateRecord.Columns.projectId == projectId)
                 .order(ProjectStateRecord.Columns.sortOrder.asc)
@@ -216,8 +216,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Fetch types for a project
-    func getProjectTypes(projectId: String) throws -> [TypeConfig] {
-        try pool.read { db in
+    nonisolated func getProjectTypes(projectId: String) throws -> [TypeConfig] {
+        try poolForCRUD.read { db in
             let records = try ProjectTypeRecord
                 .filter(ProjectTypeRecord.Columns.projectId == projectId)
                 .order(ProjectTypeRecord.Columns.sortOrder.asc)
@@ -232,8 +232,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Fetch boards for a project
-    func getProjectBoards(projectId: String) throws -> [KanbanBoardConfig] {
-        try pool.read { db in
+    nonisolated func getProjectBoards(projectId: String) throws -> [KanbanBoardConfig] {
+        try poolForCRUD.read { db in
             let boardRecords = try ProjectBoardRecord
                 .filter(ProjectBoardRecord.Columns.projectId == projectId)
                 .order(ProjectBoardRecord.Columns.sortOrder.asc)
@@ -267,15 +267,15 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Save a task board position
-    func saveTaskBoardPosition(_ position: TaskBoardPositionRecord) throws {
-        try pool.write { db in
+    nonisolated func saveTaskBoardPosition(_ position: TaskBoardPositionRecord) throws {
+        try poolForCRUD.write { db in
             try position.save(db)
         }
     }
 
     /// Remove a task board position
-    func removeTaskBoardPosition(taskId: String, boardId: String) throws {
-        try pool.write { db in
+    nonisolated func removeTaskBoardPosition(taskId: String, boardId: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(
                 sql: "DELETE FROM task_board_positions WHERE task_id = ? AND board_id = ?",
                 arguments: [taskId, boardId]
@@ -284,8 +284,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Get all task board positions for a board
-    func getTaskBoardPositions(projectId: String, boardId: String) throws -> [TaskBoardPositionRecord] {
-        try pool.read { db in
+    nonisolated func getTaskBoardPositions(projectId: String, boardId: String) throws -> [TaskBoardPositionRecord] {
+        try poolForCRUD.read { db in
             try TaskBoardPositionRecord
                 .filter(TaskBoardPositionRecord.Columns.projectId == projectId)
                 .filter(TaskBoardPositionRecord.Columns.boardId == boardId)
@@ -295,7 +295,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
     }
 
     /// Observe projects for reactive updates
-    func observeProjects(sdId: String, includeDeleted: Bool = false) -> ValueObservation<ValueReducers.Fetch<[ProjectRecord]>> {
+    nonisolated func observeProjects(sdId: String, includeDeleted: Bool = false) -> ValueObservation<ValueReducers.Fetch<[ProjectRecord]>> {
         ValueObservation.tracking { db in
             var request = ProjectRecord
                 .filter(ProjectRecord.Columns.sdId == sdId)
@@ -309,7 +309,7 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
         }
     }
 
-    func observeAllProjects(includeDeleted: Bool = false) -> ValueObservation<ValueReducers.Fetch<[ProjectRecord]>> {
+    nonisolated func observeAllProjects(includeDeleted: Bool = false) -> ValueObservation<ValueReducers.Fetch<[ProjectRecord]>> {
         ValueObservation.tracking { db in
             var request = ProjectRecord
                 .filter(ProjectRecord.Columns.purged == false)
@@ -327,8 +327,8 @@ extension DatabaseManager { // swiftlint:disable:this type_body_length
 
 extension DatabaseManager {
     /// Fetch projects sync state for an SD
-    func fetchProjectsSyncState(sdId: String) throws -> ProjectsSyncStateRecord? {
-        try pool.read { db in
+    nonisolated func fetchProjectsSyncState(sdId: String) throws -> ProjectsSyncStateRecord? {
+        try poolForCRUD.read { db in
             try ProjectsSyncStateRecord
                 .filter(ProjectsSyncStateRecord.Columns.sdId == sdId)
                 .fetchOne(db)
@@ -336,15 +336,15 @@ extension DatabaseManager {
     }
 
     /// Upsert projects sync state (insert or update)
-    func upsertProjectsSyncState(_ record: ProjectsSyncStateRecord) throws {
-        try pool.write { db in
+    nonisolated func upsertProjectsSyncState(_ record: ProjectsSyncStateRecord) throws {
+        try poolForCRUD.write { db in
             try record.save(db)
         }
     }
 
     /// Find a project by (sd_id, slug_prefix) — used to resolve UNIQUE constraint conflicts
-    func getProjectBySlugPrefix(sdId: String, slugPrefix: String) throws -> ProjectRecord? {
-        try pool.read { db in
+    nonisolated func getProjectBySlugPrefix(sdId: String, slugPrefix: String) throws -> ProjectRecord? {
+        try poolForCRUD.read { db in
             try ProjectRecord.fetchOne(db, sql: """
                 SELECT * FROM projects WHERE sd_id = ? AND slug_prefix = ?
             """, arguments: [sdId, slugPrefix])
@@ -352,8 +352,8 @@ extension DatabaseManager {
     }
 
     /// Reassign all tasks from one project ID to another (for duplicate project resolution)
-    func reassignTasks(fromProjectId: String, toProjectId: String) throws {
-        try pool.write { db in
+    nonisolated func reassignTasks(fromProjectId: String, toProjectId: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: """
                 UPDATE tasks SET project_id = ? WHERE project_id = ?
             """, arguments: [toProjectId, fromProjectId])

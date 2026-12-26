@@ -7,15 +7,15 @@ import GRDB
 extension DatabaseManager {
 
     /// Save (upsert) a smart folder record
-    func saveSmartFolder(_ record: SmartFolderRecord) throws {
-        try pool.write { db in
+    nonisolated func saveSmartFolder(_ record: SmartFolderRecord) throws {
+        try poolForCRUD.write { db in
             try record.save(db)
         }
     }
 
     /// Fetch all smart folders for an SD (non-deleted only)
-    func fetchSmartFolders(sdId: String) throws -> [SmartFolderRecord] {
-        try pool.read { db in
+    nonisolated func fetchSmartFolders(sdId: String) throws -> [SmartFolderRecord] {
+        try poolForCRUD.read { db in
             try SmartFolderRecord
                 .filter(SmartFolderRecord.Columns.sdId == sdId)
                 .filter(SmartFolderRecord.Columns.deleted == false)
@@ -25,8 +25,8 @@ extension DatabaseManager {
     }
 
     /// Fetch all smart folders across all SDs (non-deleted only)
-    func fetchAllSmartFolders() throws -> [SmartFolderRecord] {
-        try pool.read { db in
+    nonisolated func fetchAllSmartFolders() throws -> [SmartFolderRecord] {
+        try poolForCRUD.read { db in
             try SmartFolderRecord
                 .filter(SmartFolderRecord.Columns.deleted == false)
                 .order(SmartFolderRecord.Columns.sortOrder.asc, SmartFolderRecord.Columns.name)
@@ -35,8 +35,8 @@ extension DatabaseManager {
     }
 
     /// Fetch a single smart folder by ID
-    func fetchSmartFolder(id: String) throws -> SmartFolderRecord? {
-        try pool.read { db in
+    nonisolated func fetchSmartFolder(id: String) throws -> SmartFolderRecord? {
+        try poolForCRUD.read { db in
             try SmartFolderRecord
                 .filter(SmartFolderRecord.Columns.id == id)
                 .fetchOne(db)
@@ -44,15 +44,15 @@ extension DatabaseManager {
     }
 
     /// Delete a smart folder from database (hard delete, used when CRDT marks as deleted)
-    func deleteSmartFolder(id: String) throws {
-        try pool.write { db in
+    nonisolated func deleteSmartFolder(id: String) throws {
+        try poolForCRUD.write { db in
             _ = try SmartFolderRecord.deleteOne(db, key: id)
         }
     }
 
     /// Fetch smart folder sync state for an SD
-    func fetchSmartFolderSyncState(sdId: String) throws -> SmartFolderSyncStateRecord? {
-        try pool.read { db in
+    nonisolated func fetchSmartFolderSyncState(sdId: String) throws -> SmartFolderSyncStateRecord? {
+        try poolForCRUD.read { db in
             try SmartFolderSyncStateRecord
                 .filter(SmartFolderSyncStateRecord.Columns.sdId == sdId)
                 .fetchOne(db)
@@ -60,8 +60,8 @@ extension DatabaseManager {
     }
 
     /// Upsert smart folder sync state
-    func upsertSmartFolderSyncState(_ record: SmartFolderSyncStateRecord) throws {
-        try pool.write { db in
+    nonisolated func upsertSmartFolderSyncState(_ record: SmartFolderSyncStateRecord) throws {
+        try poolForCRUD.write { db in
             try record.save(db)
         }
     }
@@ -69,24 +69,24 @@ extension DatabaseManager {
     // MARK: - Debug Diagnostics
 
     /// Count tasks in the `tasks` table for a given SD
-    func getTaskCountForSD(sdId: String) throws -> Int {
-        try pool.read { db in
+    nonisolated func getTaskCountForSD(sdId: String) throws -> Int {
+        try poolForCRUD.read { db in
             let count = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tasks t INNER JOIN notes n ON t.note_id = n.id WHERE n.sd_id = ?", arguments: [sdId])
             return count ?? 0
         }
     }
 
     /// Count note_tags entries for notes in a given SD
-    func getTagCountForSD(sdId: String) throws -> Int {
-        try pool.read { db in
+    nonisolated func getTagCountForSD(sdId: String) throws -> Int {
+        try poolForCRUD.read { db in
             let count = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM note_tags nt INNER JOIN notes n ON nt.note_id = n.id WHERE n.sd_id = ?", arguments: [sdId])
             return count ?? 0
         }
     }
 
     /// Count task notes that have at least one tag (for this SD)
-    func getTaggedTaskCountForSD(sdId: String) throws -> Int {
-        try pool.read { db in
+    nonisolated func getTaggedTaskCountForSD(sdId: String) throws -> Int {
+        try poolForCRUD.read { db in
             let count = try Int.fetchOne(db, sql: """
                 SELECT COUNT(DISTINCT n.id) FROM notes n
                 INNER JOIN tasks t ON t.note_id = n.id
@@ -98,8 +98,8 @@ extension DatabaseManager {
     }
 
     /// Count task notes with empty content_text (for this SD)
-    func getEmptyContentTaskCountForSD(sdId: String) throws -> Int {
-        try pool.read { db in
+    nonisolated func getEmptyContentTaskCountForSD(sdId: String) throws -> Int {
+        try poolForCRUD.read { db in
             let count = try Int.fetchOne(db, sql: """
                 SELECT COUNT(*) FROM notes n
                 INNER JOIN tasks t ON t.note_id = n.id
@@ -110,8 +110,8 @@ extension DatabaseManager {
     }
 
     /// Sample content_text from a task note (first 200 chars, for debugging)
-    func sampleTaskContentText(sdId: String) throws -> String {
-        try pool.read { db in
+    nonisolated func sampleTaskContentText(sdId: String) throws -> String {
+        try poolForCRUD.read { db in
             let row = try Row.fetchOne(db, sql: """
                 SELECT n.title, n.content_text FROM notes n
                 INNER JOIN tasks t ON t.note_id = n.id
@@ -126,8 +126,8 @@ extension DatabaseManager {
     }
 
     /// Count notes with a specific tag name (for this SD)
-    func getNoteCountForTagName(_ tagName: String, sdId: String) throws -> Int {
-        try pool.read { db in
+    nonisolated func getNoteCountForTagName(_ tagName: String, sdId: String) throws -> Int {
+        try poolForCRUD.read { db in
             let count = try Int.fetchOne(db, sql: """
                 SELECT COUNT(DISTINCT n.id) FROM notes n
                 INNER JOIN note_tags nt ON nt.note_id = n.id
@@ -141,8 +141,8 @@ extension DatabaseManager {
     // MARK: - Tag Queries
 
     /// Fetch all tags (for smart folder editor)
-    func fetchAllTags() throws -> [TagRecord] {
-        try pool.read { db in
+    nonisolated func fetchAllTags() throws -> [TagRecord] {
+        try poolForCRUD.read { db in
             try TagRecord
                 .order(TagRecord.Columns.name)
                 .fetchAll(db)
@@ -152,7 +152,7 @@ extension DatabaseManager {
     // MARK: - Smart Folder Query Execution
 
     /// Execute a smart folder query and return matching note records
-    func executeSmartFolderQuery(smartFolderId: String) throws -> [NoteRecord] {
+    nonisolated func executeSmartFolderQuery(smartFolderId: String) throws -> [NoteRecord] {
         guard let record = try fetchSmartFolder(id: smartFolderId) else {
             NSLog("[DatabaseManager] Smart folder not found: \(smartFolderId)")
             return []
@@ -161,7 +161,7 @@ extension DatabaseManager {
     }
 
     /// Execute a smart folder query from a pre-fetched record
-    func executeSmartFolderQuery(record: SmartFolderRecord) throws -> [NoteRecord] {
+    nonisolated func executeSmartFolderQuery(record: SmartFolderRecord) throws -> [NoteRecord] {
         guard let query = SmartFolderQueryBuilder.buildQuery(
             filterJson: record.filterJson,
             sortJson: record.sortJson,
@@ -175,7 +175,7 @@ extension DatabaseManager {
         NSLog("[DatabaseManager] Smart folder '\(record.name)' SQL: \(query.sql)")
         NSLog("[DatabaseManager] Smart folder '\(record.name)' params: \(query.params)")
 
-        let results = try pool.read { db in
+        let results = try poolForCRUD.read { db in
             try NoteRecord.fetchAll(db, sql: query.sql, arguments: StatementArguments(query.params))
         }
         NSLog("[DatabaseManager] Smart folder '\(record.name)' returned \(results.count) results")
@@ -183,7 +183,7 @@ extension DatabaseManager {
     }
 
     /// Observe smart folder results for reactive updates
-    func observeSmartFolderResults(smartFolderId: String) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+    nonisolated func observeSmartFolderResults(smartFolderId: String) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
             guard let record = try SmartFolderRecord
                 .filter(SmartFolderRecord.Columns.id == smartFolderId)
@@ -214,7 +214,7 @@ extension DatabaseManager {
     /// Observe smart folder results, splitting results into notes and task records.
     /// Task notes are returned as `TaskRecord` (joined with tasks table) so they
     /// can be displayed correctly as tasks rather than plain notes.
-    func observeSmartFolderItemsSeparated(smartFolderId: String) -> ValueObservation<ValueReducers.Fetch<SmartFolderItems>> {
+    nonisolated func observeSmartFolderItemsSeparated(smartFolderId: String) -> ValueObservation<ValueReducers.Fetch<SmartFolderItems>> {
         ValueObservation.tracking { db in
             guard let record = try SmartFolderRecord
                 .filter(SmartFolderRecord.Columns.id == smartFolderId)

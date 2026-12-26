@@ -65,7 +65,7 @@ extension CRDTManager {
             )
         }
 
-        try await MainActor.run { try DatabaseManager.shared.upsertNote(record) }
+        try DatabaseManager.sharedForCRDT!.upsertNote(record)
 
         // Create note directory structure if it doesn't exist. MPC never writes .crdtlog files
         // (single-writer invariant), but loadNoteStateForEditor requires the directory to exist.

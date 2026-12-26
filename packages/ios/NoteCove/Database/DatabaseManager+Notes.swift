@@ -5,8 +5,8 @@ import GRDB
 
 extension DatabaseManager {
     /// Fetch a single note by ID
-    func getNote(id: String) throws -> NoteRecord? {
-        try pool.read { db in
+    nonisolated func getNote(id: String) throws -> NoteRecord? {
+        try poolForCRUD.read { db in
             try NoteRecord.fetchOne(db, key: id)
         }
     }
@@ -14,8 +14,8 @@ extension DatabaseManager {
     /// Fetch notes by folder (for folder view)
     /// Excludes notes that are actually tasks
     /// Desktop equivalent: getNotesByFolder(folderId)
-    func getNotesByFolder(folderId: String?) throws -> [NoteRecord] {
-        try pool.read { db in
+    nonisolated func getNotesByFolder(folderId: String?) throws -> [NoteRecord] {
+        try poolForCRUD.read { db in
             if let folderId {
                 return try NoteRecord.fetchAll(db, sql: """
                     SELECT n.* FROM notes n
@@ -38,8 +38,8 @@ extension DatabaseManager {
     /// Fetch all notes in a storage directory (for "All Notes" view)
     /// Excludes notes that are actually tasks
     /// Desktop equivalent: getNotesBySd(sdId)
-    func getNotesBySd(sdId: String) throws -> [NoteRecord] {
-        try pool.read { db in
+    nonisolated func getNotesBySd(sdId: String) throws -> [NoteRecord] {
+        try poolForCRUD.read { db in
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
                 LEFT JOIN tasks t ON n.id = t.note_id
@@ -51,8 +51,8 @@ extension DatabaseManager {
 
     /// Fetch all notes across all SDs (for global "All Notes" view)
     /// Excludes notes that are actually tasks
-    func getAllNotes() throws -> [NoteRecord] {
-        try pool.read { db in
+    nonisolated func getAllNotes() throws -> [NoteRecord] {
+        try poolForCRUD.read { db in
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
                 LEFT JOIN tasks t ON n.id = t.note_id
@@ -63,8 +63,8 @@ extension DatabaseManager {
     }
 
     /// Count deleted notes across all SDs (excludes task-backed notes).
-    func countDeletedNotes() throws -> Int {
-        try pool.read { db in
+    nonisolated func countDeletedNotes() throws -> Int {
+        try poolForCRUD.read { db in
             try Int.fetchOne(db, sql: """
                 SELECT COUNT(*) FROM notes n
                 LEFT JOIN tasks t ON n.id = t.note_id
@@ -74,8 +74,8 @@ extension DatabaseManager {
     }
 
     /// Fetch all note IDs for a storage directory (lightweight, for reconciliation)
-    func getNoteIds(sdId: String) throws -> Set<String> {
-        try pool.read { db in
+    nonisolated func getNoteIds(sdId: String) throws -> Set<String> {
+        try poolForCRUD.read { db in
             let ids = try String.fetchAll(db, sql: """
                 SELECT notes.id FROM notes
                 LEFT JOIN tasks ON tasks.note_id = notes.id
@@ -86,8 +86,8 @@ extension DatabaseManager {
     }
 
     /// Fetch all task IDs (lightweight, for reconciliation)
-    func getTaskIds() throws -> Set<String> {
-        try pool.read { db in
+    nonisolated func getTaskIds() throws -> Set<String> {
+        try poolForCRUD.read { db in
             let ids = try String.fetchAll(db, sql: """
                 SELECT t.note_id FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
@@ -98,8 +98,8 @@ extension DatabaseManager {
     }
 
     /// Fetch all task IDs for a specific storage directory (for multi-SD sync)
-    func getTaskIds(sdId: String) throws -> Set<String> {
-        try pool.read { db in
+    nonisolated func getTaskIds(sdId: String) throws -> Set<String> {
+        try poolForCRUD.read { db in
             let ids = try String.fetchAll(db, sql: """
                 SELECT t.note_id FROM tasks t
                 INNER JOIN notes n ON t.note_id = n.id
@@ -112,8 +112,8 @@ extension DatabaseManager {
     /// Check if the database has no item records (notes or tasks).
     /// Used for cold start detection per ADR/storage/startup-sync-strategy.md.
     /// Returns true only when both notes and tasks tables are empty.
-    func isColdStart() throws -> Bool {
-        try pool.read { db in
+    nonisolated func isColdStart() throws -> Bool {
+        try poolForCRUD.read { db in
             let noteCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM notes WHERE deleted = 0") ?? 0
             let taskCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tasks") ?? 0
             return noteCount == 0 && taskCount == 0
@@ -122,8 +122,8 @@ extension DatabaseManager {
 
     /// Find notes whose title contains the given string (case-insensitive LIKE).
     /// Excludes deleted notes and task-backed notes.
-    func fetchNotesByTitle(title: String, folderId: String? = nil, sdId: String? = nil) throws -> [NoteRecord] {
-        try pool.read { db in
+    nonisolated func fetchNotesByTitle(title: String, folderId: String? = nil, sdId: String? = nil) throws -> [NoteRecord] {
+        try poolForCRUD.read { db in
             var sql = """
                 SELECT n.* FROM notes n
                 LEFT JOIN tasks t ON n.id = t.note_id
@@ -149,8 +149,8 @@ extension DatabaseManager {
     }
 
     /// Legacy method - use getNotesByFolder, getNotesBySd, or getAllNotes instead
-    func fetchNotes(folderId: String? = nil, sdId: String? = nil, includeDeleted: Bool = false) throws -> [NoteRecord] {
-        try pool.read { db in
+    nonisolated func fetchNotes(folderId: String? = nil, sdId: String? = nil, includeDeleted: Bool = false) throws -> [NoteRecord] {
+        try poolForCRUD.read { db in
             var request = NoteRecord.all()
             if !includeDeleted {
                 request = request.filter(NoteRecord.Columns.deleted == false)
@@ -168,16 +168,16 @@ extension DatabaseManager {
     }
 
     /// Fetch a single note by ID
-    func fetchNote(id: String) throws -> NoteRecord? {
-        try pool.read { db in
+    nonisolated func fetchNote(id: String) throws -> NoteRecord? {
+        try poolForCRUD.read { db in
             try NoteRecord.fetchOne(db, key: id)
         }
     }
 
     /// Insert or update a note
-    func upsertNote(_ note: NoteRecord) throws {
+    nonisolated func upsertNote(_ note: NoteRecord) throws {
         let tagNames = TagExtractor.extractTags(from: note.title + " " + note.contentText)
-        try pool.write { db in
+        try poolForCRUD.write { db in
             try note.save(db)
             try syncNoteTags(db: db, noteId: note.id, tagNames: tagNames)
         }
@@ -185,7 +185,7 @@ extension DatabaseManager {
 
     /// Sync content-extracted tags for a note within an existing write transaction.
     /// Finds or creates tag records by name, then replaces this note's note_tags entries.
-    func syncNoteTags(db: Database, noteId: String, tagNames: [String]) throws {
+    nonisolated func syncNoteTags(db: Database, noteId: String, tagNames: [String]) throws {
         // Remove existing tags for this note
         try db.execute(sql: "DELETE FROM note_tags WHERE note_id = ?", arguments: [noteId])
 
@@ -211,8 +211,8 @@ extension DatabaseManager {
     }
 
     /// Delete a note (soft delete)
-    func softDeleteNote(id: String) throws {
-        try pool.write { db in
+    nonisolated func softDeleteNote(id: String) throws {
+        try poolForCRUD.write { db in
             if var note = try NoteRecord.fetchOne(db, key: id) {
                 note.deleted = true
                 try note.update(db)
@@ -221,8 +221,8 @@ extension DatabaseManager {
     }
 
     /// Permanently delete a note from the database (hard delete)
-    func deleteNote(id: String) throws {
-        try pool.write { db in
+    nonisolated func deleteNote(id: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: "DELETE FROM notes WHERE id = ?", arguments: [id])
         }
     }
@@ -230,8 +230,8 @@ extension DatabaseManager {
     /// Update only the modified timestamp for a note
     /// This is a lightweight operation for local auto-saves that doesn't require
     /// loading the full CRDT state just to extract title
-    func updateNoteModifiedTimestamp(id: String) throws {
-        try pool.write { db in
+    nonisolated func updateNoteModifiedTimestamp(id: String) throws {
+        try poolForCRUD.write { db in
             let modified = Int64(Date().timeIntervalSince1970 * 1000)
             try db.execute(
                 sql: "UPDATE notes SET modified = ? WHERE id = ?",
@@ -245,8 +245,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Search notes using FTS5
-    func searchNotes(query: String, limit: Int = 50) throws -> [SearchResult] {
-        try pool.read { db in
+    nonisolated func searchNotes(query: String, limit: Int = 50) throws -> [SearchResult] {
+        try poolForCRUD.read { db in
             // Escape FTS5 query for safety - wrap in quotes for phrase search
             let escapedQuery = query.replacingOccurrences(of: "\"", with: "\"\"")
 
@@ -270,8 +270,8 @@ extension DatabaseManager {
 
     /// Search notes using FTS5 and return full note records with snippets
     /// Returns notes with searchSnippet and searchRank populated
-    func searchNotesFullRecords(query: String, folderId: String? = nil, searchDeleted: Bool = false, limit: Int = 50) throws -> [NoteWithSearchInfo] {
-        try pool.read { db in
+    nonisolated func searchNotesFullRecords(query: String, folderId: String? = nil, searchDeleted: Bool = false, limit: Int = 50) throws -> [NoteWithSearchInfo] {
+        try poolForCRUD.read { db in
             // Escape FTS5 query for safety - wrap in quotes for phrase search
             let escapedQuery = query.replacingOccurrences(of: "\"", with: "\"\"")
 
@@ -307,8 +307,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Fetch the cached sync state for a note
-    func fetchNoteSyncState(noteId: String, sdId: String) throws -> NoteSyncStateRecord? {
-        try pool.read { db in
+    nonisolated func fetchNoteSyncState(noteId: String, sdId: String) throws -> NoteSyncStateRecord? {
+        try poolForCRUD.read { db in
             try NoteSyncStateRecord
                 .filter(NoteSyncStateRecord.Columns.noteId == noteId)
                 .filter(NoteSyncStateRecord.Columns.sdId == sdId)
@@ -317,15 +317,15 @@ extension DatabaseManager {
     }
 
     /// Save or update the sync state for a note
-    func saveNoteSyncState(_ record: NoteSyncStateRecord) throws {
-        try pool.write { db in
+    nonisolated func saveNoteSyncState(_ record: NoteSyncStateRecord) throws {
+        try poolForCRUD.write { db in
             try record.save(db)
         }
     }
 
     /// Delete the sync state for a note (e.g., when note is deleted or cache is invalidated)
-    func deleteNoteSyncState(noteId: String, sdId: String) throws {
-        try pool.write { db in
+    nonisolated func deleteNoteSyncState(noteId: String, sdId: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(
                 sql: "DELETE FROM note_sync_state WHERE note_id = ? AND sd_id = ?",
                 arguments: [noteId, sdId]
@@ -339,8 +339,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Get headings for a note from the cached headings_json column
-    func getHeadingsForNote(id: String) throws -> [HeadingInfo] {
-        try pool.read { db in
+    nonisolated func getHeadingsForNote(id: String) throws -> [HeadingInfo] {
+        try poolForCRUD.read { db in
             guard let jsonString = try String.fetchOne(db, sql: """
                 SELECT headings_json FROM notes WHERE id = ?
             """, arguments: [id]) else {
@@ -363,8 +363,8 @@ extension DatabaseManager {
 
     /// Check whether headings_json has been populated (non-NULL) for a note.
     /// Returns true if the column has any value (including "[]"), false if NULL or note not found.
-    func hasHeadingsJson(noteId: String) throws -> Bool {
-        try pool.read { db in
+    nonisolated func hasHeadingsJson(noteId: String) throws -> Bool {
+        try poolForCRUD.read { db in
             let count = try Int.fetchOne(db, sql: """
                 SELECT COUNT(*) FROM notes WHERE id = ? AND headings_json IS NOT NULL
             """, arguments: [noteId]) ?? 0
@@ -373,8 +373,8 @@ extension DatabaseManager {
     }
 
     /// Update just the headings_json for a note (lightweight, no full upsert needed)
-    func upsertNoteHeadings(noteId: String, headingsJson: String?) throws {
-        try pool.write { db in
+    nonisolated func upsertNoteHeadings(noteId: String, headingsJson: String?) throws {
+        try poolForCRUD.write { db in
             try db.execute(
                 sql: "UPDATE notes SET headings_json = ? WHERE id = ?",
                 arguments: [headingsJson, noteId]
@@ -387,8 +387,8 @@ extension DatabaseManager {
 
 extension DatabaseManager {
     /// Get comment threads for a note/task
-    func getCommentThreads(noteId: String) throws -> [CommentThreadRecord] {
-        try pool.read { db in
+    nonisolated func getCommentThreads(noteId: String) throws -> [CommentThreadRecord] {
+        try poolForCRUD.read { db in
             try CommentThreadRecord
                 .filter(CommentThreadRecord.Columns.noteId == noteId)
                 .order(CommentThreadRecord.Columns.created.asc)
@@ -397,8 +397,8 @@ extension DatabaseManager {
     }
 
     /// Get replies for a comment thread
-    func getCommentReplies(threadId: String) throws -> [CommentReplyRecord] {
-        try pool.read { db in
+    nonisolated func getCommentReplies(threadId: String) throws -> [CommentReplyRecord] {
+        try poolForCRUD.read { db in
             try CommentReplyRecord
                 .filter(CommentReplyRecord.Columns.threadId == threadId)
                 .order(CommentReplyRecord.Columns.created.asc)
@@ -407,8 +407,8 @@ extension DatabaseManager {
     }
 
     /// Get comment count for a note/task
-    func getCommentCount(noteId: String) throws -> Int {
-        try pool.read { db in
+    nonisolated func getCommentCount(noteId: String) throws -> Int {
+        try poolForCRUD.read { db in
             try Int.fetchOne(db, sql: """
                 SELECT COUNT(*) FROM comment_threads WHERE note_id = ?
             """, arguments: [noteId]) ?? 0
@@ -416,36 +416,36 @@ extension DatabaseManager {
     }
 
     /// Upsert a comment thread
-    func upsertCommentThread(_ record: CommentThreadRecord) throws {
-        try pool.write { db in
+    nonisolated func upsertCommentThread(_ record: CommentThreadRecord) throws {
+        try poolForCRUD.write { db in
             try record.save(db)
         }
     }
 
     /// Delete a comment thread by ID (cascades to replies)
-    func deleteCommentThread(id: String) throws {
-        try pool.write { db in
+    nonisolated func deleteCommentThread(id: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: "DELETE FROM comment_threads WHERE id = ?", arguments: [id])
         }
     }
 
     /// Delete all comment threads for a note (for sync refresh)
-    func deleteCommentThreadsForNote(noteId: String) throws {
-        try pool.write { db in
+    nonisolated func deleteCommentThreadsForNote(noteId: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: "DELETE FROM comment_threads WHERE note_id = ?", arguments: [noteId])
         }
     }
 
     /// Upsert a comment reply
-    func upsertCommentReply(_ record: CommentReplyRecord) throws {
-        try pool.write { db in
+    nonisolated func upsertCommentReply(_ record: CommentReplyRecord) throws {
+        try poolForCRUD.write { db in
             try record.save(db)
         }
     }
 
     /// Delete all replies for a thread
-    func deleteCommentRepliesForThread(threadId: String) throws {
-        try pool.write { db in
+    nonisolated func deleteCommentRepliesForThread(threadId: String) throws {
+        try poolForCRUD.write { db in
             try db.execute(sql: "DELETE FROM comment_replies WHERE thread_id = ?", arguments: [threadId])
         }
     }
@@ -457,7 +457,7 @@ extension DatabaseManager {
     /// Observe notes in a specific folder
     /// Excludes notes that are actually tasks
     /// Desktop equivalent: getNotesByFolder observation
-    func observeNotesByFolder(folderId: String?) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+    nonisolated func observeNotesByFolder(folderId: String?) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
             if let folderId {
                 return try NoteRecord.fetchAll(db, sql: """
@@ -480,7 +480,7 @@ extension DatabaseManager {
     /// Observe all notes in a storage directory
     /// Excludes notes that are actually tasks
     /// Desktop equivalent: getNotesBySd observation
-    func observeNotesBySd(sdId: String) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+    nonisolated func observeNotesBySd(sdId: String) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
@@ -493,7 +493,7 @@ extension DatabaseManager {
 
     /// Observe all notes across all SDs
     /// Excludes notes that are actually tasks
-    func observeAllNotes() -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+    nonisolated func observeAllNotes() -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
             try NoteRecord.fetchAll(db, sql: """
                 SELECT n.* FROM notes n
@@ -506,7 +506,7 @@ extension DatabaseManager {
 
     /// Observe deleted notes (Recently Deleted folder)
     /// Excludes notes that are actually tasks (those with a corresponding tasks table entry)
-    func observeDeletedNotes() -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+    nonisolated func observeDeletedNotes() -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
             // Use SQL to exclude notes that have a task record
             // This prevents tasks from appearing in both the notes and tasks lists
@@ -521,7 +521,7 @@ extension DatabaseManager {
 
     /// Legacy observation method - use specific observe methods instead
     /// Excludes notes that are actually tasks (those with a corresponding tasks table entry)
-    func observeNotes(folderId: String? = nil, sdId: String? = nil) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
+    nonisolated func observeNotes(folderId: String? = nil, sdId: String? = nil) -> ValueObservation<ValueReducers.Fetch<[NoteRecord]>> {
         ValueObservation.tracking { db in
             // Build SQL query to exclude notes that have a task record
             var conditions = ["n.deleted = 0", "t.note_id IS NULL"]
@@ -549,7 +549,7 @@ extension DatabaseManager {
     }
 
     /// Observe folders for reactive updates
-    func observeFolders(sdId: String? = nil) -> ValueObservation<ValueReducers.Fetch<[FolderRecord]>> {
+    nonisolated func observeFolders(sdId: String? = nil) -> ValueObservation<ValueReducers.Fetch<[FolderRecord]>> {
         ValueObservation.tracking { db in
             var request = FolderRecord.filter(FolderRecord.Columns.deleted == false)
             if let sdId {
@@ -565,8 +565,8 @@ extension DatabaseManager {
 
     /// Fetch tag names with their usage counts (non-deleted notes only).
     /// Sorted by count descending, then name ascending.
-    func fetchTagCounts() throws -> [(name: String, count: Int)] {
-        try pool.read { db in
+    nonisolated func fetchTagCounts() throws -> [(name: String, count: Int)] {
+        try poolForCRUD.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT t.name, COUNT(nt.note_id) as cnt
                 FROM tags t
@@ -584,9 +584,9 @@ extension DatabaseManager {
 
     /// Tag names (as stored in `tags`) for the given notes, keyed by note ID.
     /// Notes without tags are absent from the result.
-    func fetchTagNames(forNoteIds noteIds: [String]) throws -> [String: [String]] {
+    nonisolated func fetchTagNames(forNoteIds noteIds: [String]) throws -> [String: [String]] {
         guard !noteIds.isEmpty else { return [:] }
-        return try pool.read { db in
+        return try poolForCRUD.read { db in
             var result: [String: [String]] = [:]
             // Chunk to stay under SQLite's bound-variable limit
             for start in stride(from: 0, to: noteIds.count, by: 500) {
