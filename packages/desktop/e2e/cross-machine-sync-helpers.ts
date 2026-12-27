@@ -1142,3 +1142,179 @@ export async function getReferenceByCitekey(
     { sdId, citekey }
   );
 }
+
+// ==================== Chat Channel Helpers ====================
+//
+// Channel creation has no IPC handler (the plan deliberately routes channel
+// creation only through the CLI/REST surface - see chat-channel-api.ts's
+// header), so `createChatChannel` below goes over the CLI's Unix socket via
+// `cliRequest` using a *sender* instance's socket. Posting messages/replies/
+// reactions and all reads, by contrast, do have IPC handlers and are
+// exercised through `window.electronAPI.chatChannel.*` like the reference
+// helpers above, so these tests cover that path too.
+
+/**
+ * Create a chat channel via the CLI REST endpoint (no IPC equivalent exists).
+ * `senderSocketPath` is the Unix socket of the instance that should perform
+ * the creation - use `getTestSocketPath(instanceName)`.
+ */
+export async function createChatChannel(
+  senderSocketPath: string,
+  sdId: string,
+  name: string,
+  participants: string[] = []
+): Promise<{ channelId: string }> {
+  const result = await cliRequest(senderSocketPath, 'POST', '/cli/channels', {
+    sdId,
+    name,
+    participants,
+  });
+  if (result.statusCode !== 200) {
+    throw new Error(
+      `createChatChannel failed: ${result.statusCode} ${JSON.stringify(result.body)}`
+    );
+  }
+  return { channelId: (result.body as { channelId: string }).channelId };
+}
+
+/**
+ * List chat channels for an SD via IPC
+ */
+export async function listChatChannels(
+  page: Page,
+  sdId: string
+): Promise<Array<{ id: string; name: string; participants: string[]; deleted: boolean }>> {
+  return page.evaluate(async (sdId) => {
+    return window.electronAPI.chatChannel.list(sdId);
+  }, sdId);
+}
+
+/**
+ * Get a single chat channel's metadata via IPC
+ */
+export async function getChatChannel(
+  page: Page,
+  channelId: string
+): Promise<{ id: string; name: string; participants: string[]; deleted: boolean } | null> {
+  return page.evaluate(async (channelId) => {
+    return window.electronAPI.chatChannel.get(channelId);
+  }, channelId);
+}
+
+/**
+ * Extract the plain text of a chat message/reply's ProseMirror `contentJson` (the
+ * same convention comments use: the response's `content` field is always `""` -
+ * the actual text lives in `contentJson` - see `handlePostMessage` in
+ * chat-channel-handlers.ts, which always passes `content: ''` to `addMessage`).
+ */
+export function plainTextFromContentJson(contentJson: string | null): string {
+  if (!contentJson) return '';
+  const walk = (node: unknown): string => {
+    if (!node || typeof node !== 'object') return '';
+    const n = node as { text?: string; content?: unknown[] };
+    if (typeof n.text === 'string') return n.text;
+    if (Array.isArray(n.content)) return n.content.map(walk).join('');
+    return '';
+  };
+  return walk(JSON.parse(contentJson));
+}
+
+/**
+ * Get a channel's messages (oldest-first) via IPC
+ */
+export async function getChatChannelMessages(
+  page: Page,
+  channelId: string
+): Promise<
+  Array<{
+    id: string;
+    content: string;
+    contentJson: string | null;
+    replies: Array<{ id: string; content: string; contentJson: string | null }>;
+    reactions: Array<{ id: string; emoji: string }>;
+  }>
+> {
+  const result = await page.evaluate(async (channelId) => {
+    return window.electronAPI.chatChannel.getMessages(channelId);
+  }, channelId);
+  return result.messages;
+}
+
+/**
+ * Post a message to a chat channel via IPC
+ */
+export async function postChatMessage(
+  page: Page,
+  channelId: string,
+  content: string,
+  authorName = 'E2E User'
+): Promise<{ messageId: string }> {
+  const result = await page.evaluate(
+    async ({ channelId, content, authorName }) => {
+      return window.electronAPI.chatChannel.postMessage(channelId, {
+        authorId: 'e2e-' + authorName.toLowerCase().replace(/\s+/g, '-'),
+        authorName,
+        authorHandle: authorName.toLowerCase().replace(/\s+/g, '-'),
+        content,
+      });
+    },
+    { channelId, content, authorName }
+  );
+  if (!result.success || !result.messageId) {
+    throw new Error(`postChatMessage failed: ${JSON.stringify(result)}`);
+  }
+  return { messageId: result.messageId };
+}
+
+/**
+ * Add a reply to a chat message via IPC
+ */
+export async function addChatReply(
+  page: Page,
+  channelId: string,
+  messageId: string,
+  content: string,
+  authorName = 'E2E User'
+): Promise<{ replyId: string }> {
+  const result = await page.evaluate(
+    async ({ channelId, messageId, content, authorName }) => {
+      return window.electronAPI.chatChannel.addReply(channelId, messageId, {
+        authorId: 'e2e-' + authorName.toLowerCase().replace(/\s+/g, '-'),
+        authorName,
+        authorHandle: authorName.toLowerCase().replace(/\s+/g, '-'),
+        content,
+      });
+    },
+    { channelId, messageId, content, authorName }
+  );
+  if (!result.success || !result.replyId) {
+    throw new Error(`addChatReply failed: ${JSON.stringify(result)}`);
+  }
+  return { replyId: result.replyId };
+}
+
+/**
+ * Add a reaction to a chat message via IPC
+ */
+export async function addChatReaction(
+  page: Page,
+  channelId: string,
+  messageId: string,
+  emoji: string,
+  authorName = 'E2E User'
+): Promise<{ reactionId: string }> {
+  const result = await page.evaluate(
+    async ({ channelId, messageId, emoji, authorName }) => {
+      return window.electronAPI.chatChannel.addReaction(channelId, messageId, {
+        emoji,
+        authorId: 'e2e-' + authorName.toLowerCase().replace(/\s+/g, '-'),
+        authorName,
+      });
+    },
+    { channelId, messageId, emoji, authorName }
+  );
+  if (!result.success || !result.reactionId) {
+    throw new Error(`addChatReaction failed: ${JSON.stringify(result)}`);
+  }
+  return { reactionId: result.reactionId };
+}
