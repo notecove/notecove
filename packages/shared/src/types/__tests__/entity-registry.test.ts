@@ -54,8 +54,8 @@ describe('entity-registry', () => {
       expect(chatChannel?.singleton).toBe(false);
       expect(chatChannel?.storagePath).toBe('channels');
       expect(chatChannel?.expectedSyncTestFiles).toEqual([
-        'channel-sync.spec.ts',
-        'cross-machine-sloppy-channel-sync.spec.ts',
+        'chat-channel-sync.spec.ts',
+        'cross-machine-sloppy-chat-channel-sync.spec.ts',
       ]);
     });
   });

@@ -6,7 +6,13 @@
  */
 
 import * as Y from 'yjs';
-import type { CRDTManager, DocumentState, ChannelDocState, SyncEvent } from './types';
+import type {
+  CRDTManager,
+  DocumentState,
+  ChannelDocState,
+  SnapshotTrackingState,
+  SyncEvent,
+} from './types';
 import { NoteDoc, FolderTreeDoc, ProjectsDoc, ChannelDoc, type UpdateOrigin } from '@shared/crdt';
 import type { SmartFolderDoc } from '@notecove/shared';
 import { DocumentSnapshot } from '@shared/storage';
@@ -118,6 +124,15 @@ export class CRDTManagerImpl implements CRDTManager {
   // Operation queue for serializing loadChannel() calls per channel, same purpose
   // as loadNoteQueues above: prevents concurrent loads of the same channel.
   private loadChannelQueues = new Map<string, Promise<Y.Doc>>();
+  // Adaptive-snapshot edit-rate tracking that survives across full
+  // unload/reload cycles. Unlike notes (kept loaded for an entire editor
+  // session via note:open/note:unload), every chat-channel IPC handler does
+  // its own self-contained loadChannel() -> mutate -> unloadChannel() call,
+  // destroying the channelDocs entry every time. Without a tracking record
+  // that outlives that entry, editCount/lastSnapshotCheck/lastSnapshotCreated
+  // would reset to zero on every single operation and could never cross the
+  // snapshot threshold no matter how many messages were posted.
+  private channelSnapshotTracking = new Map<string, SnapshotTrackingState>();
 
   // Repository for peer-received CRDT updates (injected after construction)
   private peerPendingUpdatesRepo?: PeerPendingUpdatesRepository;
@@ -1024,13 +1039,21 @@ export class CRDTManagerImpl implements CRDTManager {
         });
 
         const now = Date.now();
+        // Hydrate edit-rate tracking from the persistent map (survives past
+        // full unloads) rather than always starting a fresh channel at 0 -
+        // see channelSnapshotTracking's doc comment above.
+        let tracking = this.channelSnapshotTracking.get(channelId);
+        if (!tracking) {
+          tracking = { editCount: 0, lastSnapshotCheck: now, lastSnapshotCreated: now };
+          this.channelSnapshotTracking.set(channelId, tracking);
+        }
         this.channelDocs.set(channelId, {
           doc: channelDoc,
           sdId,
           refCount: 1,
-          editCount: 0,
-          lastSnapshotCheck: now,
-          lastSnapshotCreated: now,
+          editCount: tracking.editCount,
+          lastSnapshotCheck: tracking.lastSnapshotCheck,
+          lastSnapshotCreated: tracking.lastSnapshotCreated,
           snapshotInProgress: false,
         });
 
@@ -1085,6 +1108,24 @@ export class CRDTManagerImpl implements CRDTManager {
 
     // Check if we should create a snapshot before unloading, same as unloadNote.
     this.snapshotManager.checkAndCreateChannelSnapshot(channelId);
+
+    // If that just queued (or found already in flight) an async snapshot
+    // write, wait for it to settle before reading/destroying below - this
+    // both avoids encoding a just-destroyed Y.Doc and ensures the counters
+    // persisted into channelSnapshotTracking reflect the post-snapshot reset
+    // rather than the stale pre-reset values.
+    const pendingSnapshotOp = this.applyUpdateQueues.get(channelId);
+    if (pendingSnapshotOp) {
+      await pendingSnapshotOp.catch(() => {});
+    }
+
+    // Persist edit-rate tracking so it survives this unload - see
+    // channelSnapshotTracking's doc comment above.
+    this.channelSnapshotTracking.set(channelId, {
+      editCount: state.editCount,
+      lastSnapshotCheck: state.lastSnapshotCheck,
+      lastSnapshotCreated: state.lastSnapshotCreated,
+    });
 
     state.doc.destroy();
     this.channelDocs.delete(channelId);

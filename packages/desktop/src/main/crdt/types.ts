@@ -37,6 +37,17 @@ export interface DocumentState {
 }
 
 /**
+ * Adaptive-snapshot edit-rate tracking fields, shared shape between
+ * ChannelDocState (below) and CRDTManagerImpl's channelSnapshotTracking map,
+ * which persists these across a channel's full unload/reload cycles.
+ */
+export interface SnapshotTrackingState {
+  editCount: number;
+  lastSnapshotCheck: number;
+  lastSnapshotCreated: number;
+}
+
+/**
  * In-memory chat channel document state, tracked the same way as DocumentState
  * above but for the separate channelDocs map (chatChannel has its own ref-counted
  * lifecycle, independent of notes/tasks - see crdt-manager.ts's loadChannel).

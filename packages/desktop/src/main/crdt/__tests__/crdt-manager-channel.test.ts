@@ -46,6 +46,7 @@ jest.mock('@shared/storage', () => {
 function createMockStorageManager(): jest.Mocked<AppendLogManager> & {
   loadChannel: jest.Mock;
   writeChannelUpdate: jest.Mock;
+  saveChannelSnapshot: jest.Mock;
 } {
   return {
     getInstanceId: jest.fn().mockReturnValue('test-instance'),
@@ -59,9 +60,11 @@ function createMockStorageManager(): jest.Mocked<AppendLogManager> & {
       offset: 0,
       file: 'test.crdtlog',
     }),
+    saveChannelSnapshot: jest.fn().mockResolvedValue(undefined),
   } as unknown as jest.Mocked<AppendLogManager> & {
     loadChannel: jest.Mock;
     writeChannelUpdate: jest.Mock;
+    saveChannelSnapshot: jest.Mock;
   };
 }
 
@@ -167,6 +170,45 @@ describe('CRDTManagerImpl - chat channels', () => {
 
       await manager.unloadChannel('channel-1');
       expect(manager.getChannelDoc('channel-1')).toBeUndefined();
+    });
+  });
+
+  describe('snapshot edit-count tracking across unload/reload cycles', () => {
+    it('accumulates editCount across separate load/edit/unload cycles instead of resetting each time', async () => {
+      // Every chat-channel IPC handler does its own self-contained
+      // loadChannel() -> mutate -> unloadChannel() cycle (no "open channel"
+      // session is kept around like notes have via note:open/note:unload).
+      // If edit-rate tracking reset on every full unload, a channel could
+      // never accumulate enough edits to cross the adaptive snapshot
+      // threshold, no matter how many messages were posted one at a time -
+      // this test drives exactly that scenario end to end.
+      //
+      // calculateSnapshotThreshold picks its threshold from edits-per-minute,
+      // derived from real wall-clock deltas between cycles - under real CPU
+      // contention (e.g. the full test suite running in parallel) those
+      // deltas stretch out, editsPerMinute drops, and the threshold can climb
+      // past what 10 cycles crosses, making the test flaky. Freezing the
+      // clock and advancing it by a small, fixed amount per cycle keeps the
+      // edit rate (and thus the threshold) deterministic regardless of how
+      // fast the test actually runs.
+      jest.useFakeTimers();
+      try {
+        const channelId = 'channel-tracking-test';
+        for (let i = 0; i < 10; i++) {
+          const doc = await manager.loadChannel(channelId, 'test-sd');
+          doc.transact(() => {
+            doc.getMap('test').set('i', i);
+          });
+          await manager.unloadChannel(channelId);
+          jest.setSystemTime(Date.now() + 100);
+        }
+
+        await manager.flush();
+
+        expect(mockStorageManager.saveChannelSnapshot).toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });
