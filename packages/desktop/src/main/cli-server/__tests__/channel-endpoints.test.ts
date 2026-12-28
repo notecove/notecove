@@ -221,9 +221,20 @@ function buildMockContext() {
   // baseline tests below send a message containing a link, so these defaults (no task/
   // note found, no cached sync state) are never exercised there; the "delivery gating"
   // describe block below overrides them per-test.
+  // Stateful (not a dumb stub): resolveMessageDeliveryStatus marks a message
+  // delivered and then, in the same request, immediately re-checks
+  // isDelivered - a mock that doesn't remember the mark would make that
+  // gating path (and the sender-side immediate-delivered fix, gh#131)
+  // untestable. Mirrors ipc/__tests__/handlers/test-utils.ts's equivalent mock.
+  const deliveredMessageIds = new Set<string>();
   const chatMessageDeliveryCacheRepo = {
-    isDelivered: jest.fn().mockResolvedValue(false),
-    markDelivered: jest.fn().mockResolvedValue(undefined),
+    isDelivered: jest.fn((messageId: string) =>
+      Promise.resolve(deliveredMessageIds.has(messageId))
+    ),
+    markDelivered: jest.fn((messageId: string) => {
+      deliveredMessageIds.add(messageId);
+      return Promise.resolve(undefined);
+    }),
   };
   const taskSyncStateRepo = { getTaskSyncState: jest.fn().mockResolvedValue(null) };
 
@@ -554,6 +565,34 @@ describe('chat channel CLI routes', () => {
       const body = res.json();
       expect(body.message.delivered).toBe(true);
       expect(database.getTaskRepository().getTask).toHaveBeenCalledWith(TASK_LINK_ID);
+    });
+
+    it('marks a message with embedded links delivered immediately for the sender via the CLI route too, without gating on receiver sync state (gh#131)', async () => {
+      // Mirrors chat-channel-ipc-handlers.test.ts's coverage of the same fix
+      // for the desktop IPC surface - the CLI route must behave identically:
+      // the composing instance already has full local data for anything it
+      // just linked, so it should never show "Catching up" on its own
+      // just-sent message, even with no sync-state cache row for the link yet.
+      const { ctx, database, crdtManager } = buildMockContext();
+      database.getTaskRepository().getTask.mockResolvedValue({ id: TASK_LINK_ID, sdId: SD_ID });
+      database.getTaskSyncStateRepository().getTaskSyncState.mockResolvedValue(null);
+      crdtManager.getVectorClock.mockReturnValue({
+        'desktop-1': { sequence: 7, offset: 0, file: 'f' },
+      });
+      setCLIServerContext(ctx);
+
+      const res = await post(server, `/cli/channels/${CHANNEL_ID}/messages`, {
+        content: `see [[T:${TASK_LINK_ID}|My Task]]`,
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.message.delivered).toBe(true);
+      expect(body.message.pending).toEqual([]);
+      expect(database.getChatMessageDeliveryCacheRepository().markDelivered).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(Number)
+      );
     });
 
     it('reports delivered:false (catching up) when the receiver is behind an embedded link', async () => {
