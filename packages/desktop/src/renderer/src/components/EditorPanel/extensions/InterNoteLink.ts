@@ -47,6 +47,14 @@ interface InterNoteLinkOptions {
   onLinkDoubleClick?: (noteId: string, headingId?: string) => void;
   /** Callback to get the current note ID for same-note heading autocomplete */
   getCurrentNoteId?: () => string | null;
+  /**
+   * When false, omits the "[[" autocomplete Suggestion plugin entirely, keeping only
+   * the decoration plugin (chip rendering, near-miss widgets, same-note heading links).
+   * Used by hosts that already have their own "[[" trigger/autocomplete UI (e.g.
+   * CommentEditor.tsx's CommentLinkAutocomplete) and would otherwise get a second,
+   * competing popup from this extension's own Suggestion plugin.
+   */
+  allowSuggestion?: boolean;
 }
 
 // Cache for note titles to avoid excessive IPC calls
@@ -388,6 +396,7 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
   addOptions() {
     return {
       HTMLAttributes: {},
+      allowSuggestion: true,
       suggestion: {
         // Use custom findSuggestionMatch for [[ trigger
         findSuggestionMatch: ({ $position }: { $position: ResolvedPos }) => {
@@ -1008,11 +1017,15 @@ export const InterNoteLink = Extension.create<InterNoteLinkOptions>({
           },
         },
       }),
-      // Suggestion plugin for autocomplete
-      Suggestion({
-        editor: this.editor,
-        ...this.options.suggestion,
-      }),
+      // Suggestion plugin for autocomplete - omitted entirely when allowSuggestion is false
+      ...(this.options.allowSuggestion !== false
+        ? [
+            Suggestion({
+              editor: this.editor,
+              ...this.options.suggestion,
+            }),
+          ]
+        : []),
     ];
   },
 });

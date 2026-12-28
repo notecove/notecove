@@ -22,14 +22,15 @@ export class ChatChannelRepository {
   async upsertChannel(channel: ChatChannelCache): Promise<void> {
     await this.adapter.exec(
       `INSERT INTO chat_channels (
-        id, sd_id, name, participants_json, pinned_link_id,
+        id, sd_id, name, participants_json, pinned_link_id, description,
         deleted, purged, created, modified
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         sd_id = excluded.sd_id,
         name = excluded.name,
         participants_json = excluded.participants_json,
         pinned_link_id = excluded.pinned_link_id,
+        description = excluded.description,
         deleted = excluded.deleted,
         purged = excluded.purged,
         created = excluded.created,
@@ -40,6 +41,7 @@ export class ChatChannelRepository {
         channel.name,
         channel.participantsJson,
         channel.pinnedLinkId,
+        channel.description,
         channel.deleted ? 1 : 0,
         channel.purged ? 1 : 0,
         channel.created,
@@ -134,6 +136,7 @@ export class ChatChannelRepository {
       name: row.name,
       participantsJson: row.participants_json,
       pinnedLinkId: row.pinned_link_id,
+      description: row.description,
       deleted: row.deleted === 1,
       purged: row.purged === 1,
       created: row.created,
@@ -373,6 +376,7 @@ interface ChannelRow {
   name: string;
   participants_json: string;
   pinned_link_id: string | null;
+  description: string | null;
   deleted: number;
   purged: number;
   created: number;

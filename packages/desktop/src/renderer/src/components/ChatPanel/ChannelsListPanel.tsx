@@ -29,7 +29,7 @@ export const ChannelsListPanel: React.FC<ChannelsListPanelProps> = ({
   selectedChannelId,
   onChannelSelect,
 }) => {
-  const { channels, deletedChannels, deleteChannel, restoreChannel, purgeChannel } =
+  const { channels, deletedChannels, createChannel, deleteChannel, restoreChannel, purgeChannel } =
     useChatChannels(sdId);
   const [showRecentlyDeleted, setShowRecentlyDeleted] = useState(false);
 
@@ -47,6 +47,7 @@ export const ChannelsListPanel: React.FC<ChannelsListPanelProps> = ({
           channels={channels}
           selectedChannelId={selectedChannelId}
           onChannelSelect={onChannelSelect}
+          onCreateChannel={createChannel}
           onDeleteChannel={(channelId) => void deleteChannel(channelId)}
           onShowRecentlyDeleted={() => setShowRecentlyDeleted(true)}
         />

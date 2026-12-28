@@ -27,6 +27,7 @@ describe('ChatChannelRepository', () => {
     name: 'general',
     participantsJson: '["user-1","user-2"]',
     pinnedLinkId: null,
+    description: null,
     deleted: false,
     purged: false,
     created: 1000,
@@ -83,7 +84,7 @@ describe('ChatChannelRepository', () => {
 
       expect(adapter.exec).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO chat_channels'),
-        ['channel-1', 'sd-1', 'general', '["user-1","user-2"]', null, 0, 0, 1000, 1000]
+        ['channel-1', 'sd-1', 'general', '["user-1","user-2"]', null, null, 0, 0, 1000, 1000]
       );
       expect(adapter.exec).toHaveBeenCalledWith(
         expect.stringContaining('ON CONFLICT(id) DO UPDATE SET'),
@@ -100,6 +101,7 @@ describe('ChatChannelRepository', () => {
         'general',
         '["user-1","user-2"]',
         null,
+        null,
         1,
         1,
         1000,
@@ -114,6 +116,7 @@ describe('ChatChannelRepository', () => {
         name: 'general',
         participants_json: '["user-1"]',
         pinned_link_id: 'link-1',
+        description: 'Where we talk',
         deleted: 0,
         purged: 0,
         created: 1000,
@@ -127,8 +130,30 @@ describe('ChatChannelRepository', () => {
         ['channel-1']
       );
       expect(result).toEqual(
-        makeChannel({ pinnedLinkId: 'link-1', modified: 2000, participantsJson: '["user-1"]' })
+        makeChannel({
+          pinnedLinkId: 'link-1',
+          description: 'Where we talk',
+          modified: 2000,
+          participantsJson: '["user-1"]',
+        })
       );
+    });
+
+    it('upsertChannel persists the description column', async () => {
+      await repo.upsertChannel(makeChannel({ description: 'Where we talk' }));
+
+      expect(adapter.exec).toHaveBeenCalledWith(expect.any(String), [
+        'channel-1',
+        'sd-1',
+        'general',
+        '["user-1","user-2"]',
+        null,
+        'Where we talk',
+        0,
+        0,
+        1000,
+        1000,
+      ]);
     });
 
     it('getChannel returns null when no row is found', async () => {
@@ -185,6 +210,7 @@ describe('ChatChannelRepository', () => {
           name: 'general',
           participants_json: '["user-1","user-2"]',
           pinned_link_id: null,
+          description: null,
           deleted: 1,
           purged: 0,
           created: 1000,

@@ -140,6 +140,63 @@ describe('Chat Channel IPC Handlers', () => {
     });
   });
 
+  describe('chatChannel:create', () => {
+    it('creates a channel, caches it, and broadcasts channel.created', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      mockChannelDoc.getMetadata!.mockReturnValue({
+        id: 'mock-uuid-1',
+        sdId: 'sd-1',
+        name: 'project-updates',
+        participants: ['user-1'],
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+
+      const result = await invokeHandler<{
+        success: boolean;
+        channelId?: string;
+        channel?: any;
+        error?: string;
+      }>('chatChannel:create', mockEvent, 'sd-1', 'project-updates', ['user-1']);
+
+      expect(mocks.crdtManager.loadChannel).toHaveBeenCalledWith(expect.any(String), 'sd-1');
+      expect(mockChannelDoc.initialize).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sdId: 'sd-1',
+          name: 'project-updates',
+          participants: ['user-1'],
+          deleted: false,
+        })
+      );
+      expect(repo.upsertChannel).toHaveBeenCalledWith(
+        expect.objectContaining({ sdId: 'sd-1', name: 'project-updates' })
+      );
+      expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith(expect.any(String));
+      expect(result.success).toBe(true);
+      expect(result.channel).toMatchObject({ sdId: 'sd-1', name: 'project-updates' });
+      expect(broadcastCalls).toContainEqual([
+        'channel.created',
+        { channelId: result.channelId, sdId: 'sd-1' },
+      ]);
+    });
+
+    it('returns a failure result for an empty name, without touching the CRDT', async () => {
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:create',
+        mockEvent,
+        'sd-1',
+        '   '
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/required/i);
+      expect(mocks.crdtManager.loadChannel).not.toHaveBeenCalled();
+    });
+  });
+
   describe('chatChannel:get', () => {
     it('returns null for a missing channel', async () => {
       mocks.database.getChatChannelRepository().getChannel.mockResolvedValue(null);
@@ -280,6 +337,68 @@ describe('Chat Channel IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.messageId).toBe('message-1');
       expect(broadcastCalls).toContainEqual(['chatChannel:messageAdded', 'channel-1', 'message-1']);
+    });
+
+    it('marks a message with embedded links delivered immediately for the sender, without gating on receiver sync state (gh#131)', async () => {
+      // The sender's own instance already has full local data for anything it
+      // linked when composing the message - it should never show "Catching
+      // up" on its own just-sent message, even though no note/task sync-state
+      // cache row exists yet (that cache is populated by the sync pipeline,
+      // not by local authoring).
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      mockChannelDoc.addMessage!.mockReturnValue('message-1');
+      mockChannelDoc.getMessage!.mockReturnValue({
+        id: 'message-1',
+        channelId: 'channel-1',
+        authorId: 'user-1',
+        authorName: 'Alice',
+        authorHandle: '@alice',
+        content: '',
+        contentJson: '{"text":"[[T:task-1|My Task]]"}',
+        created: 1000,
+        modified: 1000,
+        editedAt: null,
+        deleted: false,
+        deletedAt: null,
+        embeddedLinks: [
+          { itemType: 'task', itemId: 'task-1', vectorClock: { 'user-1': 1 }, label: 'My Task' },
+        ],
+      });
+      // No cached sync state for the linked task - simulates a brand-new,
+      // never-synced item on the sender's own instance.
+      mocks.database.getTaskSyncStateRepository().getTaskSyncState = jest
+        .fn()
+        .mockResolvedValue(null);
+
+      const result = await invokeHandler<{
+        success: boolean;
+        messageId?: string;
+        message?: { delivered?: boolean; pending?: unknown[] };
+      }>('chatChannel:postMessage', mockEvent, 'channel-1', {
+        content: '[[T:task-1|My Task]]',
+        format: 'markdown',
+        authorId: 'user-1',
+        authorName: 'Alice',
+        authorHandle: '@alice',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.message?.delivered).toBe(true);
+      expect(result.message?.pending).toEqual([]);
+      expect(
+        mocks.database.getChatMessageDeliveryCacheRepository().markDelivered
+      ).toHaveBeenCalledWith('message-1', expect.any(Number));
     });
 
     it('returns a failure result when the channel does not exist, without touching the CRDT', async () => {
@@ -655,6 +774,78 @@ describe('Chat Channel IPC Handlers', () => {
         'chatChannel:delete',
         mockEvent,
         'missing'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not found/i);
+      expect(mocks.crdtManager.loadChannel).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('chatChannel:update', () => {
+    it('updates the channel name/description, upserts the cache, and broadcasts channel.updated', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '["user-1"]',
+        pinnedLinkId: null,
+        description: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      mockChannelDoc.getMetadata!.mockReturnValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'Renamed',
+        participants: ['user-1'],
+        pinnedLinkId: null,
+        description: 'Where we talk',
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 2000,
+      });
+
+      const result = await invokeHandler<{ success: boolean; channel?: any }>(
+        'chatChannel:update',
+        mockEvent,
+        'channel-1',
+        { name: 'Renamed', description: 'Where we talk' }
+      );
+
+      expect(mocks.crdtManager.loadChannel).toHaveBeenCalledWith('channel-1', 'sd-1');
+      expect(mockChannelDoc.updateMetadata).toHaveBeenCalledWith({
+        name: 'Renamed',
+        description: 'Where we talk',
+      });
+      expect(repo.upsertChannel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'channel-1',
+          name: 'Renamed',
+          description: 'Where we talk',
+        })
+      );
+      expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
+      expect(result.success).toBe(true);
+      expect(result.channel).toMatchObject({ name: 'Renamed', description: 'Where we talk' });
+      expect(broadcastCalls).toContainEqual([
+        'channel.updated',
+        { channelId: 'channel-1', sdId: 'sd-1' },
+      ]);
+    });
+
+    it('returns a failure result when the channel does not exist', async () => {
+      mocks.database.getChatChannelRepository().getChannel.mockResolvedValue(null);
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:update',
+        mockEvent,
+        'missing',
+        { name: 'Renamed' }
       );
 
       expect(result.success).toBe(false);

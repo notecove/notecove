@@ -9792,6 +9792,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           name: metadata.name,
           participantsJson: JSON.stringify(metadata.participants),
           pinnedLinkId: metadata.pinnedLinkId,
+          description: metadata.description,
           deleted: metadata.deleted,
           purged: metadata.purged,
           created: metadata.created,
@@ -9970,6 +9971,14 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
             deletedAt: createdMessage.deletedAt ?? null,
             embeddedLinksJson: JSON.stringify(createdMessage.embeddedLinks),
           });
+          if (createdMessage.embeddedLinks.length > 0) {
+            // The composing instance already has full local data for anything
+            // it just linked - never gate "Catching up" on the sender's own
+            // message (gh#131). Receiver-side gating still applies normally
+            // the first time each *other* instance resolves this message,
+            // since their delivery cache has no entry for it yet.
+            await db.getChatMessageDeliveryCacheRepository().markDelivered(messageId, now);
+          }
         }
 
         return {
@@ -10607,6 +10616,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           name: metadata.name,
           participantsJson: JSON.stringify(metadata.participants),
           pinnedLinkId: metadata.pinnedLinkId,
+          description: metadata.description,
           deleted: metadata.deleted,
           purged: metadata.purged,
           created: metadata.created,
@@ -10685,6 +10695,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
           name: metadata.name,
           participantsJson: JSON.stringify(metadata.participants),
           pinnedLinkId: metadata.pinnedLinkId,
+          description: metadata.description,
           deleted: metadata.deleted,
           purged: metadata.purged,
           created: metadata.created,

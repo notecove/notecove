@@ -53,6 +53,64 @@ describe('ChatMessageItem', () => {
     expect(screen.queryByTestId('chat-message-edited-marker')).not.toBeInTheDocument();
   });
 
+  it('opens a note link chip via onOpenNote when clicked (GH #131 follow-up)', () => {
+    const onOpenNote = jest.fn();
+    render(
+      <ChatMessageItem
+        message={makeMessage({
+          content: 'see My Note',
+          contentJson: JSON.stringify({
+            type: 'doc',
+            content: [
+              {
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'see [[abcdefghijklmnopqrstuvwxyz|My Note]]' }],
+              },
+            ],
+          }),
+        })}
+        channelId="channel1"
+        onEdit={jest.fn()}
+        onDelete={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
+        formatDate={formatDate}
+        onOpenNote={onOpenNote}
+      />
+    );
+
+    fireEvent.click(screen.getByText('My Note'));
+    expect(onOpenNote).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz', undefined);
+  });
+
+  it('opens a task link chip via onOpenTask when clicked (GH #131 follow-up)', () => {
+    const onOpenTask = jest.fn();
+    render(
+      <ChatMessageItem
+        message={makeMessage({
+          content: 'see My Task',
+          contentJson: JSON.stringify({
+            type: 'doc',
+            content: [
+              {
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'see [[T:abcdefghijklmnopqrstuvwxyz|My Task]]' }],
+              },
+            ],
+          }),
+        })}
+        channelId="channel1"
+        onEdit={jest.fn()}
+        onDelete={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
+        formatDate={formatDate}
+        onOpenTask={onOpenTask}
+      />
+    );
+
+    fireEvent.click(screen.getByText('My Task'));
+    expect(onOpenTask).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz');
+  });
+
   it('shows the edited marker when editedAt is set', () => {
     render(
       <ChatMessageItem

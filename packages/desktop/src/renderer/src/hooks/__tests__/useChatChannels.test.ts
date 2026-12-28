@@ -10,6 +10,7 @@ let onCreatedCallback: ((channelId: string, sdId: string) => void) | null = null
 let onDeletedCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onRestoredCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onSyncUpdatedCallback: ((channelId: string, sdId: string) => void) | null = null;
+let onUpdatedCallback: ((channelId: string, sdId: string) => void) | null = null;
 const mockList = jest.fn();
 const mockListDeleted = jest.fn();
 const mockOnCreated = jest.fn().mockImplementation((cb) => {
@@ -39,6 +40,13 @@ const mockOnSyncUpdated = jest.fn().mockImplementation((cb) => {
     onSyncUpdatedCallback = null;
   };
 });
+const mockOnUpdated = jest.fn().mockImplementation((cb) => {
+  onUpdatedCallback = cb;
+  return () => {
+    onUpdatedCallback = null;
+  };
+});
+const mockCreate = jest.fn();
 const mockDelete = jest.fn();
 const mockRestore = jest.fn();
 const mockPurge = jest.fn();
@@ -47,6 +55,7 @@ Object.defineProperty(window, 'electronAPI', {
   writable: true,
   value: {
     chatChannel: {
+      create: mockCreate,
       list: mockList,
       listDeleted: mockListDeleted,
       onCreated: mockOnCreated,
@@ -54,6 +63,7 @@ Object.defineProperty(window, 'electronAPI', {
       onRestored: mockOnRestored,
       onPermanentDeleted: mockOnPermanentDeleted,
       onSyncUpdated: mockOnSyncUpdated,
+      onUpdated: mockOnUpdated,
       delete: mockDelete,
       restore: mockRestore,
       purge: mockPurge,
@@ -68,6 +78,7 @@ function createMockChannel(overrides: Partial<ChatChannelResponse> = {}): ChatCh
     name: 'general',
     participants: [],
     pinnedLinkId: null,
+    description: null,
     deleted: false,
     created: 1000,
     modified: 1000,
@@ -82,6 +93,7 @@ describe('useChatChannels', () => {
     onDeletedCallback = null;
     onRestoredCallback = null;
     onSyncUpdatedCallback = null;
+    onUpdatedCallback = null;
     mockList.mockResolvedValue([]);
     mockListDeleted.mockResolvedValue([]);
   });
@@ -215,6 +227,69 @@ describe('useChatChannels', () => {
     });
 
     expect(mockList).not.toHaveBeenCalled();
+  });
+
+  it('reloads the channel list when a local channel.updated event fires for the active SD (gh#131 bug fix: renaming a channel must refresh the sidebar list)', async () => {
+    mockList.mockResolvedValueOnce([createMockChannel({ id: 'channel-1', name: 'general' })]);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.channels[0]?.name).toBe('general');
+
+    mockList.mockResolvedValueOnce([createMockChannel({ id: 'channel-1', name: 'renamed' })]);
+
+    act(() => {
+      onUpdatedCallback?.('channel-1', 'sd-1');
+    });
+
+    await waitFor(() => {
+      expect(result.current.channels[0]?.name).toBe('renamed');
+    });
+  });
+
+  it('ignores a local channel.updated event for a different SD', async () => {
+    mockList.mockResolvedValue([]);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockList.mockClear();
+
+    act(() => {
+      onUpdatedCallback?.('channel-other', 'sd-other');
+    });
+
+    expect(mockList).not.toHaveBeenCalled();
+  });
+
+  it('delegates createChannel to the electronAPI with the active sdId', async () => {
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockCreate.mockResolvedValueOnce({ success: true, channelId: 'channel-new' });
+
+    const response = await result.current.createChannel('project-updates', ['user-1']);
+
+    expect(mockCreate).toHaveBeenCalledWith('sd-1', 'project-updates', ['user-1']);
+    expect(response).toEqual({ success: true, channelId: 'channel-new' });
+  });
+
+  it('returns a failure result from createChannel without calling the electronAPI when there is no active SD', async () => {
+    const { result } = renderHook(() => useChatChannels(null));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    const response = await result.current.createChannel('project-updates');
+
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(response.success).toBe(false);
   });
 
   it('delegates deleteChannel/restoreChannel/purgeChannel to the electronAPI', async () => {

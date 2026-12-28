@@ -11,6 +11,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import {
+  InterNoteLink,
   findDoubleBracketMatch,
   parseAutocompleteQuery,
   setPendingNoteSelection,
@@ -460,5 +461,52 @@ describe('scrollToHeadingById', () => {
       expect(result).toBe(true);
       expect(scrollSpy).toHaveBeenCalledTimes(1);
     }
+  });
+});
+
+describe('allowSuggestion: false omits the autocomplete Suggestion plugin', () => {
+  let editor: Editor;
+
+  afterEach(() => {
+    if (editor) {
+      editor.destroy();
+    }
+  });
+
+  function hasSuggestionPlugin(ed: Editor): boolean {
+    return ed.state.plugins.some((p) =>
+      (p as unknown as { key: string }).key.startsWith('interNoteLinkSuggestion$')
+    );
+  }
+
+  it('omits the autocomplete Suggestion plugin when allowSuggestion is false', () => {
+    editor = new Editor({
+      extensions: [StarterKit, InterNoteLink.configure({ allowSuggestion: false })],
+      content: '<p>foo</p>',
+    });
+
+    expect(hasSuggestionPlugin(editor)).toBe(false);
+  });
+
+  it('includes the autocomplete Suggestion plugin by default', () => {
+    editor = new Editor({
+      extensions: [StarterKit, InterNoteLink],
+      content: '<p>foo</p>',
+    });
+
+    expect(hasSuggestionPlugin(editor)).toBe(true);
+  });
+
+  it('still decorates existing links when allowSuggestion is false', async () => {
+    editor = new Editor({
+      extensions: [StarterKit, InterNoteLink.configure({ allowSuggestion: false })],
+      content: '<p>text [[550e8400-e29b-41d4-a716-446655440000|Test Note]]</p>',
+    });
+
+    expect(
+      editor.state.plugins.some((p) =>
+        (p as unknown as { key: string }).key.startsWith('interNoteLink$')
+      )
+    ).toBe(true);
   });
 });

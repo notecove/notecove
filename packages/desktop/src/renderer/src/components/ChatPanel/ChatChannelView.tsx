@@ -8,8 +8,7 @@
  */
 
 import React, { useRef, useState } from 'react';
-import { Box, Button, IconButton, Typography, CircularProgress } from '@mui/material';
-import HistoryIcon from '@mui/icons-material/History';
+import { Box, Button, Typography, CircularProgress } from '@mui/material';
 import {
   CommentEditor,
   type CommentDraft,
@@ -17,6 +16,8 @@ import {
 } from '../CommentPanel/CommentEditor';
 import { ChatMessageItem } from './ChatMessageItem';
 import { ChannelHistoryView } from './ChannelHistoryView';
+import { ChatChannelHeader } from './ChatChannelHeader';
+import { useChatChannel } from '../../hooks/useChatChannel';
 import type { ChatMessageResponse, ChatMessagePendingLink } from '../../types/electron';
 
 interface ChatChannelViewProps {
@@ -30,6 +31,13 @@ interface ChatChannelViewProps {
     messageId: string,
     link: Pick<ChatMessagePendingLink, 'itemType' | 'itemId'>
   ) => Promise<void>;
+  onNavigateToNote?: (noteId: string, headingId?: string) => void;
+  onTaskClick?: (taskId: string) => void;
+  // Controlled by App.tsx's shared historyPanelOpen state, triggered via
+  // Tools > View History / Cmd+Opt+H (gh#131 bug fix) - there is no
+  // per-channel history button in this view.
+  showHistoryPanel?: boolean;
+  onHistoryPanelClose?: () => void;
 }
 
 function formatDate(timestamp: number): string {
@@ -44,10 +52,14 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
   onEditMessage,
   onDeleteMessage,
   onRefreshPendingLink,
+  onNavigateToNote,
+  onTaskClick,
+  showHistoryPanel = false,
+  onHistoryPanelClose,
 }) => {
   const [draft, setDraft] = useState<CommentDraft | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const editorRef = useRef<CommentEditorHandle>(null);
+  const { channel, updateChannel } = useChatChannel(channelId);
 
   const hasContent = !!draft && !draft.isEmpty;
 
@@ -61,26 +73,12 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          p: 0.5,
-          borderBottom: 1,
-          borderColor: 'divider',
-        }}
-      >
-        <IconButton
-          data-testid="chat-channel-history-button"
-          size="small"
-          title="Channel history"
-          onClick={() => setHistoryOpen(true)}
-        >
-          <HistoryIcon fontSize="small" />
-        </IconButton>
-      </Box>
-      {historyOpen && (
-        <ChannelHistoryView channelId={channelId} onClose={() => setHistoryOpen(false)} />
+      <ChatChannelHeader channel={channel} onUpdate={updateChannel} />
+      {showHistoryPanel && (
+        <ChannelHistoryView
+          channelId={channelId}
+          onClose={onHistoryPanelClose ?? ((): void => {})}
+        />
       )}
       <Box data-testid="chat-message-list" sx={{ flex: 1, overflowY: 'auto' }}>
         {loading && messages.length === 0 ? (
@@ -101,6 +99,8 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
               onDelete={onDeleteMessage}
               onRefreshPendingLink={onRefreshPendingLink}
               formatDate={formatDate}
+              {...(onNavigateToNote ? { onOpenNote: onNavigateToNote } : {})}
+              {...(onTaskClick ? { onOpenTask: onTaskClick } : {})}
             />
           ))
         )}

@@ -125,6 +125,7 @@ async function syncChatChannelToDb(
     name: metadata.name,
     participantsJson: JSON.stringify(metadata.participants),
     pinnedLinkId: metadata.pinnedLinkId,
+    description: metadata.description,
     deleted: metadata.deleted,
     purged: metadata.purged,
     created: metadata.created,

@@ -39,6 +39,8 @@ interface ChatMessageItemProps {
     link: Pick<ChatMessagePendingLink, 'itemType' | 'itemId'>
   ) => Promise<void>;
   formatDate: (timestamp: number) => string;
+  onOpenNote?: (noteId: string, headingId?: string) => void;
+  onOpenTask?: (taskId: string) => void;
 }
 
 export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
@@ -48,6 +50,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   onDelete,
   onRefreshPendingLink,
   formatDate,
+  onOpenNote,
+  onOpenTask,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<CommentDraft | null>(null);
@@ -189,6 +193,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             contentJson={message.contentJson}
             itemId={channelId}
             itemType="channel"
+            {...(onOpenNote ? { onOpenNote } : {})}
+            {...(onOpenTask ? { onOpenTask } : {})}
           />
           <Box sx={{ display: 'flex', ml: 'auto' }}>
             <IconButton

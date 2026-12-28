@@ -35,6 +35,7 @@ function makeBaseDeps(): Parameters<typeof useMenuHandlers>[0] {
     selectedNoteId: 'note-1',
     selectedNoteSdId: 'sd-1',
     selectedTaskId: null,
+    selectedChannelId: null,
     setSettingsOpen: jest.fn(),
     setSettingsInitialTab: jest.fn(),
     setFeatureFlagsOpen: jest.fn(),
@@ -215,6 +216,32 @@ describe('useMenuHandlers — Tools menu focus guard (GH #72)', () => {
   it('View History: no-ops when the window is not focused', () => {
     jest.spyOn(document, 'hasFocus').mockReturnValue(false);
     const deps = makeBaseDeps();
+    renderHook(() => useMenuHandlers(deps));
+    expect(capturedOnViewHistory).not.toBeNull();
+
+    capturedOnViewHistory?.();
+
+    expect(deps.setHistoryPanelOpen).not.toHaveBeenCalled();
+  });
+
+  it('View History: acts when only a chat channel is selected (gh#131 bug fix: Tools > View History drives channel history, not a per-channel button)', () => {
+    const deps = makeBaseDeps();
+    deps.selectedNoteId = null;
+    deps.selectedTaskId = null;
+    deps.selectedChannelId = 'channel-1';
+    renderHook(() => useMenuHandlers(deps));
+    expect(capturedOnViewHistory).not.toBeNull();
+
+    capturedOnViewHistory?.();
+
+    expect(deps.setHistoryPanelOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('View History: no-ops when no note, task, or channel is selected', () => {
+    const deps = makeBaseDeps();
+    deps.selectedNoteId = null;
+    deps.selectedTaskId = null;
+    deps.selectedChannelId = null;
     renderHook(() => useMenuHandlers(deps));
     expect(capturedOnViewHistory).not.toBeNull();
 

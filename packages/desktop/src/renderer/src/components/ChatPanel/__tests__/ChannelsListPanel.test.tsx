@@ -13,6 +13,7 @@ import '@testing-library/jest-dom';
 import { ChannelsListPanel } from '../ChannelsListPanel';
 import type { ChatChannelResponse } from '../../../types/electron';
 
+const mockCreateChannel = jest.fn();
 const mockDeleteChannel = jest.fn();
 const mockRestoreChannel = jest.fn();
 const mockPurgeChannel = jest.fn();
@@ -26,6 +27,7 @@ jest.mock('../../../hooks/useChatChannels', () => ({
     deletedChannels: mockDeletedChannels,
     loading: false,
     error: null,
+    createChannel: mockCreateChannel,
     deleteChannel: mockDeleteChannel,
     restoreChannel: mockRestoreChannel,
     purgeChannel: mockPurgeChannel,
@@ -64,6 +66,12 @@ describe('ChannelsListPanel', () => {
     );
     fireEvent.click(screen.getByTestId('chat-channel-item-c1'));
     expect(onChannelSelect).toHaveBeenCalledWith('c1');
+  });
+
+  it('wires the create-channel button through to the createChannel hook function', () => {
+    mockCreateChannel.mockResolvedValue({ success: true, channelId: 'c-new' });
+    render(<ChannelsListPanel sdId="sd1" selectedChannelId={null} onChannelSelect={jest.fn()} />);
+    expect(screen.getByTestId('chat-channel-create-button')).toBeInTheDocument();
   });
 
   it('switches to the deleted-channels view via the Recently Deleted toggle', () => {

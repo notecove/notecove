@@ -681,7 +681,7 @@ export const menuApi = {
    * update the "View History" menu label to "View Note History" or
    * "View Task History" accordingly.
    */
-  notifySelectionType: (type: 'note' | 'task' | null): void => {
+  notifySelectionType: (type: 'note' | 'task' | 'channel' | null): void => {
     ipcRenderer.send('menu:notifySelectionType', type);
   },
 };

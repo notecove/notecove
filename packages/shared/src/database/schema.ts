@@ -640,6 +640,7 @@ export interface ChatChannelCache {
   /** JSON-serialized array of participant ids */
   participantsJson: string;
   pinnedLinkId: string | null;
+  description: string | null;
   deleted: boolean;
   purged: boolean;
   created: number;
@@ -780,6 +781,8 @@ export interface OEmbedFetchCache {
  * - v52: Added encrypted and key_id columns to storage_dirs
  * - v53: Added sort_json column to kanban_columns for per-column card sorting
  * - v54: Added content_json (rich comment ProseMirror doc) to comment_threads and comment_replies
+ * - v61: Added chat_channel_read_state table (local-only, per-device unread tracking)
+ * - v62: Added chat_channels.description
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -787,7 +790,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 60;
+export const SCHEMA_VERSION = 62;
 
 /**
  * SQL schema definitions
@@ -2061,6 +2064,24 @@ export const SCHEMA_SQL = {
       message_id    TEXT     PRIMARY KEY,
       delivered_at  INTEGER  NOT NULL,
       FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE
+    );
+  `,
+
+  /**
+   * Local-only read-state cache (v61) of the last message each channel has
+   * been read up to, from this device. Deliberately not synced (no sd_id/
+   * vector_clock) - unread tracking was explicitly scoped to be per-device,
+   * not a profile-wide/cross-device concept (gh#131 unread indicators).
+   * last_read_created defaults to 0 so a channel with no row is "fully
+   * unread" (every message's created timestamp is > 0).
+   * @see gh#131
+   */
+  chatChannelReadState: `
+    CREATE TABLE IF NOT EXISTS chat_channel_read_state (
+      channel_id            TEXT     PRIMARY KEY,
+      last_read_created     INTEGER  NOT NULL DEFAULT 0,
+      last_read_message_id  TEXT,
+      FOREIGN KEY (channel_id) REFERENCES chat_channels(id) ON DELETE CASCADE
     );
   `,
 };

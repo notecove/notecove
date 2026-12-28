@@ -10,6 +10,7 @@ function makeChannel(overrides: Partial<ChatChannelResponse> = {}): ChatChannelR
     name: 'general',
     participants: ['alice'],
     pinnedLinkId: null,
+    description: null,
     deleted: false,
     created: Date.now(),
     modified: Date.now(),
@@ -116,6 +117,79 @@ describe('ChatChannelList', () => {
     fireEvent.click(within(dialog).getByText('Cancel'));
 
     expect(onDeleteChannel).not.toHaveBeenCalled();
+  });
+
+  it('does not render the create-channel button when onCreateChannel is not provided', () => {
+    render(<ChatChannelList channels={[]} selectedChannelId={null} onChannelSelect={jest.fn()} />);
+    expect(screen.queryByTestId('chat-channel-create-button')).not.toBeInTheDocument();
+  });
+
+  it('submitting the create-channel dialog calls onCreateChannel and selects the new channel', async () => {
+    const onChannelSelect = jest.fn();
+    const onCreateChannel = jest
+      .fn()
+      .mockResolvedValue({ success: true, channelId: 'channel-new' });
+    render(
+      <ChatChannelList
+        channels={[]}
+        selectedChannelId={null}
+        onChannelSelect={onChannelSelect}
+        onCreateChannel={onCreateChannel}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('chat-channel-create-button'));
+    const dialog = screen.getByTestId('chat-channel-create-dialog');
+    fireEvent.change(
+      within(dialog).getByTestId('chat-channel-create-name-input').querySelector('input')!,
+      {
+        target: { value: 'project-updates' },
+      }
+    );
+    fireEvent.click(screen.getByTestId('chat-channel-create-submit'));
+
+    await screen.findByTestId('chat-channel-list');
+    expect(onCreateChannel).toHaveBeenCalledWith('project-updates');
+    expect(onChannelSelect).toHaveBeenCalledWith('channel-new');
+  });
+
+  it('shows an error and keeps the dialog open when onCreateChannel fails', async () => {
+    const onCreateChannel = jest.fn().mockResolvedValue({ success: false, error: 'boom' });
+    render(
+      <ChatChannelList
+        channels={[]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+        onCreateChannel={onCreateChannel}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('chat-channel-create-button'));
+    fireEvent.change(screen.getByTestId('chat-channel-create-name-input').querySelector('input')!, {
+      target: { value: 'project-updates' },
+    });
+    fireEvent.click(screen.getByTestId('chat-channel-create-submit'));
+
+    expect(await screen.findByText('boom')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-channel-create-dialog')).toBeInTheDocument();
+  });
+
+  it('cancelling the create-channel dialog does not call onCreateChannel', () => {
+    const onCreateChannel = jest.fn();
+    render(
+      <ChatChannelList
+        channels={[]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+        onCreateChannel={onCreateChannel}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('chat-channel-create-button'));
+    const dialog = screen.getByTestId('chat-channel-create-dialog');
+    fireEvent.click(within(dialog).getByText('Cancel'));
+
+    expect(onCreateChannel).not.toHaveBeenCalled();
   });
 
   it('renders the Recently Deleted toggle when onShowRecentlyDeleted is provided', () => {

@@ -29,6 +29,7 @@ interface MenuHandlerDeps {
   selectedNoteId: string | null;
   selectedNoteSdId: string | null | undefined;
   selectedTaskId: string | null;
+  selectedChannelId: string | null;
   setSettingsOpen: Dispatch<SetStateAction<boolean>>;
   setSettingsInitialTab: Dispatch<SetStateAction<string | undefined>>;
   setFeatureFlagsOpen: Dispatch<SetStateAction<boolean>>;
@@ -66,6 +67,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     selectedNoteId,
     selectedNoteSdId,
     selectedTaskId,
+    selectedChannelId,
     setSettingsOpen,
     setSettingsInitialTab,
     setFeatureFlagsOpen,
@@ -102,6 +104,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
   const selectedNoteIdRef = useRef(selectedNoteId);
   const selectedNoteSdIdRef = useRef(selectedNoteSdId);
   const selectedTaskIdRef = useRef(selectedTaskId);
+  const selectedChannelIdRef = useRef(selectedChannelId);
   const canGoBackRef = useRef(canGoBack);
   const canGoForwardRef = useRef(canGoForward);
   const goBackRef = useRef(goBack);
@@ -127,6 +130,9 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
     selectedTaskIdRef.current = selectedTaskId;
   }, [selectedTaskId]);
   useEffect(() => {
+    selectedChannelIdRef.current = selectedChannelId;
+  }, [selectedChannelId]);
+  useEffect(() => {
     canGoBackRef.current = canGoBack;
   }, [canGoBack]);
   useEffect(() => {
@@ -151,7 +157,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       // Note: Cmd+Y is reserved for redo in the editor
       if (event.key === 'h' && event.altKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        if (selectedNoteId ?? selectedTaskId) {
+        if (selectedNoteId ?? selectedTaskId ?? selectedChannelId) {
           setHistoryPanelOpen((prev) => !prev);
         }
       }
@@ -244,6 +250,7 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
   }, [
     selectedNoteId,
     selectedTaskId,
+    selectedChannelId,
     setSettingsOpen,
     setHistoryPanelOpen,
     setShowLeftSidebar,
@@ -371,13 +378,17 @@ export function useMenuHandlers(deps: MenuHandlerDeps): void {
       }, MENU_CHANNELS.itemInfo)
     );
 
-    // View History (works for both notes and tasks)
+    // View History (works for notes, tasks, and chat channels)
     const cleanupViewHistory = window.electronAPI.menu.onViewHistory(
       guardWindowScoped(() => {
-        if (selectedNoteIdRef.current ?? selectedTaskIdRef.current) {
+        if (
+          selectedNoteIdRef.current ??
+          selectedTaskIdRef.current ??
+          selectedChannelIdRef.current
+        ) {
           setHistoryPanelOpen(true);
         } else {
-          console.log('[Menu] No note or task selected for View History');
+          console.log('[Menu] No note, task, or channel selected for View History');
         }
       }, MENU_CHANNELS.viewHistory)
     );

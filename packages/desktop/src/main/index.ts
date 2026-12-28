@@ -1906,7 +1906,7 @@ void app.whenReady().then(async () => {
 
     // Update "View History" label when the renderer's selection changes between
     // notes and tasks (→ "View Note History" / "View Task History").
-    ipcMain.on('menu:notifySelectionType', (_event, type: 'note' | 'task' | null) => {
+    ipcMain.on('menu:notifySelectionType', (_event, type: 'note' | 'task' | 'channel' | null) => {
       updateViewHistoryMenuLabel(type);
     });
 

@@ -59,9 +59,28 @@ Object.defineProperty(window, 'electronAPI', {
       onRestored: jest.fn(() => () => undefined),
       onDeleted: jest.fn(() => () => undefined),
       onPurged: jest.fn(() => () => undefined),
+      onStateUpdated: jest.fn(() => () => undefined),
     },
     task: {
       resolveSlugPrefix: jest.fn().mockResolvedValue({ type: 'not_found', matches: [] }),
+      search: jest.fn().mockResolvedValue([]),
+      // gh#131: TaskLinkExtension (ported for live chip rendering) fetches task data
+      // on mount and subscribes to live updates for any [[T:id|title]] link it finds.
+      get: jest.fn().mockResolvedValue(null),
+      findByIdPrefix: jest.fn().mockResolvedValue([]),
+      onUpdated: jest.fn(() => () => undefined),
+      onStateChanged: jest.fn(() => () => undefined),
+      onDeleted: jest.fn(() => () => undefined),
+    },
+    // gh#131: InterNoteLink (ported for live chip rendering) resolves note titles
+    // and headings for any [[id|title]] link it finds.
+    note: {
+      getMetadata: jest.fn().mockRejectedValue(new Error('not found')),
+      findByIdPrefix: jest.fn().mockResolvedValue([]),
+    },
+    link: {
+      getHeadingsForNote: jest.fn().mockResolvedValue([]),
+      searchNotesForAutocomplete: jest.fn().mockResolvedValue([]),
     },
   },
   writable: true,
@@ -411,6 +430,58 @@ describe('CommentEditor', () => {
         ref.current!.clear();
       });
       expect(ref.current!.getDraft().isEmpty).toBe(true);
+    });
+  });
+
+  // gh#131: task/note links were previously shown as raw [[T:id|title]] / [[id|title]]
+  // text while composing a chat message - only the read-only RichCommentContent renderer
+  // turned that text into a chip. TaskLinkExtension/InterNoteLink are ported in (with their
+  // own "[[" autocomplete Suggestion plugins disabled, since CommentLinkAutocomplete already
+  // covers that) so the composer decorates them live too.
+  describe('task/note link chips (gh#131)', () => {
+    const TASK_ID = '7zjn42r72k7cgzy589m7jy7f7f';
+    const NOTE_ID = '660e8400-e29b-41d4-a716-446655440001';
+
+    it('renders a [[T:id|title]] link as a task-link chip, not raw text', async () => {
+      const contentJson = JSON.stringify({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: `[[T:${TASK_ID}|Test Task]]` }],
+          },
+        ],
+      });
+      renderEditor({ initialContentJson: contentJson });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      await waitFor(() => {
+        expect(editorEl().querySelector('.task-link')).not.toBeNull();
+      });
+      // Raw markup stays in the DOM (hidden via font-size: 0, not removed - see
+      // TaskLink.ts) so the cursor can still be positioned correctly; it must be
+      // marked hidden rather than shown as plain text alongside the chip.
+      expect(editorEl().querySelector('.task-link-hidden')).not.toBeNull();
+    });
+
+    it('renders a [[id|title]] link as an inter-note-link chip, not raw text', async () => {
+      const contentJson = JSON.stringify({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: `[[${NOTE_ID}|Test Note]]` }],
+          },
+        ],
+      });
+      renderEditor({ initialContentJson: contentJson });
+      await screen.findByRole('textbox', { name: 'Comment' });
+      await waitFor(() => {
+        expect(editorEl().querySelector('.inter-note-link')).not.toBeNull();
+      });
+      // Raw markup stays in the DOM (hidden via font-size: 0, not removed - see
+      // InterNoteLink.ts) so the cursor can still be positioned correctly; it must be
+      // marked hidden rather than shown as plain text alongside the chip.
+      expect(editorEl().querySelector('.inter-note-link-hidden')).not.toBeNull();
     });
   });
 

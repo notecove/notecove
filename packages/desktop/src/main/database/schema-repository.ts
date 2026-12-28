@@ -495,6 +495,16 @@ export class SchemaRepository {
     if (fromVersion < 60) {
       await this.migrateToVersion60();
     }
+
+    // Migration v60 -> v61: Local-only per-device unread read-state for chat channels (gh#131)
+    if (fromVersion < 61) {
+      await this.migrateToVersion61();
+    }
+
+    // Migration v61 -> v62: Add chat_channels.description (gh#131)
+    if (fromVersion < 62) {
+      await this.migrateToVersion62();
+    }
   }
 
   /**
@@ -1751,6 +1761,32 @@ export class SchemaRepository {
     await this.adapter.exec(SCHEMA_SQL.chatMessageDeliveryCache);
 
     await this.recordVersion(60, 'Added chat message delivery gating (gh#131)');
+  }
+
+  /**
+   * Migration v60 -> v61:
+   * - Add the local-only chat_channel_read_state table: per-device unread
+   *   tracking for chat channels (gh#131). Deliberately not synced.
+   */
+  private async migrateToVersion61(): Promise<void> {
+    console.log('[Database] Migrating to v61: Adding chat channel read state');
+
+    await this.adapter.exec(SCHEMA_SQL.chatChannelReadState);
+
+    await this.recordVersion(61, 'Added chat channel read state (gh#131)');
+  }
+
+  /**
+   * Migration v61 -> v62:
+   * - Add chat_channels.description, for user-settable channel descriptions
+   *   (gh#131).
+   */
+  private async migrateToVersion62(): Promise<void> {
+    console.log('[Database] Migrating to v62: Adding chat_channels.description');
+
+    await this.addColumnIfNotExists('chat_channels', 'description', 'TEXT');
+
+    await this.recordVersion(62, 'Added chat_channels.description (gh#131)');
   }
 
   // ===========================================================================

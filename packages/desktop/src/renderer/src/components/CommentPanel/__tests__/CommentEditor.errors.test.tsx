@@ -54,9 +54,28 @@ Object.defineProperty(window, 'electronAPI', {
       onRestored: jest.fn(() => () => undefined),
       onDeleted: jest.fn(() => () => undefined),
       onPurged: jest.fn(() => () => undefined),
+      onStateUpdated: jest.fn(() => () => undefined),
     },
     task: {
       resolveSlugPrefix: jest.fn().mockResolvedValue({ type: 'not_found', matches: [] }),
+      search: jest.fn().mockResolvedValue([]),
+      // gh#131: TaskLinkExtension (ported for live chip rendering) fetches task data
+      // on mount and subscribes to live updates for any [[T:id|title]] link it finds.
+      get: jest.fn().mockResolvedValue(null),
+      findByIdPrefix: jest.fn().mockResolvedValue([]),
+      onUpdated: jest.fn(() => () => undefined),
+      onStateChanged: jest.fn(() => () => undefined),
+      onDeleted: jest.fn(() => () => undefined),
+    },
+    // gh#131: InterNoteLink (ported for live chip rendering) resolves note titles
+    // and headings for any [[id|title]] link it finds.
+    note: {
+      getMetadata: jest.fn().mockRejectedValue(new Error('not found')),
+      findByIdPrefix: jest.fn().mockResolvedValue([]),
+    },
+    link: {
+      getHeadingsForNote: jest.fn().mockResolvedValue([]),
+      searchNotesForAutocomplete: jest.fn().mockResolvedValue([]),
     },
   },
   writable: true,

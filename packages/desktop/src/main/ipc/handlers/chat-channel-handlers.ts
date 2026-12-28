@@ -26,7 +26,7 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import type { HandlerContext } from './types';
 import type { EntityId } from '@notecove/shared';
-import { getShardedPath } from '@notecove/shared';
+import { getShardedPath, generateBase32Id } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import {
   chatMessagePlainText,
@@ -37,6 +37,7 @@ import {
 import {
   resolveEmbeddedLinks,
   channelCacheToResponse,
+  toChannelResponse,
   toMessageResponse,
   parseChatMessageInput,
   encodeChannelMessageCursor,
@@ -59,6 +60,7 @@ function getChatChannelSyncStateRepo(ctx: HandlerContext) {
 export function registerChatChannelHandlers(ctx: HandlerContext): void {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
   const { ipcMain } = require('electron') as typeof import('electron');
+  ipcMain.handle('chatChannel:create', handleCreateChannel(ctx));
   ipcMain.handle('chatChannel:list', handleListChannels(ctx));
   ipcMain.handle('chatChannel:get', handleGetChannel(ctx));
   ipcMain.handle('chatChannel:getMessages', handleGetMessages(ctx));
@@ -68,6 +70,7 @@ export function registerChatChannelHandlers(ctx: HandlerContext): void {
   ipcMain.handle('chatChannel:editMessage', handleEditMessage(ctx));
   ipcMain.handle('chatChannel:deleteMessage', handleDeleteMessage(ctx));
   ipcMain.handle('chatChannel:refreshPendingLink', handleRefreshPendingLink(ctx));
+  ipcMain.handle('chatChannel:update', handleUpdateChannel(ctx));
   ipcMain.handle('chatChannel:delete', handleDeleteChannel(ctx));
   ipcMain.handle('chatChannel:restore', handleRestoreChannel(ctx));
   ipcMain.handle('chatChannel:purge', handlePurgeChannel(ctx));
@@ -80,6 +83,7 @@ export function registerChatChannelHandlers(ctx: HandlerContext): void {
 export function unregisterChatChannelHandlers(): void {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- see import comment above
   const { ipcMain } = require('electron') as typeof import('electron');
+  ipcMain.removeHandler('chatChannel:create');
   ipcMain.removeHandler('chatChannel:list');
   ipcMain.removeHandler('chatChannel:get');
   ipcMain.removeHandler('chatChannel:getMessages');
@@ -89,6 +93,7 @@ export function unregisterChatChannelHandlers(): void {
   ipcMain.removeHandler('chatChannel:editMessage');
   ipcMain.removeHandler('chatChannel:deleteMessage');
   ipcMain.removeHandler('chatChannel:refreshPendingLink');
+  ipcMain.removeHandler('chatChannel:update');
   ipcMain.removeHandler('chatChannel:delete');
   ipcMain.removeHandler('chatChannel:restore');
   ipcMain.removeHandler('chatChannel:purge');
@@ -98,6 +103,80 @@ export function unregisterChatChannelHandlers(): void {
 // =============================================================================
 // Handler Factories
 // =============================================================================
+
+/**
+ * Create a new chat channel (renderer-triggered equivalent of the CLI's
+ * POST /cli/channels route — same generate-id/initialize/upsert/broadcast
+ * sequence as cli-server.ts's channel-creation route).
+ */
+function handleCreateChannel(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    name: string,
+    participants?: string[]
+  ): Promise<{ success: boolean; channelId?: string; channel?: unknown; error?: string }> => {
+    const { crdtManager, broadcastToAll } = ctx;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    if (!sdId || sdId.trim().length === 0) {
+      return { success: false, error: 'sdId is required' };
+    }
+    if (!name || name.trim().length === 0) {
+      return { success: false, error: 'name is required' };
+    }
+
+    try {
+      const channelId = generateBase32Id();
+
+      await crdtManager.loadChannel(channelId, sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          return { success: false, error: 'Failed to load channel document' };
+        }
+
+        channelDoc.initialize({
+          id: channelId,
+          sdId,
+          name,
+          participants: participants ?? [],
+          deleted: false,
+        });
+
+        const metadata = channelDoc.getMetadata();
+        if (!metadata) {
+          return { success: false, error: 'Failed to initialize channel document' };
+        }
+
+        await chatChannelRepo.upsertChannel({
+          id: metadata.id,
+          sdId: metadata.sdId,
+          name: metadata.name,
+          participantsJson: JSON.stringify(metadata.participants),
+          pinnedLinkId: metadata.pinnedLinkId,
+          description: metadata.description,
+          deleted: metadata.deleted,
+          purged: metadata.purged,
+          created: metadata.created,
+          modified: metadata.modified,
+        });
+
+        broadcastToAll('channel.created', { channelId, sdId });
+
+        return {
+          success: true,
+          channelId,
+          channel: toChannelResponse(metadata),
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
 
 function handleListChannels(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, sdId: string) => {
@@ -248,6 +327,14 @@ function handlePostMessage(ctx: HandlerContext) {
             deletedAt: createdMessage.deletedAt ?? null,
             embeddedLinksJson: JSON.stringify(createdMessage.embeddedLinks),
           });
+          if (createdMessage.embeddedLinks.length > 0) {
+            // The composing instance already has full local data for anything
+            // it just linked - never gate "Catching up" on the sender's own
+            // message (gh#131). Receiver-side gating still applies normally
+            // the first time each *other* instance resolves this message,
+            // since their delivery cache has no entry for it yet.
+            await db.getChatMessageDeliveryCacheRepository().markDelivered(messageId, now);
+          }
         }
 
         ctx.broadcastToAll('chatChannel:messageAdded', channelId, messageId);
@@ -607,6 +694,65 @@ function handleRefreshPendingLink(ctx: HandlerContext) {
 }
 
 /**
+ * Update a channel's editable metadata (name and/or description).
+ */
+function handleUpdateChannel(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId,
+    updates: { name?: string; description?: string | null }
+  ): Promise<{ success: boolean; channel?: unknown; error?: string }> => {
+    const { crdtManager, broadcastToAll } = ctx;
+    const chatChannelRepo = getChatChannelRepo(ctx);
+
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      await crdtManager.loadChannel(channelId, channel.sdId);
+      try {
+        const channelDoc = crdtManager.getChannelDoc(channelId);
+        if (!channelDoc) {
+          return { success: false, error: 'Failed to load channel document' };
+        }
+
+        channelDoc.updateMetadata(updates);
+        const metadata = channelDoc.getMetadata();
+        if (!metadata) {
+          return { success: false, error: 'Failed to read channel document' };
+        }
+
+        await chatChannelRepo.upsertChannel({
+          id: metadata.id,
+          sdId: metadata.sdId,
+          name: metadata.name,
+          participantsJson: JSON.stringify(metadata.participants),
+          pinnedLinkId: metadata.pinnedLinkId,
+          description: metadata.description,
+          deleted: metadata.deleted,
+          purged: metadata.purged,
+          created: metadata.created,
+          modified: metadata.modified,
+        });
+
+        broadcastToAll('channel.updated', { channelId, sdId: channel.sdId });
+
+        return {
+          success: true,
+          channel: toChannelResponse(metadata),
+        };
+      } finally {
+        await crdtManager.unloadChannel(channelId);
+      }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+/**
  * Soft-delete an active channel (renderer-triggered equivalent of the CLI's
  * DELETE /cli/channels/:channelId route — same deleteChannel()/upsert/
  * broadcast sequence, duplicated rather than shared since the two layers
@@ -645,6 +791,7 @@ function handleDeleteChannel(ctx: HandlerContext) {
           name: metadata.name,
           participantsJson: JSON.stringify(metadata.participants),
           pinnedLinkId: metadata.pinnedLinkId,
+          description: metadata.description,
           deleted: metadata.deleted,
           purged: metadata.purged,
           created: metadata.created,
@@ -704,6 +851,7 @@ function handleRestoreChannel(ctx: HandlerContext) {
           name: metadata.name,
           participantsJson: JSON.stringify(metadata.participants),
           pinnedLinkId: metadata.pinnedLinkId,
+          description: metadata.description,
           deleted: metadata.deleted,
           purged: metadata.purged,
           created: metadata.created,

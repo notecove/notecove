@@ -1,12 +1,30 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import type { ChatMessageResponse } from '../../../types/electron';
+import type { ChatChannelResponse, ChatMessageResponse } from '../../../types/electron';
 
 jest.mock('../../CommentPanel/CommentEditor', () =>
   jest.requireActual('../../CommentPanel/__tests__/mockCommentEditor')
 );
 
 import { ChatChannelView } from '../ChatChannelView';
+
+function makeChannel(overrides: Partial<ChatChannelResponse> = {}): ChatChannelResponse {
+  return {
+    id: 'channel1',
+    sdId: 'sd-1',
+    name: 'general',
+    participants: [],
+    pinnedLinkId: null,
+    description: null,
+    deleted: false,
+    created: 1000,
+    modified: 1000,
+    ...overrides,
+  };
+}
+
+const mockGetChannel = jest.fn();
+const mockUpdateChannel = jest.fn();
 
 function makeMessage(overrides: Partial<ChatMessageResponse> = {}): ChatMessageResponse {
   return {
@@ -32,8 +50,25 @@ function makeMessage(overrides: Partial<ChatMessageResponse> = {}): ChatMessageR
   };
 }
 
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockGetChannel.mockResolvedValue(makeChannel());
+  mockUpdateChannel.mockResolvedValue({ success: true, channel: makeChannel() });
+  (window as unknown as { electronAPI: unknown }).electronAPI = {
+    chatChannelHistory: {
+      getSessions: jest.fn().mockResolvedValue([]),
+    },
+    chatChannel: {
+      get: mockGetChannel,
+      update: mockUpdateChannel,
+      onUpdated: jest.fn().mockImplementation(() => () => {}),
+      onSyncUpdated: jest.fn().mockImplementation(() => () => {}),
+    },
+  };
+});
+
 describe('ChatChannelView', () => {
-  it('renders the message list with seeded messages', () => {
+  it('renders the message list with seeded messages', async () => {
     render(
       <ChatChannelView
         channelId="channel1"
@@ -45,6 +80,7 @@ describe('ChatChannelView', () => {
         onRefreshPendingLink={jest.fn()}
       />
     );
+    await screen.findByTestId('chat-channel-header');
     expect(screen.getByTestId('chat-message-list')).toBeInTheDocument();
     expect(screen.getAllByTestId('chat-message-item')).toHaveLength(1);
     expect(screen.getByText('Hello world')).toBeInTheDocument();
@@ -64,6 +100,7 @@ describe('ChatChannelView', () => {
       />
     );
 
+    await screen.findByTestId('chat-channel-header');
     const composer = screen.getByTestId('chat-message-composer');
     const textarea = composer.querySelector('textarea') as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: 'New message from the composer' } });
@@ -77,7 +114,7 @@ describe('ChatChannelView', () => {
     });
   });
 
-  it('disables the submit button when the composer is empty', () => {
+  it('disables the submit button when the composer is empty', async () => {
     render(
       <ChatChannelView
         channelId="channel1"
@@ -89,6 +126,193 @@ describe('ChatChannelView', () => {
         onRefreshPendingLink={jest.fn()}
       />
     );
+    await screen.findByTestId('chat-channel-header');
     expect(screen.getByTestId('chat-message-composer-submit')).toBeDisabled();
+  });
+
+  describe('channel history (gh#131 bug fix: Tools > View History, not a per-channel button)', () => {
+    it('does not render a per-channel history button', async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      expect(screen.queryByTestId('chat-channel-history-button')).not.toBeInTheDocument();
+    });
+
+    it('does not render the history overlay when showHistoryPanel is false', async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          showHistoryPanel={false}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      expect(screen.queryByTestId('channel-history-overlay')).not.toBeInTheDocument();
+    });
+
+    it('renders the history overlay when showHistoryPanel is true (driven externally, e.g. Tools > View History)', async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          showHistoryPanel={true}
+          onHistoryPanelClose={jest.fn()}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      expect(screen.getByTestId('channel-history-overlay')).toBeInTheDocument();
+    });
+  });
+
+  describe('channel header (gh#131 bug fix: channel name/description in the header)', () => {
+    it('shows the channel name once loaded', async () => {
+      mockGetChannel.mockResolvedValueOnce(makeChannel({ name: 'project-updates' }));
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+      expect(await screen.findByTestId('chat-channel-name')).toHaveTextContent('project-updates');
+    });
+
+    it('shows an "Add a description" placeholder when the channel has no description', async () => {
+      mockGetChannel.mockResolvedValueOnce(makeChannel({ description: null }));
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+      expect(await screen.findByTestId('chat-channel-description')).toHaveTextContent(
+        'Add a description'
+      );
+    });
+
+    it('shows the existing description when the channel has one', async () => {
+      mockGetChannel.mockResolvedValueOnce(makeChannel({ description: 'For eng project updates' }));
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+      expect(await screen.findByTestId('chat-channel-description')).toHaveTextContent(
+        'For eng project updates'
+      );
+    });
+
+    it('renaming the channel: clicking the name, editing it, and blurring saves the new name', async () => {
+      mockGetChannel.mockResolvedValueOnce(makeChannel({ name: 'general' }));
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+
+      const nameDisplay = await screen.findByTestId('chat-channel-name');
+      fireEvent.click(nameDisplay);
+
+      const nameInput = screen.getByLabelText('Channel name');
+      fireEvent.change(nameInput, { target: { value: 'renamed-channel' } });
+      fireEvent.blur(nameInput);
+
+      await waitFor(() => {
+        expect(mockUpdateChannel).toHaveBeenCalledWith('channel1', { name: 'renamed-channel' });
+      });
+    });
+
+    it('setting a description: clicking the placeholder, typing, and blurring saves it', async () => {
+      mockGetChannel.mockResolvedValueOnce(makeChannel({ description: null }));
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+
+      const descriptionDisplay = await screen.findByTestId('chat-channel-description');
+      fireEvent.click(descriptionDisplay);
+
+      const descriptionInput = screen.getByLabelText('Channel description');
+      fireEvent.change(descriptionInput, { target: { value: 'A channel for updates' } });
+      fireEvent.blur(descriptionInput);
+
+      await waitFor(() => {
+        expect(mockUpdateChannel).toHaveBeenCalledWith('channel1', {
+          description: 'A channel for updates',
+        });
+      });
+    });
+
+    it('does not call update when blurring the name field without changing it', async () => {
+      mockGetChannel.mockResolvedValueOnce(makeChannel({ name: 'general' }));
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+
+      const nameDisplay = await screen.findByTestId('chat-channel-name');
+      fireEvent.click(nameDisplay);
+      const nameInput = screen.getByLabelText('Channel name');
+      fireEvent.blur(nameInput);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('chat-channel-name')).toBeInTheDocument();
+      });
+      expect(mockUpdateChannel).not.toHaveBeenCalled();
+    });
   });
 });

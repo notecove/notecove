@@ -14,6 +14,7 @@ export interface ChatChannelResponse {
   name: string;
   participants: string[];
   pinnedLinkId: string | null;
+  description: string | null;
   deleted: boolean;
   created: number;
   modified: number;

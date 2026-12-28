@@ -219,6 +219,7 @@ export interface ChannelResponseInput {
   name: string;
   participants: string[];
   pinnedLinkId: string | null;
+  description: string | null;
   deleted: boolean;
   created: number;
   modified: number;
@@ -231,6 +232,7 @@ export function toChannelResponse(input: ChannelResponseInput) {
     name: input.name,
     participants: input.participants,
     pinnedLinkId: input.pinnedLinkId,
+    description: input.description,
     deleted: input.deleted,
     created: input.created,
     modified: input.modified,
@@ -244,6 +246,7 @@ export function channelCacheToResponse(cache: ChatChannelCache) {
     name: cache.name,
     participants: JSON.parse(cache.participantsJson) as string[],
     pinnedLinkId: cache.pinnedLinkId,
+    description: cache.description,
     deleted: cache.deleted,
     created: cache.created,
     modified: cache.modified,

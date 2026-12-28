@@ -57,6 +57,8 @@ export interface MockNoteDoc {
 }
 
 export interface MockChannelDoc {
+  initialize?: jest.Mock;
+  updateMetadata?: jest.Mock;
   addMessage?: jest.Mock;
   getMessage?: jest.Mock;
   getMessages?: jest.Mock;
@@ -196,6 +198,7 @@ export interface MockDatabase {
   getNotificationRuleRepository: jest.Mock;
   getChatChannelRepository: jest.Mock;
   getChatChannelSyncStateRepository: jest.Mock;
+  getChatMessageDeliveryCacheRepository: jest.Mock;
   saveSession?: jest.Mock;
   getSessions?: jest.Mock;
   getTotalWordCount?: jest.Mock;
@@ -314,6 +317,8 @@ export function createMockNoteDoc(overrides?: Partial<MockNoteDoc>): MockNoteDoc
  */
 export function createMockChannelDoc(overrides?: Partial<MockChannelDoc>): MockChannelDoc {
   return {
+    initialize: jest.fn(),
+    updateMetadata: jest.fn(),
     addMessage: jest.fn().mockReturnValue('mock-message-id'),
     getMessage: jest.fn().mockReturnValue(null),
     getMessages: jest.fn().mockReturnValue([]),
@@ -436,6 +441,7 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
  * Create a mock Database
  */
 export function createMockDatabase(): MockDatabase {
+  const deliveredMessageIds = new Set<string>();
   const adapter = {
     exec: jest.fn().mockResolvedValue(undefined),
     get: jest.fn().mockResolvedValue(null),
@@ -608,6 +614,19 @@ export function createMockDatabase(): MockDatabase {
       getRepliesForMessage: jest.fn().mockResolvedValue([]),
       upsertReaction: jest.fn().mockResolvedValue(undefined),
       getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    }),
+    getChatMessageDeliveryCacheRepository: jest.fn().mockReturnValue({
+      // Stateful (not a dumb stub): resolveMessageDeliveryStatus marks a
+      // message delivered and then, in the same request, immediately
+      // re-checks isDelivered - a mock that doesn't remember the mark would
+      // make that gating path untestable.
+      isDelivered: jest.fn((messageId: string) =>
+        Promise.resolve(deliveredMessageIds.has(messageId))
+      ),
+      markDelivered: jest.fn((messageId: string) => {
+        deliveredMessageIds.add(messageId);
+        return Promise.resolve(undefined);
+      }),
     }),
   };
 }

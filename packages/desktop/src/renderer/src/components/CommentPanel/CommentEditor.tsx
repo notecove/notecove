@@ -73,6 +73,8 @@ import {
   TicketAutolinkExtension,
   isTicketAutolinkPickerActive,
 } from '../EditorPanel/extensions/TicketAutolink';
+import { TaskLinkExtension } from '../EditorPanel/extensions/TaskLink';
+import { InterNoteLink } from '../EditorPanel/extensions/InterNoteLink';
 import {
   getImageMimeType,
   saveMediaForItem,
@@ -422,6 +424,18 @@ export function CommentEditor({
       // TicketAutolink.ts's addCommands for why that guard can't rely on Yjs state
       // the way the note/task editor's does, since this editor has no Yjs binding.
       TicketAutolinkExtension,
+      // Renders [[T:id|title]] text as a live task-link chip (gh#131) instead of raw
+      // markup while composing. allowUnfurl: false omits this extension's own "[[T:"
+      // Suggestion plugin - CommentLinkAutocomplete (triggered by LINK_TASK_RE above)
+      // already covers that autocomplete, so only the decoration plugin is wanted here.
+      TaskLinkExtension.configure({ allowUnfurl: false }),
+      // Renders [[id|title]] text as a live inter-note-link chip (gh#131) instead of raw
+      // markup while composing. allowSuggestion: false omits this extension's own "[["
+      // Suggestion plugin for the same reason as TaskLinkExtension above. getCurrentNoteId
+      // returns null since the composer has no "current note" concept (same-note heading
+      // links aren't produced by CommentLinkAutocomplete), and onLinkClick/onLinkDoubleClick
+      // are left unset: navigating away mid-composition isn't part of this fix's scope.
+      InterNoteLink.configure({ allowSuggestion: false, getCurrentNoteId: () => null }),
       // Same strikethrough shortcut as the note editor
       Extension.create({
         name: 'commentStrikethroughShortcut',
@@ -847,6 +861,81 @@ export function CommentEditor({
     '& .ProseMirror td, & .ProseMirror th': {
       border: `1px solid ${theme.palette.divider}`,
       padding: '2px 6px',
+    },
+    // Task/note link chip styling (gh#131) - mirrors tipTapEditorStyles.ts so
+    // [[T:id|title]] / [[id|title]] render the same chips here as in the main editor.
+    '& .task-link': {
+      display: 'inline-flex',
+      alignItems: 'center',
+      padding: '2px 8px',
+      borderRadius: '4px',
+      border: '1px solid',
+      borderColor: 'var(--task-state-color, ' + theme.palette.divider + ')',
+      backgroundColor:
+        theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.03)',
+      fontSize: '0.9em',
+      cursor: 'pointer',
+      textDecoration: 'none',
+      color: theme.palette.text.primary,
+      verticalAlign: 'middle',
+      whiteSpace: 'nowrap',
+      maxWidth: '400px',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+    },
+    '& .task-link-loading': { opacity: 0.7, fontStyle: 'italic' },
+    '& .task-link-broken': {
+      borderColor: theme.palette.error.main,
+      color: theme.palette.error.main,
+      backgroundColor:
+        theme.palette.mode === 'dark' ? 'rgba(244, 67, 54, 0.1)' : 'rgba(244, 67, 54, 0.05)',
+      cursor: 'not-allowed',
+    },
+    '& .task-link-hidden, & .inter-note-link-hidden': {
+      fontSize: 0,
+      letterSpacing: 0,
+      lineHeight: 0,
+      color: 'transparent',
+      caretColor: 'transparent',
+    },
+    '& .task-link-near-miss, & .note-link-near-miss': {
+      display: 'inline-flex',
+      alignItems: 'center',
+      padding: '2px 8px',
+      borderRadius: '4px',
+      border: '1px dashed',
+      borderColor: theme.palette.warning.main,
+      backgroundColor:
+        theme.palette.mode === 'dark' ? 'rgba(255, 152, 0, 0.1)' : 'rgba(255, 152, 0, 0.08)',
+      fontSize: '0.9em',
+      cursor: 'pointer',
+      color: theme.palette.warning.dark,
+      verticalAlign: 'middle',
+      whiteSpace: 'nowrap',
+      maxWidth: '400px',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+    },
+    '& .inter-note-link': {
+      color: theme.palette.secondary.main,
+      fontWeight: 500,
+      cursor: 'pointer',
+      textDecoration: 'none',
+      borderBottom: `1px dotted ${theme.palette.secondary.main}`,
+    },
+    '& .inter-note-link-broken': {
+      color: theme.palette.error.main,
+      fontWeight: 500,
+      cursor: 'not-allowed',
+      textDecoration: 'line-through',
+      borderBottom: `1px dotted ${theme.palette.error.main}`,
+    },
+    '& .inter-note-link-heading-broken': {
+      color: theme.palette.warning.dark,
+      fontWeight: 500,
+      cursor: 'pointer',
+      textDecoration: 'none',
+      borderBottom: `1px dashed ${theme.palette.warning.main}`,
     },
     ...(placeholder
       ? {

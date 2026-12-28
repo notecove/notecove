@@ -16,6 +16,7 @@ export interface ChatChannelResponse {
   name: string;
   participants: string[];
   pinnedLinkId: string | null;
+  description: string | null;
   deleted: boolean;
   created: number;
   modified: number;
@@ -75,6 +76,29 @@ export interface ChatAuthorInput {
 }
 
 export const chatChannelApi = {
+  /**
+   * Create a new chat channel in a sync directory
+   * @param sdId Sync directory ID
+   * @param name Channel name
+   * @param participants Optional initial participant list
+   */
+  create: (
+    sdId: string,
+    name: string,
+    participants?: string[]
+  ): Promise<{
+    success: boolean;
+    channelId?: string;
+    channel?: ChatChannelResponse;
+    error?: string;
+  }> =>
+    ipcRenderer.invoke('chatChannel:create', sdId, name, participants) as Promise<{
+      success: boolean;
+      channelId?: string;
+      channel?: ChatChannelResponse;
+      error?: string;
+    }>,
+
   /**
    * List all chat channels for a sync directory
    * @param sdId Sync directory ID
@@ -241,6 +265,21 @@ export const chatChannelApi = {
     }>,
 
   /**
+   * Update a channel's name and/or description
+   * @param channelId Channel ID
+   * @param updates Fields to update
+   */
+  update: (
+    channelId: EntityId,
+    updates: { name?: string; description?: string | null }
+  ): Promise<{ success: boolean; channel?: ChatChannelResponse; error?: string }> =>
+    ipcRenderer.invoke('chatChannel:update', channelId, updates) as Promise<{
+      success: boolean;
+      channel?: ChatChannelResponse;
+      error?: string;
+    }>,
+
+  /**
    * Soft-delete an active channel, moving it to Recently Deleted
    * @param channelId Channel ID
    */
@@ -311,6 +350,18 @@ export const chatChannelApi = {
     ipcRenderer.on('channel.restored', listener);
     return () => {
       ipcRenderer.removeListener('channel.restored', listener);
+    };
+  },
+  onUpdated: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { channelId: EntityId; sdId: string }
+    ): void => {
+      callback(data.channelId, data.sdId);
+    };
+    ipcRenderer.on('channel.updated', listener);
+    return () => {
+      ipcRenderer.removeListener('channel.updated', listener);
     };
   },
   onMessageAdded: (callback: (channelId: EntityId, messageId: string) => void): (() => void) => {

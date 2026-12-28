@@ -12,7 +12,10 @@
  *
  * Channels/messages are seeded over the CLI Unix socket (`POST /cli/channels`,
  * `POST /cli/channels/:id/messages`), mirroring cli-chat-channel-sync.spec.ts,
- * since there is no renderer-reachable "create channel" IPC yet.
+ * to keep this spec focused on message history/composer rendering rather than
+ * channel creation. The "Create channel" UI itself (button + dialog, wired to
+ * the `chatChannel:create` IPC handler) is covered by its own spec:
+ * chat-channel-create-ui.spec.ts.
  *
  * Edited-marker/edit/delete, the history viewer, and channel
  * delete/restore/purge UI are each covered by their own separate spec, not
@@ -129,5 +132,71 @@ test.describe('Chat Channel UI', () => {
       hasText: 'New message from the composer',
     });
     await expect(newMessage).toBeVisible({ timeout: 15000 });
+  });
+
+  test('channel header shows the name, and editing the name or description persists and updates the sidebar (gh#131 bug fix)', async ({
+    launchInstance,
+  }) => {
+    const instanceId = `chat-ui-header-${Date.now()}`;
+    const { window } = await launchInstance({ name: instanceId, timeout: 120000 });
+    const socketPath = getTestSocketPath(instanceId);
+
+    await waitForEditorReady(window, { timeout: 30000 });
+
+    const { sdId, channelId } = await seedChannelWithMessage(
+      window,
+      socketPath,
+      'general',
+      'Hello from the channel'
+    );
+
+    await window.locator(`[data-testid="folder-tree-node-channels:${sdId}"]`).click();
+    await window.locator(`[data-testid="chat-channel-item-${channelId}"]`).click();
+
+    const header = window.locator('[data-testid="chat-channel-header"]');
+    await expect(header).toBeVisible({ timeout: 15000 });
+
+    const nameDisplay = header.locator('[data-testid="chat-channel-name"]');
+    await expect(nameDisplay).toContainText('general');
+
+    const descriptionDisplay = header.locator('[data-testid="chat-channel-description"]');
+    await expect(descriptionDisplay).toContainText('Add a description');
+
+    // Rename the channel via the header's click-to-edit name field.
+    await nameDisplay.click();
+    const nameInput = header.locator('input[aria-label="Channel name"]');
+    await nameInput.fill('renamed-channel');
+    await nameInput.blur();
+
+    await expect(nameDisplay).toContainText('renamed-channel');
+
+    // The sidebar's channel item should pick up the rename too (gh#131 bug
+    // fix: useChatChannels.ts now listens for the local channel.updated
+    // broadcast, not just cross-instance sync updates).
+    const channelItem = window.locator(`[data-testid="chat-channel-item-${channelId}"]`);
+    await expect(channelItem).toContainText('renamed-channel', { timeout: 15000 });
+
+    // Set a description via the header's click-to-edit description field.
+    await descriptionDisplay.click();
+    const descriptionInput = header.locator('input[aria-label="Channel description"]');
+    await descriptionInput.fill('A channel for general discussion');
+    await descriptionInput.blur();
+
+    await expect(descriptionDisplay).toContainText('A channel for general discussion');
+
+    // Reload the window and confirm both edits persisted.
+    await window.reload();
+    await waitForEditorReady(window, { timeout: 30000 });
+    await window.locator(`[data-testid="folder-tree-node-channels:${sdId}"]`).click();
+    await window.locator(`[data-testid="chat-channel-item-${channelId}"]`).click();
+
+    const headerAfterReload = window.locator('[data-testid="chat-channel-header"]');
+    await expect(headerAfterReload.locator('[data-testid="chat-channel-name"]')).toContainText(
+      'renamed-channel',
+      { timeout: 15000 }
+    );
+    await expect(
+      headerAfterReload.locator('[data-testid="chat-channel-description"]')
+    ).toContainText('A channel for general discussion');
   });
 });

@@ -69,6 +69,7 @@ describe('ChannelDoc', () => {
       expect(meta.name).toBe('general');
       expect(meta.participants).toEqual(['user-1', 'user-2']);
       expect(meta.pinnedLinkId).toBeNull();
+      expect(meta.description).toBeNull();
       expect(meta.purged).toBe(false);
       expect(meta.created).toBeGreaterThanOrEqual(before);
       expect(meta.created).toBeLessThanOrEqual(after);
@@ -81,6 +82,12 @@ describe('ChannelDoc', () => {
       expect(doc.getMetadata()?.pinnedLinkId).toBe('note-xyz');
     });
 
+    it('should support an optional description', () => {
+      const doc = new ChannelDoc(testId);
+      doc.initialize(makeInput({ description: 'Where we talk' }));
+      expect(doc.getMetadata()?.description).toBe('Where we talk');
+    });
+
     it('should update metadata fields', () => {
       const doc = new ChannelDoc(testId);
       doc.initialize(makeInput());
@@ -90,6 +97,17 @@ describe('ChannelDoc', () => {
       const meta = doc.getMetadata() as ChannelMetadata;
       expect(meta.name).toBe('renamed');
       expect(meta.participants).toEqual(['user-1', 'user-2', 'user-3']);
+    });
+
+    it('should update the description field', () => {
+      const doc = new ChannelDoc(testId);
+      doc.initialize(makeInput());
+
+      doc.updateMetadata({ description: 'Where we talk' });
+      expect(doc.getMetadata()?.description).toBe('Where we talk');
+
+      doc.updateMetadata({ description: null });
+      expect(doc.getMetadata()?.description).toBeNull();
     });
 
     it('should report hasMetadata() false before initialize and true after', () => {

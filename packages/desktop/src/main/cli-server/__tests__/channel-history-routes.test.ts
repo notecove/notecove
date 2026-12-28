@@ -109,6 +109,7 @@ describe('Channel history CLI server routes', () => {
       name: 'Test Channel',
       participantsJson: '[]',
       pinnedLinkId: null,
+      description: null,
       deleted: false,
       purged: false,
       created: now,

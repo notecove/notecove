@@ -168,11 +168,12 @@ async function checkForUpdatesWithDialog(service: AutoUpdateService): Promise<vo
  * Update the "View History" menu item label based on the currently selected
  * item type in the renderer. Called via IPC when the renderer's selection changes.
  *
- *   'note' → "View Note History"
- *   'task' → "View Task History"
- *   null   → "View History" (nothing selected)
+ *   'note'    → "View Note History"
+ *   'task'    → "View Task History"
+ *   'channel' → "View Channel History"
+ *   null      → "View History" (nothing selected)
  */
-export function updateViewHistoryMenuLabel(type: 'note' | 'task' | null): void {
+export function updateViewHistoryMenuLabel(type: 'note' | 'task' | 'channel' | null): void {
   const menu = Menu.getApplicationMenu();
   const item = menu?.getMenuItemById('view-history');
   if (item) {
@@ -181,7 +182,9 @@ export function updateViewHistoryMenuLabel(type: 'note' | 'task' | null): void {
         ? 'View Task History'
         : type === 'note'
           ? 'View Note History'
-          : 'View History';
+          : type === 'channel'
+            ? 'View Channel History'
+            : 'View History';
   }
 }
 

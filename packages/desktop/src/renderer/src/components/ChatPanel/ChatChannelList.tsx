@@ -9,7 +9,7 @@
  * ([[T:h7yyar9jnejy9gcd2qz32c3n25]]).
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -23,8 +23,10 @@ import {
   ListItemButton,
   ListItemSecondaryAction,
   ListItemText,
+  TextField,
   Typography,
 } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
 import type { ChatChannelResponse } from '../../types/electron';
 
@@ -32,6 +34,9 @@ interface ChatChannelListProps {
   channels: ChatChannelResponse[];
   selectedChannelId: string | null;
   onChannelSelect: (channelId: string) => void;
+  onCreateChannel?: (
+    name: string
+  ) => Promise<{ success: boolean; channelId?: string; error?: string }>;
   onDeleteChannel?: (channelId: string) => void;
   onShowRecentlyDeleted?: () => void;
 }
@@ -40,10 +45,23 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
   channels,
   selectedChannelId,
   onChannelSelect,
+  onCreateChannel,
   onDeleteChannel,
   onShowRecentlyDeleted,
 }) => {
   const [deleteTarget, setDeleteTarget] = useState<ChatChannelResponse | null>(null);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [newChannelName, setNewChannelName] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
+  const channelNameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!createDialogOpen) return;
+    const timer = setTimeout(() => {
+      channelNameInputRef.current?.focus();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [createDialogOpen]);
 
   const handleConfirmDelete = (): void => {
     if (deleteTarget) {
@@ -52,14 +70,50 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
     setDeleteTarget(null);
   };
 
+  const handleCreateClick = (): void => {
+    setCreateDialogOpen(true);
+    setNewChannelName('');
+    setCreateError(null);
+  };
+
+  const handleCreateCancel = (): void => {
+    setCreateDialogOpen(false);
+    setNewChannelName('');
+    setCreateError(null);
+  };
+
+  const handleCreateConfirm = async (): Promise<void> => {
+    if (!onCreateChannel || !newChannelName.trim()) return;
+    setCreateError(null);
+    const result = await onCreateChannel(newChannelName.trim());
+    if (result.success) {
+      setCreateDialogOpen(false);
+      setNewChannelName('');
+      if (result.channelId) {
+        onChannelSelect(result.channelId);
+      }
+    } else {
+      setCreateError(result.error ?? 'Failed to create channel');
+    }
+  };
+
   return (
     <>
-      <Typography
-        variant="overline"
-        sx={{ px: 1, pt: 0.5, display: 'block', color: 'text.secondary' }}
-      >
-        Channels
-      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', pr: 0.5 }}>
+        <Typography variant="overline" sx={{ px: 1, pt: 0.5, flex: 1, color: 'text.secondary' }}>
+          Channels
+        </Typography>
+        {onCreateChannel && (
+          <IconButton
+            size="small"
+            data-testid="chat-channel-create-button"
+            onClick={handleCreateClick}
+            title="Create channel"
+          >
+            <AddIcon fontSize="small" />
+          </IconButton>
+        )}
+      </Box>
       {channels.length === 0 && (
         <Typography variant="body2" sx={{ px: 1, pb: 0.5, color: 'text.secondary' }}>
           No channels yet
@@ -115,6 +169,46 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
           <Button onClick={() => setDeleteTarget(null)}>Cancel</Button>
           <Button onClick={handleConfirmDelete} color="error">
             Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        open={createDialogOpen}
+        onClose={handleCreateCancel}
+        maxWidth="xs"
+        fullWidth
+        data-testid="chat-channel-create-dialog"
+      >
+        <DialogTitle>Create New Channel</DialogTitle>
+        <DialogContent>
+          <TextField
+            inputRef={channelNameInputRef}
+            margin="dense"
+            label="Channel Name"
+            fullWidth
+            variant="outlined"
+            value={newChannelName}
+            onChange={(e) => setNewChannelName(e.target.value)}
+            error={createError !== null}
+            helperText={createError ?? undefined}
+            data-testid="chat-channel-create-name-input"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleCreateConfirm();
+              }
+            }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCreateCancel}>Cancel</Button>
+          <Button
+            onClick={() => void handleCreateConfirm()}
+            variant="contained"
+            disabled={!newChannelName.trim()}
+            data-testid="chat-channel-create-submit"
+          >
+            Create
           </Button>
         </DialogActions>
       </Dialog>

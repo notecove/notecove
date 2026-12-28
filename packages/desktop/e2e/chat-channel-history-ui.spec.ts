@@ -2,14 +2,13 @@
  * E2E tests for the Chat Channel History Viewer UI (gh#131 Phase 4,
  * [[T:n97vhr1x29jyfz665g0y9yfwy4]] / [[T:hc3h1fjfekw7xtsg5x30ys3ean]]).
  *
- * RED test: no channel history UI exists in the renderer yet — only the
- * CLI/REST backend (`channel history list|diff|tag`,
- * `GET /cli/channels/:id/history/*`) exists so far. This spec defines the
- * UI contract the paired implementation task ("Build channel history
- * viewer UI") must satisfy, modeled on history-fullwindow.spec.ts's
- * note/task history overlay but scoped to channels:
+ * Modeled on history-fullwindow.spec.ts's note/task history overlay but
+ * scoped to channels:
  *
- * - An entry point button on the channel view that opens a history overlay
+ * - Tools > View History (Cmd+Opt+H) opens the history overlay for the
+ *   selected channel — there is no per-channel history button in the
+ *   channel view itself (gh#131 bug fix: the button was removed in favor
+ *   of the same Tools > View History entry point notes/tasks use)
  * - A session list + detail pane showing a transcript preview
  * - A diff view comparing two points within the channel's history
  * - Revision tag create
@@ -70,9 +69,11 @@ async function seedChannelWithTwoMessages(
 async function openChannelHistory(window: Page, channelId: string): Promise<void> {
   await window.locator(`[data-testid="chat-channel-item-${channelId}"]`).click();
 
-  const historyBtn = window.locator('[data-testid="chat-channel-history-button"]');
-  await expect(historyBtn).toBeVisible({ timeout: 15000 });
-  await historyBtn.click();
+  // Channel history is opened via Tools > View History (Cmd+Opt+H), the
+  // same entry point used for notes/tasks — there is no per-channel history
+  // button in the channel view (gh#131 bug fix).
+  await window.locator('[data-testid="chat-message-composer"]').waitFor({ timeout: 15000 });
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+h' : 'Control+Alt+h');
 
   await expect(window.locator('[data-testid="channel-history-overlay"]')).toBeVisible({
     timeout: 10000,

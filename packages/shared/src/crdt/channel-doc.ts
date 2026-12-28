@@ -22,6 +22,7 @@ export interface ChannelMetadata {
   name: string;
   participants: string[];
   pinnedLinkId: string | null;
+  description: string | null;
   deleted: boolean;
   purged: boolean;
   created: number;
@@ -30,13 +31,14 @@ export interface ChannelMetadata {
 
 export type CreateChannelInput = Omit<
   ChannelMetadata,
-  'pinnedLinkId' | 'purged' | 'created' | 'modified'
+  'pinnedLinkId' | 'description' | 'purged' | 'created' | 'modified'
 > & {
   pinnedLinkId?: string | null;
+  description?: string | null;
 };
 
 export type UpdateChannelInput = Partial<
-  Pick<ChannelMetadata, 'name' | 'participants' | 'pinnedLinkId'>
+  Pick<ChannelMetadata, 'name' | 'participants' | 'pinnedLinkId' | 'description'>
 >;
 
 export interface ChannelMessage {
@@ -153,6 +155,7 @@ export class ChannelDoc {
       this.metadata.set('name', input.name);
       this.metadata.set('participants', JSON.stringify(input.participants));
       this.metadata.set('pinnedLinkId', input.pinnedLinkId ?? null);
+      this.metadata.set('description', input.description ?? null);
       this.metadata.set('deleted', false);
       this.metadata.set('purged', false);
       this.metadata.set('created', now);
@@ -166,6 +169,7 @@ export class ChannelDoc {
       if (fields.participants !== undefined)
         this.metadata.set('participants', JSON.stringify(fields.participants));
       if (fields.pinnedLinkId !== undefined) this.metadata.set('pinnedLinkId', fields.pinnedLinkId);
+      if (fields.description !== undefined) this.metadata.set('description', fields.description);
       this.metadata.set('modified', Date.now());
     }, 'user');
   }
@@ -219,6 +223,7 @@ export class ChannelDoc {
       name: this.metadata.get('name') as string,
       participants: participantsRaw ? (JSON.parse(participantsRaw) as string[]) : [],
       pinnedLinkId: (this.metadata.get('pinnedLinkId') as string | null) ?? null,
+      description: (this.metadata.get('description') as string | null) ?? null,
       deleted: (this.metadata.get('deleted') as boolean) ?? false,
       purged: (this.metadata.get('purged') as boolean) ?? false,
       created: this.metadata.get('created') as number,

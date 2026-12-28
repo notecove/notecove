@@ -70,7 +70,7 @@ jest.mock('../window-show-tracking', () => ({
 }));
 
 import { BrowserWindow, Menu } from 'electron';
-import { createMenu } from '../menu';
+import { createMenu, updateViewHistoryMenuLabel } from '../menu';
 import type { MenuDependencies } from '../menu';
 import { switchToTabPosition } from '../tabs/tab-switcher';
 import { registerWindow, noteWindowFocused } from '../window-list';
@@ -816,5 +816,36 @@ describe('View menu — Always Show Tab Bar (gh#91)', () => {
       (item.click as (menuItem: { checked: boolean }) => void)({ checked: true })
     ).not.toThrow();
     await flushMicrotasks();
+  });
+});
+
+describe('updateViewHistoryMenuLabel (gh#131 bug fix: channel selection relabels View History)', () => {
+  let mockItem: { label: string };
+
+  beforeEach(() => {
+    mockItem = { label: 'View History' };
+    (Menu.getApplicationMenu as jest.Mock).mockReturnValue({
+      getMenuItemById: jest.fn(() => mockItem),
+    });
+  });
+
+  it('labels it "View Note History" for a note', () => {
+    updateViewHistoryMenuLabel('note');
+    expect(mockItem.label).toBe('View Note History');
+  });
+
+  it('labels it "View Task History" for a task', () => {
+    updateViewHistoryMenuLabel('task');
+    expect(mockItem.label).toBe('View Task History');
+  });
+
+  it('labels it "View Channel History" for a chat channel', () => {
+    updateViewHistoryMenuLabel('channel');
+    expect(mockItem.label).toBe('View Channel History');
+  });
+
+  it('labels it "View History" when nothing is selected', () => {
+    updateViewHistoryMenuLabel(null);
+    expect(mockItem.label).toBe('View History');
   });
 });

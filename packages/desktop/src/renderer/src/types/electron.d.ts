@@ -793,7 +793,7 @@ declare global {
         /** Enable or disable a named menu item by its id in the menu template. */
         setEnabled: (id: string, enabled: boolean) => void;
         /** Notify main process of selected item type to update "View History" label. */
-        notifySelectionType: (type: 'note' | 'task' | null) => void;
+        notifySelectionType: (type: 'note' | 'task' | 'channel' | null) => void;
       };
 
       tools: {
@@ -1550,6 +1550,16 @@ declare global {
       };
 
       chatChannel: {
+        create: (
+          sdId: string,
+          name: string,
+          participants?: string[]
+        ) => Promise<{
+          success: boolean;
+          channelId?: string;
+          channel?: ChatChannelResponse;
+          error?: string;
+        }>;
         list: (sdId: string) => Promise<ChatChannelResponse[]>;
         listDeleted: (sdId: string) => Promise<ChatChannelResponse[]>;
         get: (channelId: string) => Promise<ChatChannelResponse | null>;
@@ -1612,6 +1622,10 @@ declare global {
           message?: ChatMessageResponse;
           error?: string;
         }>;
+        update: (
+          channelId: string,
+          updates: { name?: string; description?: string | null }
+        ) => Promise<{ success: boolean; channel?: ChatChannelResponse; error?: string }>;
         delete: (
           channelId: string
         ) => Promise<{ success: boolean; channel?: ChatChannelResponse; error?: string }>;
@@ -1622,6 +1636,7 @@ declare global {
         onCreated: (callback: (channelId: string, sdId: string) => void) => () => void;
         onDeleted: (callback: (channelId: string, sdId: string) => void) => () => void;
         onRestored: (callback: (channelId: string, sdId: string) => void) => () => void;
+        onUpdated: (callback: (channelId: string, sdId: string) => void) => () => void;
         onMessageAdded: (callback: (channelId: string, messageId: string) => void) => () => void;
         onReplyAdded: (
           callback: (channelId: string, messageId: string, replyId: string) => void

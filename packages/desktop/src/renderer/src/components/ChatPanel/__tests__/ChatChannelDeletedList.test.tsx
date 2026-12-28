@@ -10,6 +10,7 @@ function makeChannel(overrides: Partial<ChatChannelResponse> = {}): ChatChannelR
     name: 'general',
     participants: ['alice'],
     pinnedLinkId: null,
+    description: null,
     deleted: true,
     created: Date.now(),
     modified: Date.now(),

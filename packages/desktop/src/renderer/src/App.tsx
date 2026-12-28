@@ -315,6 +315,7 @@ function App(): React.ReactElement | null {
     selectedNoteId,
     selectedNoteSdId,
     selectedTaskId,
+    selectedChannelId,
     setSettingsOpen,
     setSettingsInitialTab,
     setFeatureFlagsOpen,
@@ -370,11 +371,18 @@ function App(): React.ReactElement | null {
   }, [handleFolderSelect]);
 
   // Keep the "View History" menu label in sync with the current selection type
-  // so it reads "View Note History" or "View Task History" as appropriate.
+  // so it reads "View Note History", "View Task History", or "View Channel
+  // History" as appropriate.
   useEffect(() => {
-    const type = selectedTaskId ? 'task' : selectedNoteId ? 'note' : null;
+    const type = selectedTaskId
+      ? 'task'
+      : selectedNoteId
+        ? 'note'
+        : selectedChannelId
+          ? 'channel'
+          : null;
     window.electronAPI.menu.notifySelectionType(type);
-  }, [selectedNoteId, selectedTaskId]);
+  }, [selectedNoteId, selectedTaskId, selectedChannelId]);
 
   // Report task selection to window state for session restoration.
   // (Note selection is reported separately by EditorPanel via useEditorStateRestoration.)
@@ -1202,6 +1210,12 @@ function App(): React.ReactElement | null {
                             onEditMessage={editChatMessage}
                             onDeleteMessage={deleteChatMessage}
                             onRefreshPendingLink={refreshChatPendingLink}
+                            onNavigateToNote={handleNavigateToNote}
+                            onTaskClick={handleTaskSelect}
+                            showHistoryPanel={historyPanelOpen}
+                            onHistoryPanelClose={() => {
+                              setHistoryPanelOpen(false);
+                            }}
                           />
                         ) : selectedTaskId ? (
                           <TaskDetailPanel

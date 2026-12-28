@@ -75,6 +75,13 @@ export function useChatChannels(sdId: string | null | undefined) {
         if (isActive && updatedSdId === sdId) void load();
       }
     );
+    // A rename/description edit through this instance's own chatChannel:update
+    // handler broadcasts channel.updated (not chatChannel.updated, which is
+    // sync-only) — without this, renaming a channel wouldn't refresh its
+    // name in this list until something else happened to trigger a reload.
+    const cleanupUpdated = window.electronAPI.chatChannel.onUpdated((_channelId, updatedSdId) => {
+      if (isActive && updatedSdId === sdId) void load();
+    });
 
     return () => {
       isActive = false;
@@ -83,9 +90,16 @@ export function useChatChannels(sdId: string | null | undefined) {
       cleanupRestored();
       cleanupPermanentDeleted();
       cleanupSyncUpdated();
+      cleanupUpdated();
     };
   }, [sdId]);
 
+  const createChannel = (name: string, participants?: string[]) => {
+    if (!sdId) {
+      return Promise.resolve({ success: false, error: 'No active storage directory' });
+    }
+    return window.electronAPI.chatChannel.create(sdId, name, participants);
+  };
   const deleteChannel = (channelId: string) => window.electronAPI.chatChannel.delete(channelId);
   const restoreChannel = (channelId: string) => window.electronAPI.chatChannel.restore(channelId);
   const purgeChannel = (channelId: string) => window.electronAPI.chatChannel.purge(channelId);
@@ -95,6 +109,7 @@ export function useChatChannels(sdId: string | null | undefined) {
     deletedChannels,
     loading,
     error,
+    createChannel,
     deleteChannel,
     restoreChannel,
     purgeChannel,
