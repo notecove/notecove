@@ -11,6 +11,7 @@ import type { ChatChannelResponse } from '../types/electron';
 export function useChatChannels(sdId: string | null | undefined) {
   const [channels, setChannels] = useState<ChatChannelResponse[]>([]);
   const [deletedChannels, setDeletedChannels] = useState<ChatChannelResponse[]>([]);
+  const [unreadChannelIds, setUnreadChannelIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
@@ -29,13 +30,15 @@ export function useChatChannels(sdId: string | null | undefined) {
       setLoading(true);
       setError(null);
       try {
-        const [active, deleted] = await Promise.all([
+        const [active, deleted, unread] = await Promise.all([
           window.electronAPI.chatChannel.list(sdId),
           window.electronAPI.chatChannel.listDeleted(sdId),
+          window.electronAPI.chatChannel.getUnreadChannelIds(sdId),
         ]);
         if (isActive) {
           setChannels([...active].sort((a, b) => a.name.localeCompare(b.name)));
           setDeletedChannels([...deleted].sort((a, b) => a.name.localeCompare(b.name)));
+          setUnreadChannelIds(new Set(unread));
         }
       } catch (err) {
         console.error('[useChatChannels] Failed to load chat channels:', err);
@@ -82,6 +85,18 @@ export function useChatChannels(sdId: string | null | undefined) {
     const cleanupUpdated = window.electronAPI.chatChannel.onUpdated((_channelId, updatedSdId) => {
       if (isActive && updatedSdId === sdId) void load();
     });
+    // A message posted from another window of this app, into a channel this
+    // one isn't currently viewing, must still light up that channel's
+    // unread dot here (gh#131 unread indicators).
+    const cleanupMessageAdded = window.electronAPI.chatChannel.onMessageAdded(() => {
+      if (isActive) void load();
+    });
+    // Another window marking a channel read (e.g. by opening it) must clear
+    // that channel's dot here too - read-state is local-only/per-device,
+    // not per-window (gh#131 unread indicators).
+    const cleanupReadStateChanged = window.electronAPI.chatChannel.onReadStateChanged(() => {
+      if (isActive) void load();
+    });
 
     return () => {
       isActive = false;
@@ -91,6 +106,8 @@ export function useChatChannels(sdId: string | null | undefined) {
       cleanupPermanentDeleted();
       cleanupSyncUpdated();
       cleanupUpdated();
+      cleanupMessageAdded();
+      cleanupReadStateChanged();
     };
   }, [sdId]);
 
@@ -107,6 +124,7 @@ export function useChatChannels(sdId: string | null | undefined) {
   return {
     channels,
     deletedChannels,
+    unreadChannelIds,
     loading,
     error,
     createChannel,

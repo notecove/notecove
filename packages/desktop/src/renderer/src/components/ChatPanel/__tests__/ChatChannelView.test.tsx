@@ -27,16 +27,17 @@ const mockGetChannel = jest.fn();
 const mockUpdateChannel = jest.fn();
 
 function makeMessage(overrides: Partial<ChatMessageResponse> = {}): ChatMessageResponse {
+  const text = overrides.content ?? 'Hello world';
   return {
     id: 'msg1',
     channelId: 'channel1',
     authorId: 'alice',
     authorName: 'Alice',
     authorHandle: '@alice',
-    content: 'Hello world',
+    content: text,
     contentJson: JSON.stringify({
       type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello world' }] }],
+      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
     }),
     created: Date.now(),
     modified: Date.now(),
@@ -313,6 +314,74 @@ describe('ChatChannelView', () => {
         expect(screen.getByTestId('chat-channel-name')).toBeInTheDocument();
       });
       expect(mockUpdateChannel).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('"new messages" divider (gh#131 unread indicators)', () => {
+    it('renders the divider immediately above the first message newer than unreadDividerBoundary', async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[
+            makeMessage({ id: 'm1', created: 1000, content: 'old' }),
+            makeMessage({ id: 'm2', created: 2000, content: 'new1' }),
+            makeMessage({ id: 'm3', created: 3000, content: 'new2' }),
+          ]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          unreadDividerBoundary={1000}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      const list = screen.getByTestId('chat-message-list');
+      const children = Array.from(
+        list.querySelectorAll(
+          '[data-testid="chat-unread-divider"], [data-testid="chat-message-item"]'
+        )
+      );
+      const dividerIndex = children.findIndex(
+        (el) => el.getAttribute('data-testid') === 'chat-unread-divider'
+      );
+      const firstNewIndex = children.findIndex((el) => el.textContent?.includes('new1'));
+      expect(dividerIndex).toBeGreaterThan(-1);
+      expect(dividerIndex).toBe(firstNewIndex - 1);
+    });
+
+    it('does not render a divider when unreadDividerBoundary is null (first-ever open)', async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[makeMessage({ id: 'm1', created: 1000 })]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          unreadDividerBoundary={null}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      expect(screen.queryByTestId('chat-unread-divider')).not.toBeInTheDocument();
+    });
+
+    it('does not render a divider when no message is newer than the boundary', async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[makeMessage({ id: 'm1', created: 1000 })]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          unreadDividerBoundary={5000}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      expect(screen.queryByTestId('chat-unread-divider')).not.toBeInTheDocument();
     });
   });
 });

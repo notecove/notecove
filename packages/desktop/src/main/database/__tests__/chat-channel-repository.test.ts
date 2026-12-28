@@ -326,6 +326,23 @@ describe('ChatChannelRepository', () => {
         'channel-1',
       ]);
     });
+
+    it('getLatestMessageTimestamps maps each channel id to its max created timestamp', async () => {
+      adapter.all.mockResolvedValueOnce([
+        { channel_id: 'channel-1', created: 5000 },
+        { channel_id: 'channel-2', created: 7000 },
+      ]);
+
+      const result = await repo.getLatestMessageTimestamps();
+
+      expect(adapter.all).toHaveBeenCalledWith(expect.stringContaining('GROUP BY channel_id'));
+      expect(result).toEqual(
+        new Map([
+          ['channel-1', 5000],
+          ['channel-2', 7000],
+        ])
+      );
+    });
   });
 
   describe('Reply operations', () => {

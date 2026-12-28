@@ -253,6 +253,33 @@ export function channelCacheToResponse(cache: ChatChannelCache) {
   });
 }
 
+/**
+ * Which of the given channel ids have at least one message newer than this
+ * device's local read-state for that channel (gh#131 unread indicators). A
+ * channel with no messages at all is never unread. Desktop-IPC-only concern
+ * (drives the sidebar's unread dot) but kept here, alongside the rest of the
+ * channel/message response shaping, for the same testability this module's
+ * other helpers get.
+ */
+export async function getUnreadChannelIds(
+  database: SqliteDatabase,
+  channelIds: string[]
+): Promise<Set<string>> {
+  const latestByChannel = await database.getChatChannelRepository().getLatestMessageTimestamps();
+  const readStateRepo = database.getChatChannelReadStateRepository();
+
+  const unread = new Set<string>();
+  for (const channelId of channelIds) {
+    const latestCreated = latestByChannel.get(channelId);
+    if (latestCreated === undefined) continue;
+    const { lastReadCreated } = await readStateRepo.getReadState(channelId);
+    if (latestCreated > lastReadCreated) {
+      unread.add(channelId);
+    }
+  }
+  return unread;
+}
+
 export interface MessageResponseInput {
   id: string;
   channelId: string;

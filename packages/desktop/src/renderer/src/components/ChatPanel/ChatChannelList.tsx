@@ -39,6 +39,7 @@ interface ChatChannelListProps {
   ) => Promise<{ success: boolean; channelId?: string; error?: string }>;
   onDeleteChannel?: (channelId: string) => void;
   onShowRecentlyDeleted?: () => void;
+  unreadChannelIds?: Set<string>;
 }
 
 export const ChatChannelList: React.FC<ChatChannelListProps> = ({
@@ -48,6 +49,7 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
   onCreateChannel,
   onDeleteChannel,
   onShowRecentlyDeleted,
+  unreadChannelIds,
 }) => {
   const [deleteTarget, setDeleteTarget] = useState<ChatChannelResponse | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -128,6 +130,19 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
             onClick={() => onChannelSelect(channel.id)}
           >
             <ListItemText primary={`# ${channel.name}`} />
+            {unreadChannelIds?.has(channel.id) && (
+              <Box
+                data-testid={`chat-channel-unread-dot-${channel.id}`}
+                sx={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  bgcolor: 'error.main',
+                  flexShrink: 0,
+                  mr: onDeleteChannel ? 4 : 1,
+                }}
+              />
+            )}
             {onDeleteChannel && (
               <ListItemSecondaryAction>
                 <IconButton

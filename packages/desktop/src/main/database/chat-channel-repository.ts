@@ -200,6 +200,19 @@ export class ChatChannelRepository {
     return rows.map((row) => this.mapMessageRow(row));
   }
 
+  /**
+   * Latest message timestamp per channel, across all channels in the cache
+   * (not scoped to one SD - callers filter down to the channel ids they
+   * care about). Used to compute unread status without an N+1 query per
+   * channel in a channel list (gh#131 unread indicators).
+   */
+  async getLatestMessageTimestamps(): Promise<Map<EntityId, number>> {
+    const rows = await this.adapter.all<{ channel_id: EntityId; created: number }>(
+      'SELECT channel_id, MAX(created) as created FROM chat_messages GROUP BY channel_id'
+    );
+    return new Map(rows.map((row) => [row.channel_id, row.created]));
+  }
+
   async deleteMessage(messageId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM chat_messages WHERE id = ?', [messageId]);
   }

@@ -225,6 +225,77 @@ describe('Chat Channel IPC Handlers', () => {
     });
   });
 
+  describe('chatChannel:getReadState / markChannelRead / getUnreadChannelIds (gh#131 unread indicators)', () => {
+    it('getReadState returns the fully-unread default for a channel never marked read', async () => {
+      const result = await invokeHandler<{
+        lastReadCreated: number;
+        lastReadMessageId: string | null;
+      }>('chatChannel:getReadState', mockEvent, 'channel-1');
+
+      expect(result).toEqual({ lastReadCreated: 0, lastReadMessageId: null });
+    });
+
+    it('markChannelRead marks the channel read up to its current latest message', async () => {
+      mocks.database.getChatChannelRepository().getMessagesForChannel.mockResolvedValue([
+        { id: 'message-1', created: 1000 },
+        { id: 'message-2', created: 3000 },
+        { id: 'message-3', created: 2000 },
+      ]);
+
+      await invokeHandler<void>('chatChannel:markChannelRead', mockEvent, 'channel-1');
+
+      expect(mocks.database.getChatChannelReadStateRepository().markRead).toHaveBeenCalledWith(
+        'channel-1',
+        3000,
+        'message-2'
+      );
+
+      const result = await invokeHandler<{ lastReadCreated: number }>(
+        'chatChannel:getReadState',
+        mockEvent,
+        'channel-1'
+      );
+      expect(result).toEqual({ lastReadCreated: 3000, lastReadMessageId: 'message-2' });
+
+      expect(broadcastCalls).toContainEqual(['chatChannel:readStateChanged', 'channel-1']);
+    });
+
+    it('markChannelRead is a no-op for a channel with no messages', async () => {
+      mocks.database.getChatChannelRepository().getMessagesForChannel.mockResolvedValue([]);
+
+      await invokeHandler<void>('chatChannel:markChannelRead', mockEvent, 'channel-1');
+
+      expect(mocks.database.getChatChannelReadStateRepository().markRead).not.toHaveBeenCalled();
+    });
+
+    it('getUnreadChannelIds reports only channels whose latest message is newer than the read state', async () => {
+      mocks.database
+        .getChatChannelRepository()
+        .getChannelsForSD.mockResolvedValue([
+          { id: 'channel-1' },
+          { id: 'channel-2' },
+          { id: 'channel-3' },
+        ]);
+      mocks.database.getChatChannelRepository().getLatestMessageTimestamps.mockResolvedValue(
+        new Map([
+          ['channel-1', 5000],
+          ['channel-2', 1000],
+          // channel-3 has no messages at all
+        ])
+      );
+      mocks.database.getChatChannelReadStateRepository().markRead('channel-2', 1000, 'message-x');
+      // channel-1 left at the fully-unread default (0) -> unread
+
+      const result = await invokeHandler<string[]>(
+        'chatChannel:getUnreadChannelIds',
+        mockEvent,
+        'sd-1'
+      );
+
+      expect(result).toEqual(['channel-1']);
+    });
+  });
+
   describe('chatChannel:getMessages', () => {
     it('returns messages with replies/reactions and delivered:true for link-free messages', async () => {
       const repo = mocks.database.getChatChannelRepository();

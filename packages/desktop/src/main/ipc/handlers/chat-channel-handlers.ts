@@ -43,6 +43,7 @@ import {
   encodeChannelMessageCursor,
   decodeChannelMessageCursor,
   refreshPendingLinkSyncState,
+  getUnreadChannelIds,
   DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT,
 } from '../../cli-server/chat-message-helpers';
 
@@ -63,6 +64,9 @@ export function registerChatChannelHandlers(ctx: HandlerContext): void {
   ipcMain.handle('chatChannel:create', handleCreateChannel(ctx));
   ipcMain.handle('chatChannel:list', handleListChannels(ctx));
   ipcMain.handle('chatChannel:get', handleGetChannel(ctx));
+  ipcMain.handle('chatChannel:getReadState', handleGetChannelReadState(ctx));
+  ipcMain.handle('chatChannel:markChannelRead', handleMarkChannelRead(ctx));
+  ipcMain.handle('chatChannel:getUnreadChannelIds', handleGetUnreadChannelIds(ctx));
   ipcMain.handle('chatChannel:getMessages', handleGetMessages(ctx));
   ipcMain.handle('chatChannel:postMessage', handlePostMessage(ctx));
   ipcMain.handle('chatChannel:addReply', handleAddReply(ctx));
@@ -86,6 +90,9 @@ export function unregisterChatChannelHandlers(): void {
   ipcMain.removeHandler('chatChannel:create');
   ipcMain.removeHandler('chatChannel:list');
   ipcMain.removeHandler('chatChannel:get');
+  ipcMain.removeHandler('chatChannel:getReadState');
+  ipcMain.removeHandler('chatChannel:markChannelRead');
+  ipcMain.removeHandler('chatChannel:getUnreadChannelIds');
   ipcMain.removeHandler('chatChannel:getMessages');
   ipcMain.removeHandler('chatChannel:postMessage');
   ipcMain.removeHandler('chatChannel:addReply');
@@ -191,6 +198,56 @@ function handleGetChannel(ctx: HandlerContext) {
     const chatChannelRepo = getChatChannelRepo(ctx);
     const channel = await chatChannelRepo.getChannel(channelId);
     return channel ? channelCacheToResponse(channel) : null;
+  };
+}
+
+/**
+ * Read-state (gh#131 unread indicators) for a single channel, used to
+ * capture the "new messages" divider boundary before the renderer marks the
+ * channel read on open - once marked, the boundary itself would be gone.
+ */
+function handleGetChannelReadState(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, channelId: EntityId) => {
+    return (ctx.database as SqliteDatabase)
+      .getChatChannelReadStateRepository()
+      .getReadState(channelId);
+  };
+}
+
+/**
+ * Marks a channel read up to its current latest message (gh#131 unread
+ * indicators). Takes no explicit "read up to" point from the caller - the
+ * channel is always marked read up to whatever is actually in the cache
+ * right now, so the renderer can't desync this from the real latest message
+ * by passing a stale one. A channel with no messages yet is a no-op.
+ */
+function handleMarkChannelRead(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, channelId: EntityId): Promise<void> => {
+    const db = ctx.database as SqliteDatabase;
+    const messages = await db.getChatChannelRepository().getMessagesForChannel(channelId);
+    if (messages.length === 0) return;
+    const latest = messages.reduce((a, b) => (b.created > a.created ? b : a));
+    await db.getChatChannelReadStateRepository().markRead(channelId, latest.created, latest.id);
+    // Local-only (not cross-device - see the table's schema comment), but
+    // other windows of this same running app also show this channel's
+    // unread dot and must drop it too.
+    ctx.broadcastToAll('chatChannel:readStateChanged', channelId);
+  };
+}
+
+/**
+ * Which channels in this SD have unread messages on this device (gh#131
+ * unread indicators), for the channel list's unread dot.
+ */
+function handleGetUnreadChannelIds(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, sdId: string): Promise<string[]> => {
+    const db = ctx.database as SqliteDatabase;
+    const channels = await db.getChatChannelRepository().getChannelsForSD(sdId);
+    const unread = await getUnreadChannelIds(
+      db,
+      channels.map((c) => c.id)
+    );
+    return [...unread];
   };
 }
 

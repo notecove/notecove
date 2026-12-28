@@ -206,6 +206,7 @@ function App(): React.ReactElement | null {
     editMessage: editChatMessage,
     deleteMessage: deleteChatMessage,
     refreshPendingLink: refreshChatPendingLink,
+    unreadDividerBoundary: chatUnreadDividerBoundary,
   } = useChatMessages(selectedChannelId);
 
   // Dialog state (settings, feature flags, CLI, auth)
@@ -1212,6 +1213,7 @@ function App(): React.ReactElement | null {
                             onRefreshPendingLink={refreshChatPendingLink}
                             onNavigateToNote={handleNavigateToNote}
                             onTaskClick={handleTaskSelect}
+                            unreadDividerBoundary={chatUnreadDividerBoundary}
                             showHistoryPanel={historyPanelOpen}
                             onHistoryPanelClose={() => {
                               setHistoryPanelOpen(false);

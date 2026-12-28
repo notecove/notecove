@@ -21,6 +21,12 @@ export function useChatMessages(channelId: string | null | undefined) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  // The "new messages" divider boundary (gh#131 unread indicators): this
+  // device's read-state as of the moment the channel was opened, captured
+  // before markChannelRead below clears it. Frozen for the life of this
+  // channelId - re-marking read as new messages stream in while the channel
+  // stays open must not move it, or the divider would vanish under the user.
+  const [unreadDividerBoundary, setUnreadDividerBoundary] = useState<number | null>(null);
 
   useEffect(() => {
     window.electronAPI.user
@@ -61,11 +67,41 @@ export function useChatMessages(channelId: string | null | undefined) {
   useEffect(() => {
     let isActive = true;
 
-    const reload = () => {
-      if (isActive) void load();
+    const markRead = () => {
+      if (!channelId) return;
+      window.electronAPI.chatChannel.markChannelRead(channelId).catch((err: unknown) => {
+        console.error('[useChatMessages] Failed to mark channel read:', err);
+      });
     };
 
-    void load();
+    const reload = () => {
+      if (!isActive) return;
+      void load();
+      markRead();
+    };
+
+    const openChannel = async () => {
+      if (!channelId) {
+        setUnreadDividerBoundary(null);
+        void load();
+        return;
+      }
+      // Flip loading true synchronously, before the first await below -
+      // load() won't get a chance to do this itself until after getReadState
+      // resolves, and callers awaiting "loading is false" must not see the
+      // pre-fetch initial state as "already done".
+      setLoading(true);
+      try {
+        const state = await window.electronAPI.chatChannel.getReadState(channelId);
+        if (isActive) setUnreadDividerBoundary(state.lastReadCreated);
+      } catch (err) {
+        console.error('[useChatMessages] Failed to get channel read state:', err);
+      }
+      await load();
+      markRead();
+    };
+
+    void openChannel();
 
     const cleanupAdded = window.electronAPI.chatChannel.onMessageAdded((changedChannelId) => {
       if (changedChannelId === channelId) reload();
@@ -175,6 +211,7 @@ export function useChatMessages(channelId: string | null | undefined) {
     loading,
     error,
     userProfile,
+    unreadDividerBoundary,
     reload: load,
     postMessage,
     editMessage,

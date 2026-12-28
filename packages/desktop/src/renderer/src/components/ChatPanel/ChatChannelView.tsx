@@ -38,6 +38,10 @@ interface ChatChannelViewProps {
   // per-channel history button in this view.
   showHistoryPanel?: boolean;
   onHistoryPanelClose?: () => void;
+  // Slack-style "new messages" divider boundary (gh#131 unread indicators):
+  // render the divider above the first message newer than this. null/0
+  // means "don't show a divider" (never read before, or nothing unread).
+  unreadDividerBoundary?: number | null;
 }
 
 function formatDate(timestamp: number): string {
@@ -56,12 +60,18 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
   onTaskClick,
   showHistoryPanel = false,
   onHistoryPanelClose,
+  unreadDividerBoundary,
 }) => {
   const [draft, setDraft] = useState<CommentDraft | null>(null);
   const editorRef = useRef<CommentEditorHandle>(null);
   const { channel, updateChannel } = useChatChannel(channelId);
 
   const hasContent = !!draft && !draft.isEmpty;
+
+  const dividerMessageId =
+    unreadDividerBoundary != null && unreadDividerBoundary > 0
+      ? (messages.find((m) => m.created > unreadDividerBoundary)?.id ?? null)
+      : null;
 
   const handleSubmit = (): void => {
     if (!draft || draft.isEmpty) return;
@@ -91,17 +101,42 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
           </Typography>
         ) : (
           messages.map((message) => (
-            <ChatMessageItem
-              key={message.id}
-              message={message}
-              channelId={channelId}
-              onEdit={onEditMessage}
-              onDelete={onDeleteMessage}
-              onRefreshPendingLink={onRefreshPendingLink}
-              formatDate={formatDate}
-              {...(onNavigateToNote ? { onOpenNote: onNavigateToNote } : {})}
-              {...(onTaskClick ? { onOpenTask: onTaskClick } : {})}
-            />
+            <React.Fragment key={message.id}>
+              {message.id === dividerMessageId && (
+                <Box
+                  data-testid="chat-unread-divider"
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    px: 2,
+                    py: 0.5,
+                    '&::before, &::after': {
+                      content: '""',
+                      flex: 1,
+                      borderBottom: 1,
+                      borderColor: 'error.main',
+                    },
+                  }}
+                >
+                  <Typography
+                    variant="caption"
+                    sx={{ px: 1, color: 'error.main', fontWeight: 'medium' }}
+                  >
+                    New messages
+                  </Typography>
+                </Box>
+              )}
+              <ChatMessageItem
+                message={message}
+                channelId={channelId}
+                onEdit={onEditMessage}
+                onDelete={onDeleteMessage}
+                onRefreshPendingLink={onRefreshPendingLink}
+                formatDate={formatDate}
+                {...(onNavigateToNote ? { onOpenNote: onNavigateToNote } : {})}
+                {...(onTaskClick ? { onOpenTask: onTaskClick } : {})}
+              />
+            </React.Fragment>
           ))
         )}
       </Box>

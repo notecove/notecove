@@ -192,6 +192,30 @@ describe('ChatChannelList', () => {
     expect(onCreateChannel).not.toHaveBeenCalled();
   });
 
+  it('shows an unread dot for a channel whose id is in unreadChannelIds (gh#131 unread indicators)', () => {
+    render(
+      <ChatChannelList
+        channels={[makeChannel(), makeChannel({ id: 'channel2', name: 'random' })]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+        unreadChannelIds={new Set(['channel2'])}
+      />
+    );
+    expect(screen.queryByTestId('chat-channel-unread-dot-channel1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-channel-unread-dot-channel2')).toBeInTheDocument();
+  });
+
+  it('shows no unread dots when unreadChannelIds is omitted', () => {
+    render(
+      <ChatChannelList
+        channels={[makeChannel()]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+      />
+    );
+    expect(screen.queryByTestId('chat-channel-unread-dot-channel1')).not.toBeInTheDocument();
+  });
+
   it('renders the Recently Deleted toggle when onShowRecentlyDeleted is provided', () => {
     const onShowRecentlyDeleted = jest.fn();
     render(

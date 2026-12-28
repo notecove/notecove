@@ -22,6 +22,11 @@ export interface ChatChannelResponse {
   modified: number;
 }
 
+export interface ChatChannelReadState {
+  lastReadCreated: number;
+  lastReadMessageId: string | null;
+}
+
 export interface ChatMessageReplyResponse {
   id: EntityId;
   messageId: EntityId;
@@ -120,6 +125,29 @@ export const chatChannelApi = {
    */
   get: (channelId: EntityId): Promise<ChatChannelResponse | null> =>
     ipcRenderer.invoke('chatChannel:get', channelId) as Promise<ChatChannelResponse | null>,
+
+  /**
+   * Get this device's local read-state for a channel (gh#131 unread
+   * indicators) - the last message it's been read up to. Call this before
+   * markChannelRead when opening a channel, to capture the "new messages"
+   * divider boundary; once marked read, the boundary is gone.
+   */
+  getReadState: (channelId: EntityId): Promise<ChatChannelReadState> =>
+    ipcRenderer.invoke('chatChannel:getReadState', channelId) as Promise<ChatChannelReadState>,
+
+  /**
+   * Mark a channel read up to its current latest message on this device
+   * (gh#131 unread indicators).
+   */
+  markChannelRead: (channelId: EntityId): Promise<void> =>
+    ipcRenderer.invoke('chatChannel:markChannelRead', channelId) as Promise<void>,
+
+  /**
+   * Which channels in this SD have unread messages on this device (gh#131
+   * unread indicators), for the channel list's unread dot.
+   */
+  getUnreadChannelIds: (sdId: string): Promise<EntityId[]> =>
+    ipcRenderer.invoke('chatChannel:getUnreadChannelIds', sdId) as Promise<EntityId[]>,
 
   /**
    * Get a page of message history for a channel, oldest-first
@@ -375,6 +403,20 @@ export const chatChannelApi = {
     ipcRenderer.on('chatChannel:messageAdded', listener);
     return () => {
       ipcRenderer.removeListener('chatChannel:messageAdded', listener);
+    };
+  },
+  /**
+   * Fires when this device's read-state for a channel changes (gh#131
+   * unread indicators) - i.e. another window of this same running app
+   * marked it read. Local-only, not cross-device.
+   */
+  onReadStateChanged: (callback: (channelId: EntityId) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, channelId: EntityId): void => {
+      callback(channelId);
+    };
+    ipcRenderer.on('chatChannel:readStateChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel:readStateChanged', listener);
     };
   },
   onReplyAdded: (

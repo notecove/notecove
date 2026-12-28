@@ -63,6 +63,7 @@ import { ReferenceSyncStateRepository } from './reference-sync-state-repository'
 import { ChatChannelRepository } from './chat-channel-repository';
 import { ChatChannelSyncStateRepository } from './chat-channel-sync-state-repository';
 import { ChatMessageDeliveryCacheRepository } from './chat-message-delivery-cache-repository';
+import { ChatChannelReadStateRepository } from './chat-channel-read-state-repository';
 import { PomodoroRepository } from './pomodoro-repository';
 import { PeerPendingUpdatesRepository } from './peer-pending-updates-repository';
 import { PendingSdDeletionsRepository } from './pending-sd-deletions-repository';
@@ -97,6 +98,7 @@ export class SqliteDatabase implements Database {
   private readonly chatChannelRepo: ChatChannelRepository;
   private readonly chatChannelSyncStateRepo: ChatChannelSyncStateRepository;
   private readonly chatMessageDeliveryCacheRepo: ChatMessageDeliveryCacheRepository;
+  private readonly chatChannelReadStateRepo: ChatChannelReadStateRepository;
   private readonly pomodoroRepo: PomodoroRepository;
   private readonly peerPendingUpdatesRepo: PeerPendingUpdatesRepository;
   private readonly pendingSdDeletionsRepo: PendingSdDeletionsRepository;
@@ -131,6 +133,7 @@ export class SqliteDatabase implements Database {
     this.chatChannelRepo = new ChatChannelRepository(adapter);
     this.chatChannelSyncStateRepo = new ChatChannelSyncStateRepository(adapter);
     this.chatMessageDeliveryCacheRepo = new ChatMessageDeliveryCacheRepository(adapter);
+    this.chatChannelReadStateRepo = new ChatChannelReadStateRepository(adapter);
     this.pomodoroRepo = new PomodoroRepository(adapter);
     this.peerPendingUpdatesRepo = new PeerPendingUpdatesRepository(adapter);
     this.pendingSdDeletionsRepo = new PendingSdDeletionsRepository(adapter);
@@ -990,6 +993,14 @@ export class SqliteDatabase implements Database {
    */
   getChatMessageDeliveryCacheRepository(): ChatMessageDeliveryCacheRepository {
     return this.chatMessageDeliveryCacheRepo;
+  }
+
+  /**
+   * Get the chat channel read state repository for unread-indicator
+   * tracking (gh#131 unread indicators)
+   */
+  getChatChannelReadStateRepository(): ChatChannelReadStateRepository {
+    return this.chatChannelReadStateRepo;
   }
 
   // ===========================================================================

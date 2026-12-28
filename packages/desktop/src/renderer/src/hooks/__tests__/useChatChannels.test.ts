@@ -11,8 +11,11 @@ let onDeletedCallback: ((channelId: string, sdId: string) => void) | null = null
 let onRestoredCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onSyncUpdatedCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onUpdatedCallback: ((channelId: string, sdId: string) => void) | null = null;
+let onMessageAddedCallback: ((channelId: string, messageId: string) => void) | null = null;
+let onReadStateChangedCallback: ((channelId: string) => void) | null = null;
 const mockList = jest.fn();
 const mockListDeleted = jest.fn();
+const mockGetUnreadChannelIds = jest.fn();
 const mockOnCreated = jest.fn().mockImplementation((cb) => {
   onCreatedCallback = cb;
   return () => {
@@ -46,6 +49,18 @@ const mockOnUpdated = jest.fn().mockImplementation((cb) => {
     onUpdatedCallback = null;
   };
 });
+const mockOnMessageAdded = jest.fn().mockImplementation((cb) => {
+  onMessageAddedCallback = cb;
+  return () => {
+    onMessageAddedCallback = null;
+  };
+});
+const mockOnReadStateChanged = jest.fn().mockImplementation((cb) => {
+  onReadStateChangedCallback = cb;
+  return () => {
+    onReadStateChangedCallback = null;
+  };
+});
 const mockCreate = jest.fn();
 const mockDelete = jest.fn();
 const mockRestore = jest.fn();
@@ -58,12 +73,15 @@ Object.defineProperty(window, 'electronAPI', {
       create: mockCreate,
       list: mockList,
       listDeleted: mockListDeleted,
+      getUnreadChannelIds: mockGetUnreadChannelIds,
       onCreated: mockOnCreated,
       onDeleted: mockOnDeleted,
       onRestored: mockOnRestored,
       onPermanentDeleted: mockOnPermanentDeleted,
       onSyncUpdated: mockOnSyncUpdated,
       onUpdated: mockOnUpdated,
+      onMessageAdded: mockOnMessageAdded,
+      onReadStateChanged: mockOnReadStateChanged,
       delete: mockDelete,
       restore: mockRestore,
       purge: mockPurge,
@@ -94,8 +112,11 @@ describe('useChatChannels', () => {
     onRestoredCallback = null;
     onSyncUpdatedCallback = null;
     onUpdatedCallback = null;
+    onMessageAddedCallback = null;
+    onReadStateChangedCallback = null;
     mockList.mockResolvedValue([]);
     mockListDeleted.mockResolvedValue([]);
+    mockGetUnreadChannelIds.mockResolvedValue([]);
   });
 
   it('reloads the channel list when a channel.created event fires for the active SD', async () => {
@@ -264,6 +285,54 @@ describe('useChatChannels', () => {
     });
 
     expect(mockList).not.toHaveBeenCalled();
+  });
+
+  it('loads unread channel ids alongside the channel list (gh#131 unread indicators)', async () => {
+    mockGetUnreadChannelIds.mockResolvedValueOnce(['channel-1', 'channel-2']);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(mockGetUnreadChannelIds).toHaveBeenCalledWith('sd-1');
+    expect(result.current.unreadChannelIds).toEqual(new Set(['channel-1', 'channel-2']));
+  });
+
+  it('refreshes unread channel ids when a chatChannel:messageAdded event fires (gh#131 unread indicators: a message posted in another window into a channel this one is not viewing)', async () => {
+    mockGetUnreadChannelIds.mockResolvedValueOnce([]);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.unreadChannelIds).toEqual(new Set());
+
+    mockGetUnreadChannelIds.mockResolvedValueOnce(['channel-1']);
+    act(() => {
+      onMessageAddedCallback?.('channel-1', 'message-1');
+    });
+
+    await waitFor(() => {
+      expect(result.current.unreadChannelIds).toEqual(new Set(['channel-1']));
+    });
+  });
+
+  it('refreshes unread channel ids when a chatChannel:readStateChanged event fires (gh#131 unread indicators: another window marked a channel read)', async () => {
+    mockGetUnreadChannelIds.mockResolvedValueOnce(['channel-1']);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.unreadChannelIds).toEqual(new Set(['channel-1']));
+    });
+
+    mockGetUnreadChannelIds.mockResolvedValueOnce([]);
+    act(() => {
+      onReadStateChangedCallback?.('channel-1');
+    });
+
+    await waitFor(() => {
+      expect(result.current.unreadChannelIds).toEqual(new Set());
+    });
   });
 
   it('delegates createChannel to the electronAPI with the active sdId', async () => {

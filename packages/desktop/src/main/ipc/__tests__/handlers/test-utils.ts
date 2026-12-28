@@ -199,6 +199,7 @@ export interface MockDatabase {
   getChatChannelRepository: jest.Mock;
   getChatChannelSyncStateRepository: jest.Mock;
   getChatMessageDeliveryCacheRepository: jest.Mock;
+  getChatChannelReadStateRepository: jest.Mock;
   saveSession?: jest.Mock;
   getSessions?: jest.Mock;
   getTotalWordCount?: jest.Mock;
@@ -442,6 +443,10 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
  */
 export function createMockDatabase(): MockDatabase {
   const deliveredMessageIds = new Set<string>();
+  const readStates = new Map<
+    string,
+    { lastReadCreated: number; lastReadMessageId: string | null }
+  >();
   const adapter = {
     exec: jest.fn().mockResolvedValue(undefined),
     get: jest.fn().mockResolvedValue(null),
@@ -610,10 +615,27 @@ export function createMockDatabase(): MockDatabase {
       upsertMessage: jest.fn().mockResolvedValue(undefined),
       getMessage: jest.fn().mockResolvedValue(null),
       getMessagesForChannel: jest.fn().mockResolvedValue([]),
+      getLatestMessageTimestamps: jest.fn().mockResolvedValue(new Map()),
       upsertReply: jest.fn().mockResolvedValue(undefined),
       getRepliesForMessage: jest.fn().mockResolvedValue([]),
       upsertReaction: jest.fn().mockResolvedValue(undefined),
       getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    }),
+    getChatChannelReadStateRepository: jest.fn().mockReturnValue({
+      // Stateful, mirroring the delivery-cache mock below: markRead then
+      // getReadState must observe the mark within the same test (gh#131
+      // unread indicators).
+      getReadState: jest.fn((channelId: string) =>
+        Promise.resolve(
+          readStates.get(channelId) ?? { lastReadCreated: 0, lastReadMessageId: null }
+        )
+      ),
+      markRead: jest.fn(
+        (channelId: string, lastReadCreated: number, lastReadMessageId: string | null) => {
+          readStates.set(channelId, { lastReadCreated, lastReadMessageId });
+          return Promise.resolve(undefined);
+        }
+      ),
     }),
     getChatMessageDeliveryCacheRepository: jest.fn().mockReturnValue({
       // Stateful (not a dumb stub): resolveMessageDeliveryStatus marks a

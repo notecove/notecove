@@ -1563,6 +1563,11 @@ declare global {
         list: (sdId: string) => Promise<ChatChannelResponse[]>;
         listDeleted: (sdId: string) => Promise<ChatChannelResponse[]>;
         get: (channelId: string) => Promise<ChatChannelResponse | null>;
+        getReadState: (
+          channelId: string
+        ) => Promise<{ lastReadCreated: number; lastReadMessageId: string | null }>;
+        markChannelRead: (channelId: string) => Promise<void>;
+        getUnreadChannelIds: (sdId: string) => Promise<string[]>;
         getMessages: (
           channelId: string,
           options?: { since?: string; limit?: number }
@@ -1638,6 +1643,7 @@ declare global {
         onRestored: (callback: (channelId: string, sdId: string) => void) => () => void;
         onUpdated: (callback: (channelId: string, sdId: string) => void) => () => void;
         onMessageAdded: (callback: (channelId: string, messageId: string) => void) => () => void;
+        onReadStateChanged: (callback: (channelId: string) => void) => () => void;
         onReplyAdded: (
           callback: (channelId: string, messageId: string, replyId: string) => void
         ) => () => void;
