@@ -514,27 +514,51 @@ describe('TriStateTaskItem Commands', () => {
     });
 
     describe('autoReorder setting', () => {
-      it('should not reorder when autoReorder is false', () => {
+      const clickFirstCheckbox = () => {
+        const wrapper = editor.view.dom.querySelector('.task-checkbox-wrapper') as HTMLElement;
+        wrapper.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      };
+
+      // Three items (two unchecked ahead of an already-completed one) so that
+      // completing the first item actually changes its list position when
+      // reordering is enabled, rather than it already being adjacent to the
+      // completed group (which findReorderTargetPosition treats as a no-op).
+      const threeItemContent = `
+        <ul>
+          <li data-type="taskItem" data-checked="unchecked"><p>First</p></li>
+          <li data-type="taskItem" data-checked="unchecked"><p>Second</p></li>
+          <li data-type="taskItem" data-checked="checked"><p>Third checked</p></li>
+        </ul>
+      `;
+
+      it('should not move the item when autoReorder is false', () => {
         (CheckboxSettings.getCheckboxAutoReorder as jest.Mock).mockReturnValue(false);
 
-        // Create a list with an unchecked item followed by checked items
-        editor.commands.setContent(`
-          <ul>
-            <li data-type="taskItem" data-checked="unchecked">First unchecked</li>
-            <li data-type="taskItem" data-checked="checked">Second checked</li>
-          </ul>
-        `);
+        editor.commands.setContent(threeItemContent);
+        clickFirstCheckbox();
 
-        // After implementation, completing the first item should NOT move it
-        // For now this test documents the expected behavior
-        expect(CheckboxSettings.getCheckboxAutoReorder()).toBe(false);
+        const items = Array.from(editor.view.dom.querySelectorAll('li'));
+        expect(items.map((item) => item.textContent)).toEqual([
+          '✓First',
+          'Second',
+          '✓Third checked',
+        ]);
+        expect(items[0]?.dataset['checked']).toBe('checked');
       });
 
-      it('should reorder when autoReorder is true', () => {
+      it('should move the item to the end of the unchecked group when autoReorder is true', () => {
         (CheckboxSettings.getCheckboxAutoReorder as jest.Mock).mockReturnValue(true);
 
-        // When autoReorder is true, completing an item should move it to bottom
-        expect(CheckboxSettings.getCheckboxAutoReorder()).toBe(true);
+        editor.commands.setContent(threeItemContent);
+        clickFirstCheckbox();
+
+        const items = Array.from(editor.view.dom.querySelectorAll('li'));
+        expect(items.map((item) => item.textContent)).toEqual([
+          'Second',
+          '✓First',
+          '✓Third checked',
+        ]);
+        expect(items[1]?.dataset['checked']).toBe('checked');
       });
     });
 

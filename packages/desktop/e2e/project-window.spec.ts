@@ -360,6 +360,121 @@ test.describe('Project Window Lifecycle', () => {
     await projectWindow.close();
   });
 
+  test('respects checkboxAutoReorder=false in a task description editor (gh#110)', async ({
+    page,
+    electronApp,
+  }) => {
+    // Regression test for gh#110: completing a checklist item in a Project
+    // Window's task description editor moved it to the bottom of the list
+    // even when the "Auto-reorder completed checklist items" setting was
+    // turned off, because the Project Window's React tree never mounted
+    // CheckboxSettingsProvider, so the editor's checkbox click handler fell
+    // back to the module's hard-coded default (true) instead of the real
+    // persisted setting.
+    await page.evaluate(async () => {
+      await (
+        window as unknown as {
+          electronAPI: { appState: { set: (key: string, value: string) => Promise<void> } };
+        }
+      ).electronAPI.appState.set('checkboxAutoReorder', 'false');
+    });
+
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Checkbox Reorder Setting', 'CBRO');
+    await waitForBoards(page, project.id);
+    const task = await createTask(page, project.id, 'Checklist Task');
+
+    await openProjectWindow(page, project.id);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+
+    const taskCard = projectWindow.locator(`[data-testid="task-card-${task.id}"]`);
+    await taskCard.waitFor({ state: 'visible', timeout: 15000 });
+    await taskCard.click();
+
+    const descriptionEditor = projectWindow
+      .locator('[data-testid="task-description-box"] .ProseMirror')
+      .first();
+    await descriptionEditor.click();
+    await projectWindow.keyboard.type('- [] First');
+    await projectWindow.keyboard.press('Enter');
+    await projectWindow.keyboard.type('[] Second');
+    await projectWindow.keyboard.press('Enter');
+    await projectWindow.keyboard.type('[] Third');
+
+    const taskItems = descriptionEditor.locator('li[data-type="taskItem"]');
+    await expect(taskItems).toHaveCount(3);
+
+    // Complete the first item. With auto-reorder off, it must stay first.
+    await taskItems.first().locator('.task-checkbox-wrapper').click();
+
+    const itemsAfterClick = descriptionEditor.locator('li[data-type="taskItem"]');
+    await expect(itemsAfterClick.first()).toContainText('First');
+    await expect(itemsAfterClick.first()).toHaveAttribute('data-checked', 'checked');
+    await expect(itemsAfterClick.nth(1)).toContainText('Second');
+    await expect(itemsAfterClick.nth(2)).toContainText('Third');
+
+    await projectWindow.close();
+  });
+
+  test('respects linkDisplayPreference=none in a task description editor (gh#110 related gap)', async ({
+    page,
+    electronApp,
+  }) => {
+    // Related gap found while fixing gh#110: LinkDisplayPreferenceProvider is
+    // also never mounted in a Project Window, so getCurrentLinkDisplayPreference()
+    // falls back to its hard-coded 'unfurl' default instead of the persisted
+    // setting when a link's displayMode is baked in at creation time.
+    await page.evaluate(async () => {
+      await (
+        window as unknown as {
+          electronAPI: { appState: { set: (key: string, value: string) => Promise<void> } };
+        }
+      ).electronAPI.appState.set('linkDisplayPreference', 'none');
+    });
+
+    const sdId = await getSdId(page);
+    const project = await createProject(page, sdId, 'Test Link Display Setting', 'LDPS');
+    await waitForBoards(page, project.id);
+    const task = await createTask(page, project.id, 'Link Task');
+
+    await openProjectWindow(page, project.id);
+    await expect(async () => {
+      expect(electronApp.windows().length).toBeGreaterThan(1);
+    }).toPass({ timeout: 10000 });
+
+    const windows = electronApp.windows();
+    const projectWindow = windows[windows.length - 1];
+    await projectWindow.waitForLoadState('domcontentloaded');
+
+    const taskCard = projectWindow.locator(`[data-testid="task-card-${task.id}"]`);
+    await taskCard.waitFor({ state: 'visible', timeout: 15000 });
+    await taskCard.click();
+
+    const descriptionEditor = projectWindow
+      .locator('[data-testid="task-description-box"] .ProseMirror')
+      .first();
+    await descriptionEditor.click();
+    await projectWindow.keyboard.type('AB https://example.com CD');
+    await projectWindow.waitForTimeout(KEYBOARD_SETTLE);
+
+    // With linkDisplayPreference='none', WebLink.ts's displayModeBakeInPlugin bakes
+    // in the mark-level displayMode 'link' (its term for "plain text link, no
+    // decoration") -- not the string 'none' itself, which is only the user-facing
+    // preference value. See WebLink.ts's bake-in plugin: preference 'none'/'secure'
+    // always maps to mark displayMode 'link'.
+    const link = descriptionEditor.locator('a.web-link').first();
+    await expect(link).toHaveAttribute('data-display-mode', 'link', { timeout: 5000 });
+    await expect(link).toBeVisible();
+
+    await projectWindow.close();
+  });
+
   test('back/forward buttons navigate between selected tasks in detail panel', async ({
     page,
     electronApp,
