@@ -27,7 +27,9 @@ import { linkCommand } from './commands/link.js';
 import { smartFolderCommand } from './commands/smart-folder/index.js';
 import { setVerbose } from './utils/logger.js';
 import { setExplicitConfigPath } from './config/notecove-file.js';
+import { setExplicitTimeoutMs } from './config/timeout.js';
 import { CLI_VERSION } from './version.js';
+import chalk from 'chalk';
 
 export { CLI_VERSION };
 
@@ -38,7 +40,8 @@ program
   .description('Notecove CLI for task and note management')
   .version(CLI_VERSION)
   .option('-v, --verbose', 'Enable verbose logging')
-  .option('--config <path>', 'Path to .notecove config file (overrides auto-discovery)');
+  .option('--config <path>', 'Path to .notecove config file (overrides auto-discovery)')
+  .option('--timeout <ms>', 'Request timeout in milliseconds (default: 30000)');
 
 // Add commands
 program.addCommand(profilesCommand);
@@ -70,12 +73,24 @@ program.addHelpText('after', AGENT_HINT);
 
 // Set explicit config path before any command runs, so all commands use the right .notecove file.
 program.hook('preAction', () => {
-  const opts = program.opts<{ config?: string; verbose?: boolean }>();
+  const opts = program.opts<{ config?: string; verbose?: boolean; timeout?: string }>();
   if (opts.config) {
     setExplicitConfigPath(opts.config);
   }
   if (opts.verbose) {
     setVerbose(true);
+  }
+  if (opts.timeout) {
+    const ms = Number(opts.timeout);
+    if (!Number.isFinite(ms) || ms <= 0) {
+      console.error(
+        chalk.red(
+          `Invalid --timeout value "${opts.timeout}": must be a positive number of milliseconds`
+        )
+      );
+      process.exit(1);
+    }
+    setExplicitTimeoutMs(ms);
   }
 });
 

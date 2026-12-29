@@ -1,5 +1,6 @@
 import http from 'http';
-import { APIClient, ApiError, HttpStatusError } from '../api-client';
+import { APIClient, ApiError, HttpStatusError, TimeoutError } from '../api-client';
+import { logError } from '../../utils/logger';
 
 jest.mock('http');
 jest.mock('../../utils/logger', () => ({
@@ -30,6 +31,8 @@ function mockHttpRequest(res: ReturnType<typeof makeResponse>) {
     on: jest.fn().mockReturnThis(),
     write: jest.fn<void, [string]>(),
     end: jest.fn(),
+    setTimeout: jest.fn().mockReturnThis(),
+    destroy: jest.fn(),
   };
   (http.request as jest.Mock).mockImplementationOnce((_opts: unknown, cb: (r: unknown) => void) => {
     cb(res);
@@ -113,6 +116,107 @@ describe('APIClient error handling', () => {
     await expect(client.healthCheck()).rejects.toMatchObject({
       message: expect.stringContaining('Request failed: 400'),
     });
+  });
+});
+
+/**
+ * Builds a fake `http.request` req that never invokes the response callback
+ * (simulating a socket that accepted the connection but never replied) and
+ * captures `req.setTimeout`'s callback so a test can fire it manually — no
+ * real or fake JS timers are needed since `http` itself is mocked.
+ */
+function mockHangingHttpRequest() {
+  const handlers: Record<string, Array<(arg?: unknown) => void>> = {};
+  let timeoutCallback: (() => void) | undefined;
+  const req: {
+    on: jest.Mock;
+    write: jest.Mock;
+    end: jest.Mock;
+    destroy: jest.Mock;
+    setTimeout: jest.Mock;
+  } = {
+    on: jest.fn((event: string, handler: (arg?: unknown) => void) => {
+      handlers[event] = handlers[event] ?? [];
+      handlers[event].push(handler);
+      return req;
+    }),
+    write: jest.fn(),
+    end: jest.fn(),
+    destroy: jest.fn(),
+    setTimeout: jest.fn((_ms: number, cb: () => void) => {
+      timeoutCallback = cb;
+      return req;
+    }),
+  };
+  (http.request as jest.Mock).mockImplementationOnce(() => req);
+  return {
+    req,
+    fireTimeout: () => timeoutCallback?.(),
+    fireError: (err: Error) => {
+      for (const h of handlers.error ?? []) h(err);
+    },
+  };
+}
+
+describe('APIClient timeout handling', () => {
+  let client: APIClient;
+
+  beforeEach(() => {
+    client = new APIClient('/tmp/test.sock', undefined, 50);
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('rejects a GET request with a safe-to-retry TimeoutError when the response never arrives', async () => {
+    const { fireTimeout } = mockHangingHttpRequest();
+    const promise = client.healthCheck();
+    fireTimeout();
+    await expect(promise).rejects.toMatchObject({
+      name: 'TimeoutError',
+      retrySafe: 'safe',
+    });
+    await expect(promise).rejects.toBeInstanceOf(TimeoutError);
+  });
+
+  it('rejects a POST request with an ambiguous TimeoutError when the response never arrives', async () => {
+    const { fireTimeout } = mockHangingHttpRequest();
+    const promise = client.createTask({ title: 'x', projectSlugPrefix: 'NOTE' });
+    fireTimeout();
+    await expect(promise).rejects.toMatchObject({
+      name: 'TimeoutError',
+      retrySafe: 'ambiguous',
+    });
+  });
+
+  it('rejects requestBinary with a safe-to-retry TimeoutError when the response never arrives', async () => {
+    const { fireTimeout } = mockHangingHttpRequest();
+    const promise = client.requestBinary('/cli/attachments/abc');
+    fireTimeout();
+    await expect(promise).rejects.toMatchObject({
+      name: 'TimeoutError',
+      retrySafe: 'safe',
+    });
+  });
+
+  it('calls req.destroy() when the timeout fires', async () => {
+    const { req, fireTimeout } = mockHangingHttpRequest();
+    const promise = client.healthCheck();
+    fireTimeout();
+    await expect(promise).rejects.toThrow();
+    expect(req.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reject a second time when "error" fires after the timeout has already settled', async () => {
+    const { fireTimeout, fireError } = mockHangingHttpRequest();
+    const promise = client.healthCheck();
+    fireTimeout();
+    fireError(new Error('ECONNRESET'));
+    await expect(promise).rejects.toMatchObject({ name: 'TimeoutError' });
+    // A settled-guard means logError only fires once for this request, even
+    // though both the timeout and the late 'error' event occurred.
+    expect(logError).toHaveBeenCalledTimes(1);
   });
 });
 

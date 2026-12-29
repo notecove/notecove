@@ -57,6 +57,10 @@ Approve the request in your **local** NoteCove desktop app.
 
 **Step 4 — Stop:** Press `Ctrl+C` in the `notecove serve` terminal.
 
+> If the SSH tunnel or local desktop app becomes unresponsive, remote CLI commands fail with a
+> timeout error (default 30s) instead of hanging indefinitely — see
+> [`--timeout` / `NOTECOVE_TIMEOUT`](/docs/features/cli#global-options) in the CLI reference.
+
 ### Extra SSH Options
 
 ```bash

@@ -403,11 +403,18 @@ The CLI communicates with the running NoteCove desktop app. Ensure the desktop a
 
 A `.notecove` config file is created in the directory where you run `init`. This file contains your access credentials and scope — treat it like a secret and don't commit it to version control.
 
+### Global Options
+
+| Option           | Description                                                                     |
+| ---------------- | ------------------------------------------------------------------------------- |
+| `--timeout <ms>` | Request timeout in milliseconds for CLI-to-app socket requests (default: 30000) |
+
 ### Environment Variables
 
-| Variable         | Description          |
-| ---------------- | -------------------- |
-| `NOTECOVE_DEBUG` | Enable debug logging |
+| Variable           | Description                                                                                                                                                                |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NOTECOVE_DEBUG`   | Enable debug logging                                                                                                                                                       |
+| `NOTECOVE_TIMEOUT` | Request timeout in milliseconds for CLI-to-app socket requests (default: 30000; overridden by `--timeout`; zero, negative, or non-numeric values fall back to the default) |
 
 ## Shell Integration Details
 

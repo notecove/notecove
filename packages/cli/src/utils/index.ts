@@ -1,5 +1,6 @@
 import { getConfigOrFail } from '../config/notecove-file.js';
 import { APIClient } from '../client/api-client.js';
+import { getEffectiveTimeoutMs } from '../config/timeout.js';
 import type { NotecoveConfig } from '../config/types.js';
 import { listInstances, isInstanceAlive } from '@notecove/shared/constants/instance-registry';
 import type { RunningInstanceInfo } from '@notecove/shared/types/instance-types';
@@ -32,7 +33,7 @@ export async function getClient(config: NotecoveConfig): Promise<APIClient> {
     process.exit(1);
   }
 
-  return new APIClient(expandSocketPath(instance.socketPath), config);
+  return new APIClient(expandSocketPath(instance.socketPath), config, getEffectiveTimeoutMs());
 }
 
 export { getConfigOrFail };

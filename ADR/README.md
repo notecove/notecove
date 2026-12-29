@@ -136,9 +136,9 @@ Use this table to find relevant ADRs for any work. When in doubt, use an Explore
 | UI-only changes                                                                                                                                         | None required (unless they affect IPC calls)                                                                     |
 | Simple isolated bug fixes                                                                                                                               | None required                                                                                                    |
 | Electron security configuration or fuse hardening                                                                                                       | `security/electron-hardening.md`                                                                                 |
-| License/entitlement system or feature gating (REMOVED on desktop in v1.0.3 and on iOS during the post-quantum migration — no platform has one)          | `security/entitlements.md` (superseded, historical reference only)                                         |
+| License/entitlement system or feature gating (REMOVED on desktop in v1.0.3 and on iOS during the post-quantum migration — no platform has one)          | `security/entitlements.md` (superseded, historical reference only)                                               |
 | Encryption at rest, NCE1 format, key slots/unlock, SD conversion, or any file write path in an encrypted SD                                             | `security/encryption-at-rest.md`                                                                                 |
-| Post-quantum cryptography, ML-DSA, release-manifest signing, or SSH transport key-exchange version guidance                                             | `security/post-quantum-migration.md`                                                                       |
+| Post-quantum cryptography, ML-DSA, release-manifest signing, or SSH transport key-exchange version guidance                                             | `security/post-quantum-migration.md`                                                                             |
 
 ### For Human Developers
 

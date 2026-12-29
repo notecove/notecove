@@ -14,6 +14,7 @@ import type {
   FolderMutationResponse,
 } from '../types.js';
 import { logRequest, logResponse, logError } from '../utils/logger.js';
+import { DEFAULT_TIMEOUT_MS } from '../config/timeout.js';
 import type { z } from 'zod';
 import type { SearchAdvancedResponseSchema, SimilarResult } from '@notecove/shared/schemas';
 import type { HistorySession, HistoryTag, HistoryDiffResponse } from '@notecove/shared/schemas';
@@ -55,6 +56,28 @@ export class HttpStatusError extends Error {
   }
 }
 
+/**
+ * Thrown when the desktop app accepts a connection but never responds within
+ * the configured timeout (gh#116) — e.g. the laptop slept mid-request. No
+ * request-id/ack mechanism exists yet to know whether the instance actually
+ * received a mutating request, so `retrySafe` is a verb-based heuristic:
+ * GET is idempotent and safe to retry; POST/PUT/PATCH/DELETE may have
+ * already reached the instance, so retrying is only "ambiguous".
+ */
+export class TimeoutError extends Error {
+  constructor(
+    readonly retrySafe: 'safe' | 'ambiguous',
+    timeoutMs: number
+  ) {
+    super(`Request timed out after ${timeoutMs}ms`);
+    this.name = 'TimeoutError';
+  }
+}
+
+function retrySafetyFor(method: string): 'safe' | 'ambiguous' {
+  return method.toUpperCase() === 'GET' ? 'safe' : 'ambiguous';
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -83,7 +106,8 @@ interface AttachmentUploadResult {
 export class APIClient {
   constructor(
     private socketPath: string,
-    private config?: NotecoveConfig
+    private config?: NotecoveConfig,
+    private timeoutMs: number = DEFAULT_TIMEOUT_MS
   ) {}
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -91,6 +115,7 @@ export class APIClient {
     logRequest(method, path);
 
     return new Promise((resolve, reject) => {
+      let settled = false;
       const bodyString = body ? JSON.stringify(body) : undefined;
 
       const options: http.RequestOptions = {
@@ -112,6 +137,9 @@ export class APIClient {
         let data = '';
         res.on('data', (chunk) => (data += chunk));
         res.on('end', () => {
+          if (settled) return;
+          settled = true;
+
           const duration = Date.now() - startTime;
           logResponse(res.statusCode!, duration);
 
@@ -142,7 +170,18 @@ export class APIClient {
         });
       });
 
+      req.setTimeout(this.timeoutMs, () => {
+        if (settled) return;
+        settled = true;
+        const error = new TimeoutError(retrySafetyFor(method), this.timeoutMs);
+        logError(error);
+        reject(error);
+        req.destroy();
+      });
+
       req.on('error', (err) => {
+        if (settled) return;
+        settled = true;
         const error = new Error(`Connection failed: ${err.message}`);
         logError(error);
         reject(error);
@@ -160,6 +199,7 @@ export class APIClient {
     logRequest('GET', path);
 
     return new Promise((resolve, reject) => {
+      let settled = false;
       const options: http.RequestOptions = {
         socketPath: this.socketPath,
         path,
@@ -173,6 +213,9 @@ export class APIClient {
         const chunks: Buffer[] = [];
         res.on('data', (chunk: Buffer) => chunks.push(chunk));
         res.on('end', () => {
+          if (settled) return;
+          settled = true;
+
           const duration = Date.now() - startTime;
           logResponse(res.statusCode!, duration);
 
@@ -200,7 +243,18 @@ export class APIClient {
         });
       });
 
+      req.setTimeout(this.timeoutMs, () => {
+        if (settled) return;
+        settled = true;
+        const error = new TimeoutError('safe', this.timeoutMs);
+        logError(error);
+        reject(error);
+        req.destroy();
+      });
+
       req.on('error', (err) => {
+        if (settled) return;
+        settled = true;
         const error = new Error(`Connection failed: ${err.message}`);
         logError(error);
         reject(error);
