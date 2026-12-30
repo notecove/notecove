@@ -307,7 +307,7 @@ Each activity log is a text file with one record per line:
 <itemType>|<itemId>|<sequenceNo>
 ```
 
-**Item types**: `note`, `task`, `folder`, `project`, `media-note`, `media-task`, `virtual-folder`, `chatChannel`
+**Item types**: `note`, `task`, `folder`, `project`, `media-note`, `media-task`, `virtual-folder`, `chat-channel`
 
 **Example**:
 

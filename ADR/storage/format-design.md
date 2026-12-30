@@ -363,15 +363,15 @@ Plain text, one entry per line. Each instance writes only to its own log file.
 
 #### Item Types
 
-| Item Type     | Description                        | Item ID Format      | Example Entry                           |
-| ------------- | ---------------------------------- | ------------------- | --------------------------------------- |
-| `note`        | Note CRDT update                   | Note ID (base32)    | `note\|a1b2c3...\|1`                    |
-| `task`        | Task CRDT update                   | Task ID (base32)    | `task\|z9y8x7...\|1`                    |
-| `folder`      | Folder tree update (singleton)     | `0`                 | `folder\|0\|1`                          |
-| `project`     | Projects config update (singleton) | `0`                 | `project\|0\|1`                         |
-| `media-note`  | Media attached to note             | Note ID             | `media-note\|a1b2c3...\|{attachmentId}` |
-| `media-task`  | Media attached to task             | Task ID             | `media-task\|z9y8x7...\|{attachmentId}` |
-| `chatChannel` | Chat channel CRDT update           | Channel ID (base32) | `chatChannel\|c4d5e6...\|1`             |
+| Item Type      | Description                        | Item ID Format      | Example Entry                           |
+| -------------- | ---------------------------------- | ------------------- | --------------------------------------- |
+| `note`         | Note CRDT update                   | Note ID (base32)    | `note\|a1b2c3...\|1`                    |
+| `task`         | Task CRDT update                   | Task ID (base32)    | `task\|z9y8x7...\|1`                    |
+| `folder`       | Folder tree update (singleton)     | `0`                 | `folder\|0\|1`                          |
+| `project`      | Projects config update (singleton) | `0`                 | `project\|0\|1`                         |
+| `media-note`   | Media attached to note             | Note ID             | `media-note\|a1b2c3...\|{attachmentId}` |
+| `media-task`   | Media attached to task             | Task ID             | `media-task\|z9y8x7...\|{attachmentId}` |
+| `chat-channel` | Chat channel CRDT update           | Channel ID (base32) | `chat-channel\|c4d5e6...\|1`            |
 
 #### Write Behavior
 
@@ -423,12 +423,12 @@ Pipe-delimited, one entry per line:
 {type}|{type_id}|{timestamp}|{vector_clock_json}
 ```
 
-| Field             | Description                                                                                                                                                                                                |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| type              | Item type (`note`, `task`, `reference`, `chatChannel`) — non-singleton, individually-creatable types only; singletons (folder, project, virtual-folder) are not recorded here (see `sync-coordination.md`) |
-| type_id           | Item ID (base32), or `0` for singletons                                                                                                                                                                    |
-| timestamp         | Unix milliseconds when deletion occurred                                                                                                                                                                   |
-| vector_clock_json | JSON object with the vector clock at deletion time                                                                                                                                                         |
+| Field             | Description                                                                                                                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| type              | Item type (`note`, `task`, `reference`, `chat-channel`) — non-singleton, individually-creatable types only; singletons (folder, project, virtual-folder) are not recorded here (see `sync-coordination.md`) |
+| type_id           | Item ID (base32), or `0` for singletons                                                                                                                                                                     |
+| timestamp         | Unix milliseconds when deletion occurred                                                                                                                                                                    |
+| vector_clock_json | JSON object with the vector clock at deletion time                                                                                                                                                          |
 
 #### Example
 

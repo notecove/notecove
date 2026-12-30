@@ -160,8 +160,10 @@ See also: `ADR/storage/object-creation-lifecycle.md` for the detailed creation s
 
 ### Activity Logs
 
+**Item type naming convention**: item type literal strings (used as the `{type}` field in activity log entries, deletion log entries, `pending_item_sync.item_type`, `ActivityItemType`/`ItemType` unions, and `SyncableEntityTypeEntry.type` in `entity-registry.ts`) are **kebab-case** — lowercase, hyphen-separated for multi-word types (`virtual-folder`, `media-note`, `media-task`, `media-channel`, `chat-channel`). Single-word types (`note`, `task`, `folder`, `project`, `reference`) have no separator to show. **Never camelCase** (`chatChannel` was a one-off mistake introduced with chat channels and corrected — see History). This is distinct from the `chatChannel:`-prefixed IPC channel names and `chatChannelRepo`-style variable/type identifiers elsewhere in the codebase, which intentionally stay camelCase per `ADR/integration/event-naming-convention.md` and ordinary TS naming — only the _item type literal value_ itself follows kebab-case.
+
 1. For activity logs, they are stored in `{SD}/activity/{profile_id}.{instance_id}.{timestamp}.log`
-2. The format of the activity log entries is `{type}|{type_id}|{seq_no}` where type is one of: `note`, `task`, `folder`, `project`, `virtual-folder`, `media-note`, `media-task`, `chatChannel`. In cases of a single shared data structure, such as `folder`, `project`, or `virtual-folder`, the `{type_id}` will be `0`. For multiple shared data structures such as `task`, `note`, or `chatChannel`, the `{type_id}` is the id of the item. The `{seq_no}` is the CRDT sequence number.
+2. The format of the activity log entries is `{type}|{type_id}|{seq_no}` where type is one of: `note`, `task`, `folder`, `project`, `virtual-folder`, `media-note`, `media-task`, `chat-channel`. In cases of a single shared data structure, such as `folder`, `project`, or `virtual-folder`, the `{type_id}` will be `0`. For multiple shared data structures such as `task`, `note`, or `chat-channel`, the `{type_id}` is the id of the item. The `{seq_no}` is the CRDT sequence number.
 
    **Media entries** (`media-note`, `media-task`) use a variant format: `{type}|{parent_item_id}|{attachment_id}` where the third field is the attachment ID (a string), not a sequence number. These entries signal that a media attachment was added to a note or task, and are used to trigger media sync — they are not replayed as CRDT operations.
 
@@ -218,7 +220,7 @@ The activity log format has evolved over time. Three distinct formats exist in t
 - The filename of the tombstone file is `{SD}/deleted/{profile_id}.{instance_id}.{timestamp}.log`.
 - Like the activity log, append to the tombstone file until it reaches max size.
 - The format of the deletion log is: `{type}|{type_id}|{timestamp}|{vector_clock_json}` where:
-  - `{type}` is the item type (note, task, reference, chatChannel) — the non-singleton, individually-creatable entity types; singleton items (folder, project, virtual-folder) are not recorded here, see Deletion Log Format in `format-design.md`
+  - `{type}` is the item type (note, task, reference, chat-channel) — the non-singleton, individually-creatable entity types; singleton items (folder, project, virtual-folder) are not recorded here, see Deletion Log Format in `format-design.md`
   - `{type_id}` is the item ID
   - `{timestamp}` is Unix milliseconds when deletion occurred
   - `{vector_clock_json}` is the vector clock as a JSON object
