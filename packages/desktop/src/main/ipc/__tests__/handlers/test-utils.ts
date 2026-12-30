@@ -200,6 +200,7 @@ export interface MockDatabase {
   getChatChannelSyncStateRepository: jest.Mock;
   getChatMessageDeliveryCacheRepository: jest.Mock;
   getChatChannelReadStateRepository: jest.Mock;
+  getChatThreadReadStateRepository: jest.Mock;
   saveSession?: jest.Mock;
   getSessions?: jest.Mock;
   getTotalWordCount?: jest.Mock;
@@ -447,6 +448,10 @@ export function createMockDatabase(): MockDatabase {
     string,
     { lastReadCreated: number; lastReadMessageId: string | null }
   >();
+  const threadReadStates = new Map<
+    string,
+    { lastReadCreated: number; lastReadReplyId: string | null }
+  >();
   const adapter = {
     exec: jest.fn().mockResolvedValue(undefined),
     get: jest.fn().mockResolvedValue(null),
@@ -620,6 +625,7 @@ export function createMockDatabase(): MockDatabase {
       getRepliesForMessage: jest.fn().mockResolvedValue([]),
       upsertReaction: jest.fn().mockResolvedValue(undefined),
       getReactionsForTarget: jest.fn().mockResolvedValue([]),
+      getThreadRootMessagesForProfile: jest.fn().mockResolvedValue([]),
     }),
     getChatChannelReadStateRepository: jest.fn().mockReturnValue({
       // Stateful, mirroring the delivery-cache mock below: markRead then
@@ -633,6 +639,22 @@ export function createMockDatabase(): MockDatabase {
       markRead: jest.fn(
         (channelId: string, lastReadCreated: number, lastReadMessageId: string | null) => {
           readStates.set(channelId, { lastReadCreated, lastReadMessageId });
+          return Promise.resolve(undefined);
+        }
+      ),
+    }),
+    getChatThreadReadStateRepository: jest.fn().mockReturnValue({
+      // Stateful, mirroring the channel read-state mock above: markRead
+      // then getReadState must observe the mark within the same test
+      // (gh#131 Threads nav item).
+      getReadState: jest.fn((messageId: string) =>
+        Promise.resolve(
+          threadReadStates.get(messageId) ?? { lastReadCreated: 0, lastReadReplyId: null }
+        )
+      ),
+      markRead: jest.fn(
+        (messageId: string, lastReadCreated: number, lastReadReplyId: string | null) => {
+          threadReadStates.set(messageId, { lastReadCreated, lastReadReplyId });
           return Promise.resolve(undefined);
         }
       ),

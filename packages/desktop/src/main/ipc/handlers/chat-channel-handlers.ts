@@ -44,6 +44,8 @@ import {
   decodeChannelMessageCursor,
   refreshPendingLinkSyncState,
   getUnreadChannelIds,
+  getThreadsForProfile,
+  type ChatThreadSummaryResponse,
   DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT,
 } from '../../cli-server/chat-message-helpers';
 
@@ -67,6 +69,8 @@ export function registerChatChannelHandlers(ctx: HandlerContext): void {
   ipcMain.handle('chatChannel:getReadState', handleGetChannelReadState(ctx));
   ipcMain.handle('chatChannel:markChannelRead', handleMarkChannelRead(ctx));
   ipcMain.handle('chatChannel:getUnreadChannelIds', handleGetUnreadChannelIds(ctx));
+  ipcMain.handle('chatChannel:getThreads', handleGetThreads(ctx));
+  ipcMain.handle('chatChannel:markThreadRead', handleMarkThreadRead(ctx));
   ipcMain.handle('chatChannel:getMessages', handleGetMessages(ctx));
   ipcMain.handle('chatChannel:postMessage', handlePostMessage(ctx));
   ipcMain.handle('chatChannel:addReply', handleAddReply(ctx));
@@ -93,6 +97,8 @@ export function unregisterChatChannelHandlers(): void {
   ipcMain.removeHandler('chatChannel:getReadState');
   ipcMain.removeHandler('chatChannel:markChannelRead');
   ipcMain.removeHandler('chatChannel:getUnreadChannelIds');
+  ipcMain.removeHandler('chatChannel:getThreads');
+  ipcMain.removeHandler('chatChannel:markThreadRead');
   ipcMain.removeHandler('chatChannel:getMessages');
   ipcMain.removeHandler('chatChannel:postMessage');
   ipcMain.removeHandler('chatChannel:addReply');
@@ -248,6 +254,45 @@ function handleGetUnreadChannelIds(ctx: HandlerContext) {
       channels.map((c) => c.id)
     );
     return [...unread];
+  };
+}
+
+/**
+ * Threads (messages with replies) across every channel in an SD that this
+ * profile started or replied to, for the sidebar's "Threads" nav item
+ * (gh#131 Threads nav item). profileId comes from the caller - see this
+ * module's header comment on why these handlers take identity from the
+ * renderer instead of looking it up server-side.
+ */
+function handleGetThreads(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    sdId: string,
+    profileId: string
+  ): Promise<ChatThreadSummaryResponse[]> => {
+    const db = ctx.database as SqliteDatabase;
+    return getThreadsForProfile(db, sdId, profileId);
+  };
+}
+
+/**
+ * Marks a thread read up to its current latest reply on this device
+ * (gh#131 Threads nav item). Takes no explicit "read up to" point from the
+ * caller, mirroring handleMarkChannelRead - the thread is always marked
+ * read up to whatever is actually in the cache right now. A thread with no
+ * replies yet is a no-op (it isn't a thread).
+ */
+function handleMarkThreadRead(ctx: HandlerContext) {
+  return async (_event: IpcMainInvokeEvent, messageId: EntityId): Promise<void> => {
+    const db = ctx.database as SqliteDatabase;
+    const replies = await db.getChatChannelRepository().getRepliesForMessage(messageId);
+    if (replies.length === 0) return;
+    const latest = replies.reduce((a, b) => (b.created > a.created ? b : a));
+    await db.getChatThreadReadStateRepository().markRead(messageId, latest.created, latest.id);
+    // Local-only (not cross-device - see the table's schema comment), but
+    // other windows of this same running app also show this thread's
+    // unread dot in the Threads list and must drop it too.
+    ctx.broadcastToAll('chatChannel:threadReadStateChanged', messageId);
   };
 }
 
@@ -997,7 +1042,7 @@ export async function permanentlyDeleteChannel(
   if (getDeletionLogger) {
     const deletionLogger = getDeletionLogger(channel.sdId);
     if (deletionLogger) {
-      await deletionLogger.recordDeletionWithVectorClock('chatChannel', channelId, Date.now(), {});
+      await deletionLogger.recordDeletionWithVectorClock('chat-channel', channelId, Date.now(), {});
     }
   }
 

@@ -1,8 +1,8 @@
 /**
  * Hook for browser-style back/forward navigation history.
  *
- * Maintains an in-memory stack of NavigationEntry items (notes and tasks).
- * Per-window, in-session only (not persisted to appState).
+ * Maintains an in-memory stack of NavigationEntry items (notes, tasks, and
+ * chat channels). Per-window, in-session only (not persisted to appState).
  *
  * Design: The stack data lives in refs for synchronous read/write (so goBack()
  * and goForward() can return results immediately and callers can chain calls in
@@ -21,7 +21,7 @@
 import { useState, useRef, useCallback } from 'react';
 
 export interface NavigationEntry {
-  type: 'note' | 'task';
+  type: 'note' | 'task' | 'channel';
   id: string;
   headingId?: string | undefined;
 }

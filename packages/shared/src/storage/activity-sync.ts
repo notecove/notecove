@@ -38,7 +38,7 @@ export type ActivityItemType =
   | 'media-task'
   | 'media-channel'
   | 'reference'
-  | 'chatChannel';
+  | 'chat-channel';
 
 export interface ActivitySyncCallbacks {
   /**
@@ -286,7 +286,7 @@ export function parseActivityLine(line: string): ParsedActivityLine | null {
     'media-task',
     'media-channel',
     'reference',
-    'chatChannel',
+    'chat-channel',
   ];
   const isNewestFormat = knownItemTypes.includes(firstPart);
 
@@ -666,7 +666,7 @@ export class ActivitySync {
               if (!this.pendingSyncs.has(itemId)) {
                 this.startSyncChain(itemId, itemType, forInitialSync);
               }
-            } else if (itemType === 'reference' || itemType === 'chatChannel') {
+            } else if (itemType === 'reference' || itemType === 'chat-channel') {
               // References and chat channels use per-item sharded CRDTs — sync using CRDT polling like notes/tasks
               const existing = this.highestPendingSequence.get(itemId);
               if (!existing || sequence > existing.sequence) {

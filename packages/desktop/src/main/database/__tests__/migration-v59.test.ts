@@ -1,9 +1,9 @@
 /**
  * Migration v58 -> v59 Tests
  *
- * Widens pending_item_sync.item_type's CHECK constraint to allow 'chatChannel'
+ * Widens pending_item_sync.item_type's CHECK constraint to allow 'chat-channel'
  * (gh#131). ActivitySync tracks in-flight chat-channel catchup via this table the
- * same way it tracks notes/tasks/etc, but inserting a 'chatChannel' row failed
+ * same way it tracks notes/tasks/etc, but inserting a 'chat-channel' row failed
  * with a CHECK constraint violation until this migration ran.
  */
 
@@ -36,13 +36,13 @@ describe('Migration v58 -> v59', () => {
     await adapter.exec(
       `INSERT INTO pending_item_sync
          (sd_id, item_id, item_type, source_instance_id, expected_sequence, first_seen_ts)
-       VALUES ('sd-1', 'channel-1', 'chatChannel', 'instance-a', 1, 1000)`
+       VALUES ('sd-1', 'channel-1', 'chat-channel', 'instance-a', 1, 1000)`
     );
 
     const row = await adapter.get<{ item_type: string }>(
       `SELECT item_type FROM pending_item_sync WHERE item_id = 'channel-1'`
     );
-    expect(row?.item_type).toBe('chatChannel');
+    expect(row?.item_type).toBe('chat-channel');
   });
 
   it('still rejects an unrecognized item_type', async () => {
@@ -64,7 +64,7 @@ describe('Migration v58 -> v59', () => {
     );
 
     // Simulate a v58 database: rebuild the table with the pre-migration CHECK
-    // constraint (no 'chatChannel'), then roll schema_version back to 58.
+    // constraint (no 'chat-channel'), then roll schema_version back to 58.
     await adapter.exec('ALTER TABLE pending_item_sync RENAME TO pending_item_sync_v58');
     await adapter.exec(`
       CREATE TABLE pending_item_sync (
@@ -116,11 +116,11 @@ describe('Migration v58 -> v59', () => {
     await adapter.exec(
       `INSERT INTO pending_item_sync
          (sd_id, item_id, item_type, source_instance_id, expected_sequence, first_seen_ts)
-       VALUES ('sd-1', 'channel-1', 'chatChannel', 'instance-a', 1, 1000)`
+       VALUES ('sd-1', 'channel-1', 'chat-channel', 'instance-a', 1, 1000)`
     );
     const channelRow = await adapter.get<{ item_type: string }>(
       `SELECT item_type FROM pending_item_sync WHERE item_id = 'channel-1'`
     );
-    expect(channelRow?.item_type).toBe('chatChannel');
+    expect(channelRow?.item_type).toBe('chat-channel');
   });
 });

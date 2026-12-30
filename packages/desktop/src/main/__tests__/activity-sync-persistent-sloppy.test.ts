@@ -46,7 +46,7 @@ function createDb(): BetterSqlite3.Database {
       item_id             TEXT NOT NULL,
       item_type           TEXT NOT NULL
                             CHECK (item_type IN
-                              ('note','task','folder','project','virtual-folder','reference','chatChannel')),
+                              ('note','task','folder','project','virtual-folder','reference','chat-channel')),
       source_instance_id  TEXT NOT NULL,
       expected_sequence   INTEGER NOT NULL,
       expected_profile_seq TEXT NOT NULL DEFAULT '',

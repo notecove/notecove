@@ -87,3 +87,15 @@ export interface ChatAuthorInput {
   authorName: string;
   authorHandle: string;
 }
+
+/**
+ * A thread (root message + replies) this profile started or replied to,
+ * for the global Threads nav item (gh#131 Threads nav item).
+ */
+export interface ChatThreadSummaryResponse {
+  channelId: string;
+  channelName: string;
+  message: ChatMessageResponse;
+  unread: boolean;
+  latestActivityCreated: number;
+}

@@ -29,7 +29,7 @@ export type ItemType =
   | 'media-task'
   | 'media-channel'
   | 'reference'
-  | 'chatChannel';
+  | 'chat-channel';
 
 /** A dropped-entry record, as persisted to the sidecar file (see getDroppedLogPath()). */
 export interface DroppedActivityRecord {
@@ -101,7 +101,7 @@ const KNOWN_ITEM_TYPES = new Set([
   'media-task',
   'media-channel',
   'reference',
-  'chatChannel',
+  'chat-channel',
 ]);
 
 /**

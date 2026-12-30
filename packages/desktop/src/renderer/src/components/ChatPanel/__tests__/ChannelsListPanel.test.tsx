@@ -37,6 +37,26 @@ jest.mock('../../../hooks/useChatChannels', () => ({
   })),
 }));
 
+const mockMarkThreadRead = jest.fn();
+let mockThreads: {
+  channelId: string;
+  channelName: string;
+  message: { id: string; authorName: string; content: string };
+  unread: boolean;
+  latestActivityCreated: number;
+}[] = [];
+let mockThreadsHasUnread = false;
+
+jest.mock('../../../hooks/useChatThreads', () => ({
+  useChatThreads: jest.fn(() => ({
+    threads: mockThreads,
+    hasUnread: mockThreadsHasUnread,
+    loading: false,
+    error: null,
+    markThreadRead: mockMarkThreadRead,
+  })),
+}));
+
 function channel(id: string, name: string): ChatChannelResponse {
   return {
     id,
@@ -55,6 +75,8 @@ describe('ChannelsListPanel', () => {
     mockChannels = [channel('c1', 'general')];
     mockDeletedChannels = [channel('c2', 'archived')];
     mockUnreadChannelIds = new Set();
+    mockThreads = [];
+    mockThreadsHasUnread = false;
   });
 
   it('renders the active channel list by default', () => {
@@ -96,5 +118,72 @@ describe('ChannelsListPanel', () => {
     fireEvent.click(screen.getByTestId('chat-channel-recently-deleted-toggle'));
     fireEvent.click(screen.getByTestId('chat-channel-recently-deleted-back-button'));
     expect(screen.getByTestId('chat-channel-list')).toBeInTheDocument();
+  });
+
+  describe('Threads nav item (gh#131 Threads nav item)', () => {
+    it('renders a Threads nav button with no unread dot when there are no unread threads', () => {
+      render(<ChannelsListPanel sdId="sd1" selectedChannelId={null} onChannelSelect={jest.fn()} />);
+      expect(screen.getByTestId('chat-threads-nav-button')).toBeInTheDocument();
+      expect(screen.queryByTestId('chat-threads-nav-unread-dot')).not.toBeInTheDocument();
+    });
+
+    it('renders an unread dot on the Threads nav button when there are unread threads', () => {
+      mockThreadsHasUnread = true;
+      render(<ChannelsListPanel sdId="sd1" selectedChannelId={null} onChannelSelect={jest.fn()} />);
+      expect(screen.getByTestId('chat-threads-nav-unread-dot')).toBeInTheDocument();
+    });
+
+    it('switches to the threads list when the Threads nav button is clicked', () => {
+      mockThreads = [
+        {
+          channelId: 'c1',
+          channelName: 'general',
+          message: { id: 'm1', authorName: 'Alice', content: 'hello' },
+          unread: false,
+          latestActivityCreated: 1000,
+        },
+      ];
+      render(<ChannelsListPanel sdId="sd1" selectedChannelId={null} onChannelSelect={jest.fn()} />);
+
+      fireEvent.click(screen.getByTestId('chat-threads-nav-button'));
+
+      expect(screen.getByTestId('chat-threads-list')).toBeInTheDocument();
+      expect(screen.getByTestId('chat-thread-item-m1')).toBeInTheDocument();
+      expect(screen.queryByTestId('chat-channel-list')).not.toBeInTheDocument();
+    });
+
+    it('returns to the channel list via the threads back button', () => {
+      render(<ChannelsListPanel sdId="sd1" selectedChannelId={null} onChannelSelect={jest.fn()} />);
+      fireEvent.click(screen.getByTestId('chat-threads-nav-button'));
+      fireEvent.click(screen.getByTestId('chat-threads-back-button'));
+      expect(screen.getByTestId('chat-channel-list')).toBeInTheDocument();
+    });
+
+    it('calls onThreadSelect and stays on the threads list when a thread is clicked', () => {
+      mockThreads = [
+        {
+          channelId: 'c1',
+          channelName: 'general',
+          message: { id: 'm1', authorName: 'Alice', content: 'hello' },
+          unread: false,
+          latestActivityCreated: 1000,
+        },
+      ];
+      const onThreadSelect = jest.fn();
+      render(
+        <ChannelsListPanel
+          sdId="sd1"
+          selectedChannelId={null}
+          onChannelSelect={jest.fn()}
+          onThreadSelect={onThreadSelect}
+        />
+      );
+      fireEvent.click(screen.getByTestId('chat-threads-nav-button'));
+      fireEvent.click(screen.getByTestId('chat-thread-item-m1'));
+
+      expect(onThreadSelect).toHaveBeenCalledWith('c1', 'm1');
+      expect(screen.getByTestId('chat-threads-list')).toBeInTheDocument();
+      expect(screen.queryByTestId('chat-channel-list')).not.toBeInTheDocument();
+    });
   });
 });

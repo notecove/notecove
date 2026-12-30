@@ -45,6 +45,7 @@ Object.defineProperty(window, 'electronAPI', {
       getReadState: mockGetReadState,
       markChannelRead: mockMarkChannelRead,
       postMessage: jest.fn().mockResolvedValue(undefined),
+      addReply: jest.fn().mockResolvedValue(undefined),
       editMessage: jest.fn().mockResolvedValue(undefined),
       deleteMessage: jest.fn().mockResolvedValue(undefined),
       refreshPendingLink: jest.fn().mockResolvedValue({ success: true }),
@@ -87,6 +88,50 @@ describe('useChatMessages', () => {
     mockGetMessages.mockResolvedValue({ messages: [] });
     mockGetReadState.mockResolvedValue({ lastReadCreated: 0, lastReadMessageId: null });
     mockMarkChannelRead.mockResolvedValue(undefined);
+  });
+
+  it('posts a reply via addReply using the current user profile, then reloads messages (gh#131 threads)', async () => {
+    mockGetMessages.mockResolvedValueOnce({ messages: [] });
+    const { result } = renderHook(() => useChatMessages('channel-1'));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockGetMessages.mockResolvedValueOnce({
+      messages: [
+        createMockMessage({
+          id: 'message-1',
+          replies: [
+            {
+              id: 'reply-1',
+              messageId: 'message-1',
+              authorId: 'profile-1',
+              authorName: 'Test User',
+              authorHandle: '@testuser',
+              content: 'a reply',
+              contentJson: null,
+              created: 2000,
+              modified: 2000,
+            },
+          ],
+        }),
+      ],
+    });
+
+    await act(async () => {
+      await result.current.addReply('message-1', 'a reply');
+    });
+
+    expect(window.electronAPI.chatChannel.addReply).toHaveBeenCalledWith('channel-1', 'message-1', {
+      authorId: 'profile-1',
+      authorName: 'Test User',
+      authorHandle: '@testuser',
+      content: 'a reply',
+      format: 'prosemirror',
+    });
+    await waitFor(() => {
+      expect(result.current.messages[0]?.replies).toHaveLength(1);
+    });
   });
 
   it('reloads messages when a chatChannel.updated sync event fires for the open channel', async () => {

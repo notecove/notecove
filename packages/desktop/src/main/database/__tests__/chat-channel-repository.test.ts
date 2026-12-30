@@ -345,6 +345,36 @@ describe('ChatChannelRepository', () => {
     });
   });
 
+  describe('getThreadRootMessagesForProfile (gh#131 Threads nav item)', () => {
+    it('queries for messages with replies scoped to the sd, filtered to this profile, mapped back to ChatMessageCache', async () => {
+      adapter.all.mockResolvedValueOnce([
+        {
+          id: 'message-1',
+          channel_id: 'channel-1',
+          author_id: 'user-1',
+          author_name: 'Alice',
+          author_handle: '@alice',
+          content: 'hello',
+          content_json: null,
+          created: 1000,
+          modified: 1000,
+          edited_at: null,
+          deleted: 0,
+          deleted_at: null,
+        },
+      ]);
+
+      const result = await repo.getThreadRootMessagesForProfile('sd-1', 'user-1');
+
+      expect(adapter.all).toHaveBeenCalledWith(expect.stringContaining('c.sd_id = ?'), [
+        'sd-1',
+        'user-1',
+        'user-1',
+      ]);
+      expect(result).toEqual([makeMessage()]);
+    });
+  });
+
   describe('Reply operations', () => {
     it('upsertReply runs an upsert against chat_message_replies', async () => {
       await repo.upsertReply(makeReply());

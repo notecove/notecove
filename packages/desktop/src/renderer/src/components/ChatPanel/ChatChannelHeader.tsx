@@ -8,10 +8,15 @@
  * TaskDetailHeader.tsx's click-to-edit title pattern, simplified since a
  * channel has just the two editable fields and no debounce-while-typing
  * requirement (saves happen on blur/Enter only).
+ *
+ * Also hosts the back/forward navigation buttons (gh#131 bug fix: chat
+ * panes need the same back/forward parity as notes/tasks), mirroring the
+ * IconButton + Tooltip pattern from TaskBreadcrumb.tsx/NoteBreadcrumb.tsx.
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Box, Typography, TextField } from '@mui/material';
+import { Box, Typography, TextField, IconButton, Tooltip } from '@mui/material';
+import { ArrowBack as ArrowBackIcon, ArrowForward as ArrowForwardIcon } from '@mui/icons-material';
 import type { ChatChannelResponse } from '../../types/electron';
 
 interface ChatChannelHeaderProps {
@@ -20,9 +25,20 @@ interface ChatChannelHeaderProps {
     name?: string;
     description?: string | null;
   }) => Promise<{ success: boolean; error?: string }>;
+  canGoBack?: boolean | undefined;
+  canGoForward?: boolean | undefined;
+  onGoBack?: (() => void) | undefined;
+  onGoForward?: (() => void) | undefined;
 }
 
-export function ChatChannelHeader({ channel, onUpdate }: ChatChannelHeaderProps) {
+export function ChatChannelHeader({
+  channel,
+  onUpdate,
+  canGoBack = false,
+  canGoForward = false,
+  onGoBack,
+  onGoForward,
+}: ChatChannelHeaderProps) {
   const [localName, setLocalName] = useState(channel?.name ?? '');
   const [isNameEditing, setIsNameEditing] = useState(false);
   const [localDescription, setLocalDescription] = useState(channel?.description ?? '');
@@ -70,6 +86,35 @@ export function ChatChannelHeader({ channel, onUpdate }: ChatChannelHeaderProps)
 
   return (
     <Box data-testid="chat-channel-header" sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
+        <Tooltip title="Go Back">
+          <span>
+            <IconButton
+              size="small"
+              onClick={onGoBack}
+              disabled={!canGoBack}
+              aria-label="Go Back"
+              data-testid="nav-back-button"
+              sx={{ mr: 0.25 }}
+            >
+              <ArrowBackIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Tooltip title="Go Forward">
+          <span>
+            <IconButton
+              size="small"
+              onClick={onGoForward}
+              disabled={!canGoForward}
+              aria-label="Go Forward"
+              data-testid="nav-forward-button"
+            >
+              <ArrowForwardIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+          </span>
+        </Tooltip>
+      </Box>
       {isNameEditing ? (
         <TextField
           // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves to the field the user just clicked into edit mode

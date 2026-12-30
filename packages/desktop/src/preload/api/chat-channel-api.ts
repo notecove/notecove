@@ -80,6 +80,14 @@ export interface ChatAuthorInput {
   authorHandle: string;
 }
 
+export interface ChatThreadSummaryResponse {
+  channelId: EntityId;
+  channelName: string;
+  message: ChatMessageResponse;
+  unread: boolean;
+  latestActivityCreated: number;
+}
+
 export const chatChannelApi = {
   /**
    * Create a new chat channel in a sync directory
@@ -148,6 +156,24 @@ export const chatChannelApi = {
    */
   getUnreadChannelIds: (sdId: string): Promise<EntityId[]> =>
     ipcRenderer.invoke('chatChannel:getUnreadChannelIds', sdId) as Promise<EntityId[]>,
+
+  /**
+   * Threads (messages with replies) across every channel in this SD that
+   * this profile started or replied to (gh#131 Threads nav item), for the
+   * sidebar's "Threads" list - unread threads first, each group
+   * newest-activity-first.
+   */
+  getThreads: (sdId: string, profileId: string): Promise<ChatThreadSummaryResponse[]> =>
+    ipcRenderer.invoke('chatChannel:getThreads', sdId, profileId) as Promise<
+      ChatThreadSummaryResponse[]
+    >,
+
+  /**
+   * Mark a thread read up to its current latest reply on this device
+   * (gh#131 Threads nav item).
+   */
+  markThreadRead: (messageId: EntityId): Promise<void> =>
+    ipcRenderer.invoke('chatChannel:markThreadRead', messageId) as Promise<void>,
 
   /**
    * Get a page of message history for a channel, oldest-first
@@ -417,6 +443,20 @@ export const chatChannelApi = {
     ipcRenderer.on('chatChannel:readStateChanged', listener);
     return () => {
       ipcRenderer.removeListener('chatChannel:readStateChanged', listener);
+    };
+  },
+  /**
+   * Fires when this device's read-state for a thread changes (gh#131
+   * Threads nav item) - i.e. another window of this same running app
+   * marked it read. Local-only, not cross-device.
+   */
+  onThreadReadStateChanged: (callback: (messageId: EntityId) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, messageId: EntityId): void => {
+      callback(messageId);
+    };
+    ipcRenderer.on('chatChannel:threadReadStateChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel:threadReadStateChanged', listener);
     };
   },
   onReplyAdded: (

@@ -650,7 +650,7 @@ describe('createActivitySyncCallbacks', () => {
       mockExistsSync.mockReturnValue(true);
 
       const callbacks = createActivitySyncCallbacks(context);
-      const result = await callbacks.checkItemExists!('chatChannel', 'abcdef1234567890abcdef1234');
+      const result = await callbacks.checkItemExists!('chat-channel', 'abcdef1234567890abcdef1234');
 
       // Should check sharded path: channels/a/b/abcdef1234567890abcdef1234/, not notes/
       expect(mockExistsSync).toHaveBeenCalledWith(
@@ -737,7 +737,7 @@ describe('createActivitySyncCallbacks', () => {
       crdtManager.getChannelDoc.mockReturnValue(channelDoc);
 
       const callbacks = createActivitySyncCallbacks(context);
-      await callbacks.reloadItem!('chatChannel', channelId, sdId);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
 
       expect(crdtManager.loadChannel).toHaveBeenCalledWith(channelId, sdId);
       expect(chatChannelRepo.upsertChannel).toHaveBeenCalledWith(
@@ -760,7 +760,7 @@ describe('createActivitySyncCallbacks', () => {
       crdtManager.getChannelDoc.mockReturnValue(undefined);
 
       const callbacks = createActivitySyncCallbacks(context);
-      await callbacks.reloadItem!('chatChannel', channelId, sdId);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
 
       expect(chatChannelRepo.upsertChannel).not.toHaveBeenCalled();
       expect(crdtManager.unloadChannel).toHaveBeenCalledWith(channelId);
@@ -777,7 +777,7 @@ describe('createActivitySyncCallbacks', () => {
       crdtManager.loadChannel.mockRejectedValue(new Error('boom'));
 
       const callbacks = createActivitySyncCallbacks(context);
-      await expect(callbacks.reloadItem!('chatChannel', channelId, sdId)).resolves.not.toThrow();
+      await expect(callbacks.reloadItem!('chat-channel', channelId, sdId)).resolves.not.toThrow();
     });
 
     it('still unloads the channel if syncing to the DB cache fails', async () => {
@@ -789,7 +789,7 @@ describe('createActivitySyncCallbacks', () => {
       chatChannelRepo.upsertChannel.mockRejectedValue(new Error('db boom'));
 
       const callbacks = createActivitySyncCallbacks(context);
-      await expect(callbacks.reloadItem!('chatChannel', channelId, sdId)).resolves.not.toThrow();
+      await expect(callbacks.reloadItem!('chat-channel', channelId, sdId)).resolves.not.toThrow();
 
       expect(crdtManager.unloadChannel).toHaveBeenCalledWith(channelId);
     });
@@ -1418,7 +1418,7 @@ describe('createDeletionSyncCallbacks', () => {
       database.getChatChannelRepository().getChannel.mockResolvedValue(null);
 
       const callbacks = createDeletionSyncCallbacks(context);
-      const result = await callbacks.processRemoteDeletion('chatChannel', 'channel-gone');
+      const result = await callbacks.processRemoteDeletion('chat-channel', 'channel-gone');
 
       expect(result).toBe(false);
     });
@@ -1431,7 +1431,7 @@ describe('createDeletionSyncCallbacks', () => {
       crdtManager.getChannelDoc.mockReturnValue({});
 
       const callbacks = createDeletionSyncCallbacks(context);
-      const result = await callbacks.processRemoteDeletion('chatChannel', 'channel-abc');
+      const result = await callbacks.processRemoteDeletion('chat-channel', 'channel-abc');
 
       expect(result).toBe(true);
       expect(rm).toHaveBeenCalledWith(
@@ -1453,7 +1453,7 @@ describe('createDeletionSyncCallbacks', () => {
       database.getStorageDir.mockResolvedValue(null);
 
       const callbacks = createDeletionSyncCallbacks(context);
-      const result = await callbacks.processRemoteDeletion('chatChannel', 'channel-abc');
+      const result = await callbacks.processRemoteDeletion('chat-channel', 'channel-abc');
 
       expect(result).toBe(true);
     });
@@ -1464,7 +1464,7 @@ describe('createDeletionSyncCallbacks', () => {
       crdtManager.getChannelDoc.mockReturnValue(undefined);
 
       const callbacks = createDeletionSyncCallbacks(context);
-      await callbacks.processRemoteDeletion('chatChannel', 'channel-abc');
+      await callbacks.processRemoteDeletion('chat-channel', 'channel-abc');
 
       expect(crdtManager.unloadChannel).not.toHaveBeenCalled();
     });
@@ -1476,7 +1476,7 @@ describe('createDeletionSyncCallbacks', () => {
       database.getChatChannelRepository().getChannel.mockResolvedValue({ id: 'channel-1' });
 
       const callbacks = createDeletionSyncCallbacks(context);
-      const result = await callbacks.checkItemExists!('chatChannel', 'channel-1');
+      const result = await callbacks.checkItemExists!('chat-channel', 'channel-1');
 
       expect(result).toBe(true);
     });
@@ -1486,7 +1486,7 @@ describe('createDeletionSyncCallbacks', () => {
       database.getChatChannelRepository().getChannel.mockResolvedValue(null);
 
       const callbacks = createDeletionSyncCallbacks(context);
-      const result = await callbacks.checkItemExists!('chatChannel', 'channel-gone');
+      const result = await callbacks.checkItemExists!('chat-channel', 'channel-gone');
 
       expect(result).toBe(false);
     });

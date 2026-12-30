@@ -486,7 +486,7 @@ export class SchemaRepository {
       await this.migrateToVersion58();
     }
 
-    // Migration v58 -> v59: Allow 'chatChannel' in pending_item_sync.item_type (gh#131)
+    // Migration v58 -> v59: Allow 'chat-channel' in pending_item_sync.item_type (gh#131)
     if (fromVersion < 59) {
       await this.migrateToVersion59();
     }
@@ -504,6 +504,11 @@ export class SchemaRepository {
     // Migration v61 -> v62: Add chat_channels.description (gh#131)
     if (fromVersion < 62) {
       await this.migrateToVersion62();
+    }
+
+    // Migration v62 -> v63: Local-only per-device unread read-state for chat threads (gh#131)
+    if (fromVersion < 63) {
+      await this.migrateToVersion63();
     }
   }
 
@@ -1720,7 +1725,7 @@ export class SchemaRepository {
 
   /**
    * Migration v58 -> v59:
-   * - Widen pending_item_sync.item_type's CHECK constraint to allow 'chatChannel'
+   * - Widen pending_item_sync.item_type's CHECK constraint to allow 'chat-channel'
    *   (gh#131). ActivitySync tracks in-flight chat-channel catchup the same way it
    *   tracks notes/tasks/etc, but the CHECK constraint was never updated when chat
    *   channels were added, so every such insert failed with a CHECK constraint
@@ -1729,7 +1734,7 @@ export class SchemaRepository {
    */
   private async migrateToVersion59(): Promise<void> {
     console.log(
-      "[Database] Migrating to v59: Allowing 'chatChannel' in pending_item_sync.item_type"
+      "[Database] Migrating to v59: Allowing 'chat-channel' in pending_item_sync.item_type"
     );
 
     await this.adapter.exec('ALTER TABLE pending_item_sync RENAME TO pending_item_sync_old');
@@ -1744,7 +1749,7 @@ export class SchemaRepository {
     `);
     await this.adapter.exec('DROP TABLE pending_item_sync_old');
 
-    await this.recordVersion(59, "Allowed 'chatChannel' in pending_item_sync.item_type (gh#131)");
+    await this.recordVersion(59, "Allowed 'chat-channel' in pending_item_sync.item_type (gh#131)");
     console.log('[Database] Migration to v59 complete');
   }
 
@@ -1787,6 +1792,20 @@ export class SchemaRepository {
     await this.addColumnIfNotExists('chat_channels', 'description', 'TEXT');
 
     await this.recordVersion(62, 'Added chat_channels.description (gh#131)');
+  }
+
+  /**
+   * Migration v62 -> v63:
+   * - Add the local-only chat_thread_read_state table: per-device unread
+   *   tracking for chat threads (gh#131 Threads nav item). Deliberately not
+   *   synced, mirroring chat_channel_read_state.
+   */
+  private async migrateToVersion63(): Promise<void> {
+    console.log('[Database] Migrating to v63: Adding chat thread read state');
+
+    await this.adapter.exec(SCHEMA_SQL.chatThreadReadState);
+
+    await this.recordVersion(63, 'Added chat thread read state (gh#131)');
   }
 
   // ===========================================================================

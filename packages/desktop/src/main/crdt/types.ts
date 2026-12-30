@@ -139,7 +139,7 @@ export interface CRDTManager {
 
   /**
    * Reload a chat channel CRDT document for cross-instance sync.
-   * Called by ActivitySync when a 'chatChannel' activity entry is detected.
+   * Called by ActivitySync when a 'chat-channel' activity entry is detected.
    * @param channelId The channel ID
    * @param sdId Storage Directory ID
    */

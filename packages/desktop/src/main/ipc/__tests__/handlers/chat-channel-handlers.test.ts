@@ -131,7 +131,7 @@ describe('permanentlyDeleteChannel', () => {
     await permanentlyDeleteChannel(ctx as never, 'channel-1' as never);
 
     expect(deletionLogger.recordDeletionWithVectorClock).toHaveBeenCalledWith(
-      'chatChannel',
+      'chat-channel',
       'channel-1',
       expect.any(Number),
       {}

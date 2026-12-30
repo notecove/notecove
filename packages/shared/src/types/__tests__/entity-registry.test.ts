@@ -49,7 +49,7 @@ describe('entity-registry', () => {
     });
 
     it('should register chatChannel as a non-singleton per-item CRDT, like reference', () => {
-      const chatChannel = SYNCABLE_ENTITY_TYPES.find((e) => e.type === 'chatChannel');
+      const chatChannel = SYNCABLE_ENTITY_TYPES.find((e) => e.type === 'chat-channel');
       expect(chatChannel).toBeDefined();
       expect(chatChannel?.singleton).toBe(false);
       expect(chatChannel?.storagePath).toBe('channels');

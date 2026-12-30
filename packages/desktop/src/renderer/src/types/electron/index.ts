@@ -75,6 +75,7 @@ export type {
   ChatMessagePendingLink,
   ChatMessageResponse,
   ChatAuthorInput,
+  ChatThreadSummaryResponse,
 } from './chat-channel-types';
 
 // Diagnostics types

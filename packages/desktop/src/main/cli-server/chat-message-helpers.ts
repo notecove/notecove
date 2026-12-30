@@ -280,6 +280,83 @@ export async function getUnreadChannelIds(
   return unread;
 }
 
+export interface ChatThreadSummaryResponse {
+  channelId: string;
+  channelName: string;
+  message: Awaited<ReturnType<typeof toMessageResponse>>;
+  unread: boolean;
+  latestActivityCreated: number;
+}
+
+/**
+ * Threads (messages with replies) across every channel in an SD that this
+ * profile started or replied to, for the sidebar's "Threads" nav item
+ * (gh#131 Threads nav item). Modeled on Slack's "Threads" view: unread
+ * threads first, each group newest-activity-first.
+ */
+export async function getThreadsForProfile(
+  database: SqliteDatabase,
+  sdId: string,
+  profileId: string
+): Promise<ChatThreadSummaryResponse[]> {
+  const chatChannelRepo = database.getChatChannelRepository();
+  const readStateRepo = database.getChatThreadReadStateRepository();
+  const channels = await chatChannelRepo.getChannelsForSD(sdId);
+  const channelById = new Map(channels.map((c) => [c.id, c]));
+
+  const rootMessages = await chatChannelRepo.getThreadRootMessagesForProfile(sdId, profileId);
+
+  const threads = await Promise.all(
+    rootMessages.map(async (m): Promise<ChatThreadSummaryResponse | null> => {
+      const channel = channelById.get(m.channelId);
+      if (!channel) return null;
+
+      const replies = await chatChannelRepo.getRepliesForMessage(m.id);
+      const reactions = await chatChannelRepo.getReactionsForTarget('message', m.id);
+      const embeddedLinks: EmbeddedLink[] = m.embeddedLinksJson
+        ? JSON.parse(m.embeddedLinksJson)
+        : [];
+      const message = await toMessageResponse(
+        { ...m, embeddedLinks },
+        database,
+        channel.sdId,
+        replies,
+        reactions
+      );
+
+      const latestReply = replies.reduce<(typeof replies)[number] | null>(
+        (latest, r) => (latest === null || r.created > latest.created ? r : latest),
+        null
+      );
+      const latestIsReply = latestReply !== null && latestReply.created > m.created;
+      const latestActivityCreated = latestIsReply ? latestReply.created : m.created;
+      const latestActivityAuthorId = latestIsReply ? latestReply.authorId : m.authorId;
+      const { lastReadCreated } = await readStateRepo.getReadState(m.id);
+      // Never unread for a reply/root message this profile itself authored
+      // (gh#131 bug fix): replying in your own thread must not flip its own
+      // unread dot, even though the new reply's timestamp is newer than the
+      // read-state we last recorded before the reply was sent.
+      const unread =
+        latestActivityAuthorId !== profileId && latestActivityCreated > lastReadCreated;
+
+      return {
+        channelId: channel.id,
+        channelName: channel.name,
+        message,
+        unread,
+        latestActivityCreated,
+      };
+    })
+  );
+
+  return threads
+    .filter((t): t is ChatThreadSummaryResponse => t !== null)
+    .sort((a, b) => {
+      if (a.unread !== b.unread) return a.unread ? -1 : 1;
+      return b.latestActivityCreated - a.latestActivityCreated;
+    });
+}
+
 export interface MessageResponseInput {
   id: string;
   channelId: string;

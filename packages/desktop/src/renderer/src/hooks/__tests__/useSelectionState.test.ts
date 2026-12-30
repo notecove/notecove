@@ -53,6 +53,7 @@ Object.defineProperty(window, 'electronAPI', {
     task: {
       get: mockTaskGet,
       onDeleted: mockTaskOnDeleted,
+      signalOpened: jest.fn(),
     },
     note: {
       getMetadata: mockNoteGetMetadata,
@@ -60,6 +61,7 @@ Object.defineProperty(window, 'electronAPI', {
       onDeleted: mockNoteOnDeleted,
       onPermanentDeleted: mockNoteOnPermanentDeleted,
       onMigrated: mockNoteOnMigrated,
+      signalOpened: jest.fn(),
     },
     appState: {
       get: mockAppStateGet,
@@ -792,6 +794,63 @@ describe('useSelectionState — handleFolderSelect clears selectedChannelId', ()
     act(() => result.current.handleFolderSelect('channels'));
 
     expect(result.current.selectedFolderId).toBe('channels');
+    expect(result.current.selectedChannelId).toBeNull();
+  });
+
+  it('clears a previously selected chat channel when a note link is opened from within it (gh#131 bug fix)', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.handleChannelSelect('channel-1'));
+    expect(result.current.selectedChannelId).toBe('channel-1');
+
+    act(() => result.current.handleNavigateToNote('note-1'));
+
+    expect(result.current.selectedNoteId).toBe('note-1');
+    expect(result.current.selectedChannelId).toBeNull();
+  });
+
+  it('going back from a task link opened inside a chat channel returns to that channel (gh#131 bug fix)', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.handleChannelSelect('channel-1'));
+    act(() => result.current.handleTaskSelect('task-1'));
+
+    expect(result.current.selectedTaskId).toBe('task-1');
+    expect(result.current.canGoBack).toBe(true);
+
+    act(() => result.current.goBack());
+
+    expect(result.current.selectedChannelId).toBe('channel-1');
+    expect(result.current.selectedTaskId).toBeNull();
+    expect(result.current.selectedNoteId).toBeNull();
+  });
+
+  it('going back from a note link opened inside a chat channel returns to that channel (gh#131 bug fix)', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.handleChannelSelect('channel-1'));
+    act(() => result.current.handleNavigateToNote('note-1'));
+
+    expect(result.current.selectedNoteId).toBe('note-1');
+    expect(result.current.canGoBack).toBe(true);
+
+    act(() => result.current.goBack());
+
+    expect(result.current.selectedChannelId).toBe('channel-1');
+    expect(result.current.selectedNoteId).toBeNull();
+  });
+
+  it('going forward from a channel returns to the task that was opened from it (gh#131 bug fix)', () => {
+    const { result } = renderHook(() => useSelectionState(defaultConfig));
+
+    act(() => result.current.handleChannelSelect('channel-1'));
+    act(() => result.current.handleTaskSelect('task-1'));
+    act(() => result.current.goBack());
+    expect(result.current.selectedChannelId).toBe('channel-1');
+
+    act(() => result.current.goForward());
+
+    expect(result.current.selectedTaskId).toBe('task-1');
     expect(result.current.selectedChannelId).toBeNull();
   });
 });

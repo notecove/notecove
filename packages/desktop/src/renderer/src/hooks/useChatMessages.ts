@@ -161,6 +161,26 @@ export function useChatMessages(channelId: string | null | undefined) {
     [channelId, userProfile, load]
   );
 
+  const addReply = useCallback(
+    async (messageId: string, contentJson: string) => {
+      if (!channelId || !userProfile || !contentJson) return;
+      try {
+        await window.electronAPI.chatChannel.addReply(channelId, messageId, {
+          authorId: userProfile.profileId,
+          authorName: userProfile.username || 'Anonymous',
+          authorHandle: userProfile.handle || '@anonymous',
+          content: contentJson,
+          format: 'prosemirror',
+        });
+        void load();
+      } catch (err) {
+        console.error('[useChatMessages] Failed to add reply:', err);
+        throw err;
+      }
+    },
+    [channelId, userProfile, load]
+  );
+
   const editMessage = useCallback(
     async (messageId: string, contentJson: string) => {
       if (!channelId || !contentJson) return;
@@ -214,6 +234,7 @@ export function useChatMessages(channelId: string | null | undefined) {
     unreadDividerBoundary,
     reload: load,
     postMessage,
+    addReply,
     editMessage,
     deleteMessage,
     refreshPendingLink,

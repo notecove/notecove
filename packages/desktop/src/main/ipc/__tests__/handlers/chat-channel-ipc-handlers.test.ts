@@ -296,6 +296,136 @@ describe('Chat Channel IPC Handlers', () => {
     });
   });
 
+  describe('chatChannel:getThreads / markThreadRead (gh#131 Threads nav item)', () => {
+    it('getThreads returns unread-first threads this profile started or replied to', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannelsForSD.mockResolvedValue([
+        { id: 'channel-1', sdId: 'sd-1', name: 'general' },
+        { id: 'channel-2', sdId: 'sd-1', name: 'random' },
+      ]);
+      repo.getThreadRootMessagesForProfile.mockResolvedValue([
+        {
+          id: 'message-1',
+          channelId: 'channel-1',
+          authorId: 'user-1',
+          authorName: 'Alice',
+          authorHandle: '@alice',
+          content: 'already read thread',
+          contentJson: null,
+          created: 1000,
+          modified: 1000,
+          editedAt: null,
+          deleted: false,
+          deletedAt: null,
+          embeddedLinksJson: null,
+        },
+        {
+          id: 'message-2',
+          channelId: 'channel-2',
+          authorId: 'user-1',
+          authorName: 'Alice',
+          authorHandle: '@alice',
+          content: 'unread thread',
+          contentJson: null,
+          created: 500,
+          modified: 500,
+          editedAt: null,
+          deleted: false,
+          deletedAt: null,
+          embeddedLinksJson: null,
+        },
+      ]);
+      repo.getRepliesForMessage.mockImplementation((messageId: string) =>
+        Promise.resolve(
+          messageId === 'message-1'
+            ? [{ id: 'reply-1', messageId: 'message-1', authorId: 'user-2', created: 2000 }]
+            : [{ id: 'reply-2', messageId: 'message-2', authorId: 'user-2', created: 3000 }]
+        )
+      );
+      mocks.database.getChatThreadReadStateRepository().markRead('message-1', 2000, 'reply-1');
+      // message-2 left at the fully-unread default -> unread
+
+      const result = await invokeHandler<any[]>(
+        'chatChannel:getThreads',
+        mockEvent,
+        'sd-1',
+        'user-1'
+      );
+
+      expect(result).toHaveLength(2);
+      expect(result[0].message.id).toBe('message-2');
+      expect(result[0].unread).toBe(true);
+      expect(result[0].channelName).toBe('random');
+      expect(result[1].message.id).toBe('message-1');
+      expect(result[1].unread).toBe(false);
+    });
+
+    it("does not mark a thread unread when the latest activity is this profile's own reply", async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannelsForSD.mockResolvedValue([{ id: 'channel-1', sdId: 'sd-1', name: 'general' }]);
+      repo.getThreadRootMessagesForProfile.mockResolvedValue([
+        {
+          id: 'message-1',
+          channelId: 'channel-1',
+          authorId: 'user-2',
+          authorName: 'Bob',
+          authorHandle: '@bob',
+          content: 'root message',
+          contentJson: null,
+          created: 1000,
+          modified: 1000,
+          editedAt: null,
+          deleted: false,
+          deletedAt: null,
+          embeddedLinksJson: null,
+        },
+      ]);
+      // The read state reflects having read up through Bob's root message
+      // only; this profile (user-1) then posted a reply after that, so the
+      // reply's timestamp is newer than lastReadCreated - but since this
+      // profile authored it, it must not count as "unread" for them.
+      mocks.database.getChatThreadReadStateRepository().markRead('message-1', 1000, null);
+      repo.getRepliesForMessage.mockResolvedValue([
+        { id: 'reply-1', messageId: 'message-1', authorId: 'user-1', created: 2000 },
+      ]);
+
+      const result = await invokeHandler<any[]>(
+        'chatChannel:getThreads',
+        mockEvent,
+        'sd-1',
+        'user-1'
+      );
+
+      expect(result).toHaveLength(1);
+      expect(result[0].unread).toBe(false);
+    });
+
+    it('markThreadRead marks the thread read up to its current latest reply', async () => {
+      mocks.database.getChatChannelRepository().getRepliesForMessage.mockResolvedValue([
+        { id: 'reply-1', messageId: 'message-1', created: 1000 },
+        { id: 'reply-2', messageId: 'message-1', created: 3000 },
+        { id: 'reply-3', messageId: 'message-1', created: 2000 },
+      ]);
+
+      await invokeHandler<void>('chatChannel:markThreadRead', mockEvent, 'message-1');
+
+      expect(mocks.database.getChatThreadReadStateRepository().markRead).toHaveBeenCalledWith(
+        'message-1',
+        3000,
+        'reply-2'
+      );
+      expect(broadcastCalls).toContainEqual(['chatChannel:threadReadStateChanged', 'message-1']);
+    });
+
+    it('markThreadRead is a no-op for a message with no replies', async () => {
+      mocks.database.getChatChannelRepository().getRepliesForMessage.mockResolvedValue([]);
+
+      await invokeHandler<void>('chatChannel:markThreadRead', mockEvent, 'message-1');
+
+      expect(mocks.database.getChatThreadReadStateRepository().markRead).not.toHaveBeenCalled();
+    });
+  });
+
   describe('chatChannel:getMessages', () => {
     it('returns messages with replies/reactions and delivered:true for link-free messages', async () => {
       const repo = mocks.database.getChatChannelRepository();

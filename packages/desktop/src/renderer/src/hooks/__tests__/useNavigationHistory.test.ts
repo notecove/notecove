@@ -282,6 +282,22 @@ describe('useNavigationHistory', () => {
     expect(entry).toEqual({ type: 'note', id: 'note-1' });
   });
 
+  it('chat channels are tracked alongside notes and tasks (gh#131 bug fix)', () => {
+    const { result } = renderHook(() => useNavigationHistory());
+
+    act(() => {
+      result.current.push({ type: 'channel', id: 'channel-1' });
+      result.current.push({ type: 'task', id: 'task-1' });
+    });
+
+    let entry: ReturnType<typeof result.current.goBack> = null;
+    act(() => {
+      entry = result.current.goBack();
+    });
+
+    expect(entry).toEqual({ type: 'channel', id: 'channel-1' });
+  });
+
   describe('reset', () => {
     it('replaces the whole stack with a single entry', () => {
       const { result } = renderHook(() => useNavigationHistory());

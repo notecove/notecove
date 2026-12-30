@@ -205,9 +205,27 @@ function App(): React.ReactElement | null {
     postMessage: postChatMessage,
     editMessage: editChatMessage,
     deleteMessage: deleteChatMessage,
+    addReply: addChatReply,
     refreshPendingLink: refreshChatPendingLink,
     unreadDividerBoundary: chatUnreadDividerBoundary,
+    userProfile: chatUserProfile,
   } = useChatMessages(selectedChannelId);
+
+  // Cross-channel thread navigation (gh#131 Threads nav item): clicking a
+  // thread in the global Threads list must select its channel AND tell that
+  // channel's ChatChannelView to open that specific message's thread panel.
+  // Cleared via onThreadOpened once ChatChannelView has applied it.
+  const [pendingThreadOpen, setPendingThreadOpen] = useState<{
+    channelId: string;
+    messageId: string;
+  } | null>(null);
+  const handleThreadSelect = useCallback(
+    (channelId: string, messageId: string): void => {
+      handleChannelSelect(channelId);
+      setPendingThreadOpen({ channelId, messageId });
+    },
+    [handleChannelSelect]
+  );
 
   // Dialog state (settings, feature flags, CLI, auth)
   const {
@@ -1178,6 +1196,8 @@ function App(): React.ReactElement | null {
                             sdId={getChannelsFolderSdId(selectedFolderId ?? '') ?? activeSdId}
                             selectedChannelId={selectedChannelId}
                             onChannelSelect={handleChannelSelect}
+                            profileId={chatUserProfile?.profileId ?? null}
+                            onThreadSelect={handleThreadSelect}
                           />
                         ) : (
                           <NotesListPanel
@@ -1210,13 +1230,27 @@ function App(): React.ReactElement | null {
                             onPostMessage={postChatMessage}
                             onEditMessage={editChatMessage}
                             onDeleteMessage={deleteChatMessage}
+                            onAddReply={addChatReply}
                             onRefreshPendingLink={refreshChatPendingLink}
                             onNavigateToNote={handleNavigateToNote}
                             onTaskClick={handleTaskSelect}
                             unreadDividerBoundary={chatUnreadDividerBoundary}
+                            currentAuthorId={chatUserProfile?.profileId ?? null}
+                            canGoBack={canGoBack}
+                            canGoForward={canGoForward}
+                            onGoBack={goBack}
+                            onGoForward={goForward}
                             showHistoryPanel={historyPanelOpen}
                             onHistoryPanelClose={() => {
                               setHistoryPanelOpen(false);
+                            }}
+                            initialThreadMessageId={
+                              pendingThreadOpen?.channelId === selectedChannelId
+                                ? pendingThreadOpen.messageId
+                                : null
+                            }
+                            onThreadOpened={() => {
+                              setPendingThreadOpen(null);
                             }}
                           />
                         ) : selectedTaskId ? (

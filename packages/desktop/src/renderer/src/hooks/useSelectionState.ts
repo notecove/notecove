@@ -206,10 +206,14 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
       setSelectedTaskId(null);
       setSelectedChannelId(null);
       setPendingHeadingId(entry.headingId);
-    } else {
+    } else if (entry.type === 'task') {
       setSelectedTaskId(entry.id);
       setSelectedNoteId(null);
       setSelectedChannelId(null);
+    } else {
+      setSelectedChannelId(entry.id);
+      setSelectedNoteId(null);
+      setSelectedTaskId(null);
     }
     navigatingHistoryRef.current = false;
   }, [historyGoBack]);
@@ -223,10 +227,14 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
       setSelectedTaskId(null);
       setSelectedChannelId(null);
       setPendingHeadingId(entry.headingId);
-    } else {
+    } else if (entry.type === 'task') {
       setSelectedTaskId(entry.id);
       setSelectedNoteId(null);
       setSelectedChannelId(null);
+    } else {
+      setSelectedChannelId(entry.id);
+      setSelectedNoteId(null);
+      setSelectedTaskId(null);
     }
     navigatingHistoryRef.current = false;
   }, [historyGoForward]);
@@ -658,6 +666,7 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
       }
       setSelectedNoteId(noteId);
       setSelectedTaskId(null);
+      setSelectedChannelId(null);
       setPendingHeadingId(headingId);
     },
     [pushHistory]
@@ -693,13 +702,19 @@ export function useSelectionState(config: SelectionStateConfig): SelectionStateR
     [pushHistory]
   );
 
-  const handleChannelSelect = useCallback((channelId: string | null) => {
-    setSelectedChannelId(channelId);
-    if (channelId) {
-      setSelectedNoteId(null);
-      setSelectedTaskId(null);
-    }
-  }, []);
+  const handleChannelSelect = useCallback(
+    (channelId: string | null) => {
+      if (channelId && !navigatingHistoryRef.current) {
+        pushHistory({ type: 'channel', id: channelId });
+      }
+      setSelectedChannelId(channelId);
+      if (channelId) {
+        setSelectedNoteId(null);
+        setSelectedTaskId(null);
+      }
+    },
+    [pushHistory]
+  );
 
   // Folder-tree selection (including the "Channels" node) always clears any
   // open chat channel, so the right pane doesn't get stuck on a stale

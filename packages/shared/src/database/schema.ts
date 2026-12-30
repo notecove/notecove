@@ -783,6 +783,7 @@ export interface OEmbedFetchCache {
  * - v54: Added content_json (rich comment ProseMirror doc) to comment_threads and comment_replies
  * - v61: Added chat_channel_read_state table (local-only, per-device unread tracking)
  * - v62: Added chat_channels.description
+ * - v63: Added chat_thread_read_state table (local-only, per-device per-thread unread tracking)
  *
  * Migration strategy:
  * - Cache tables (notes, folders, notes_fts): Rebuild from CRDT on version mismatch
@@ -790,7 +791,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 62;
+export const SCHEMA_VERSION = 63;
 
 /**
  * SQL schema definitions
@@ -1843,7 +1844,7 @@ export const SCHEMA_SQL = {
       item_id             TEXT NOT NULL,
       item_type           TEXT NOT NULL
                             CHECK (item_type IN
-                              ('note','task','folder','project','virtual-folder','reference','chatChannel')),
+                              ('note','task','folder','project','virtual-folder','reference','chat-channel')),
       source_instance_id  TEXT NOT NULL,
       expected_sequence   INTEGER NOT NULL,
       expected_profile_seq TEXT NOT NULL DEFAULT '',
@@ -2082,6 +2083,24 @@ export const SCHEMA_SQL = {
       last_read_created     INTEGER  NOT NULL DEFAULT 0,
       last_read_message_id  TEXT,
       FOREIGN KEY (channel_id) REFERENCES chat_channels(id) ON DELETE CASCADE
+    );
+  `,
+
+  /**
+   * Local-only read-state cache (v63) of the last reply each thread (a
+   * message with replies) has been read up to, from this device. Mirrors
+   * chatChannelReadState exactly, keyed by the thread's root message id
+   * instead of a channel id. Deliberately not synced (no sd_id/
+   * vector_clock) - unread tracking is per-device, not profile-wide
+   * (gh#131 Threads nav item).
+   * @see gh#131
+   */
+  chatThreadReadState: `
+    CREATE TABLE IF NOT EXISTS chat_thread_read_state (
+      message_id          TEXT     PRIMARY KEY,
+      last_read_created   INTEGER  NOT NULL DEFAULT 0,
+      last_read_reply_id  TEXT,
+      FOREIGN KEY (message_id) REFERENCES chat_messages(id) ON DELETE CASCADE
     );
   `,
 };

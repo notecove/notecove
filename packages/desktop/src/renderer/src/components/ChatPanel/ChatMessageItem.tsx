@@ -3,10 +3,12 @@
  *
  * A single message in a chat channel's message view (gh#131 Phase 4). Renders
  * author/timestamp/content, an "(edited)" marker when editedAt is set, and
- * edit/delete affordances. Edit reuses the composer in-place (CommentEditor);
- * delete asks for confirmation via a MUI Dialog before soft-deleting, after
- * which a "message deleted" tombstone replaces the content. Modeled on
- * CommentThread in TaskCommentsSection.tsx.
+ * edit/delete affordances behind a "..." actions menu (gh#131 bug fix: a
+ * single overflow button replaces two always-visible icon buttons). Edit
+ * reuses the composer in-place (CommentEditor); delete asks for confirmation
+ * via a MUI Dialog before soft-deleting, after which a "message deleted"
+ * tombstone replaces the content. Modeled on CommentThread in
+ * TaskCommentsSection.tsx.
  */
 
 import React, { useState } from 'react';
@@ -20,9 +22,18 @@ import {
   DialogContent,
   DialogContentText,
   DialogActions,
+  Menu,
+  MenuItem,
+  ListItemIcon,
+  ListItemText,
+  Avatar,
+  AvatarGroup,
 } from '@mui/material';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import ForumIcon from '@mui/icons-material/Forum';
 import SyncProblemIcon from '@mui/icons-material/SyncProblem';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { CommentEditor, type CommentDraft } from '../CommentPanel/CommentEditor';
@@ -41,6 +52,7 @@ interface ChatMessageItemProps {
   formatDate: (timestamp: number) => string;
   onOpenNote?: (noteId: string, headingId?: string) => void;
   onOpenTask?: (taskId: string) => void;
+  onOpenThread?: (messageId: string) => void;
 }
 
 export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
@@ -52,12 +64,19 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   formatDate,
   onOpenNote,
   onOpenTask,
+  onOpenThread,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<CommentDraft | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [catchingUpDetailsOpen, setCatchingUpDetailsOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
+  // Dedupe thread participants by author, preserving the order each first
+  // replied in - feeds the "circles with initials" summary row (gh#131).
+  const uniqueReplyAuthors = Array.from(
+    new Map(message.replies.map((r) => [r.authorId, r])).values()
+  );
 
   const handleRefreshPending = (): void => {
     setRefreshing(true);
@@ -76,6 +95,16 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const handleDeleteConfirm = (): void => {
     setDeleteConfirmOpen(false);
     void onDelete(message.id);
+  };
+
+  const handleCopyText = (): void => {
+    setMenuAnchorEl(null);
+    void navigator.clipboard.writeText(message.content);
+  };
+
+  const handleReplyInThread = (): void => {
+    setMenuAnchorEl(null);
+    onOpenThread?.(message.id);
   };
 
   return (
@@ -198,22 +227,86 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           />
           <Box sx={{ display: 'flex', ml: 'auto' }}>
             <IconButton
-              data-testid="chat-message-edit-button"
+              data-testid="chat-message-more-button"
               size="small"
-              aria-label="Edit message"
-              onClick={() => setIsEditing(true)}
+              aria-label="Message actions"
+              onClick={(e) => setMenuAnchorEl(e.currentTarget)}
             >
-              <EditIcon fontSize="small" />
+              <MoreVertIcon fontSize="small" />
             </IconButton>
-            <IconButton
-              data-testid="chat-message-delete-button"
-              size="small"
-              aria-label="Delete message"
-              onClick={() => setDeleteConfirmOpen(true)}
+            <Menu
+              anchorEl={menuAnchorEl}
+              open={!!menuAnchorEl}
+              onClose={() => setMenuAnchorEl(null)}
             >
-              <DeleteIcon fontSize="small" />
-            </IconButton>
+              <MenuItem
+                data-testid="chat-message-edit-menu-item"
+                onClick={() => {
+                  setMenuAnchorEl(null);
+                  setIsEditing(true);
+                }}
+              >
+                <ListItemIcon>
+                  <EditIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Edit</ListItemText>
+              </MenuItem>
+              <MenuItem
+                data-testid="chat-message-delete-menu-item"
+                onClick={() => {
+                  setMenuAnchorEl(null);
+                  setDeleteConfirmOpen(true);
+                }}
+              >
+                <ListItemIcon>
+                  <DeleteIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Delete</ListItemText>
+              </MenuItem>
+              <MenuItem data-testid="chat-message-copy-text-menu-item" onClick={handleCopyText}>
+                <ListItemIcon>
+                  <ContentCopyIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Copy message text</ListItemText>
+              </MenuItem>
+              <MenuItem
+                data-testid="chat-message-reply-in-thread-menu-item"
+                onClick={handleReplyInThread}
+              >
+                <ListItemIcon>
+                  <ForumIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Reply in thread</ListItemText>
+              </MenuItem>
+            </Menu>
           </Box>
+        </Box>
+      )}
+
+      {!message.deleted && !isEditing && message.replies.length > 0 && (
+        <Box
+          data-testid="chat-message-thread-row"
+          role="button"
+          tabIndex={0}
+          onClick={() => onOpenThread?.(message.id)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') onOpenThread?.(message.id);
+          }}
+          sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, cursor: 'pointer' }}
+        >
+          <AvatarGroup
+            max={4}
+            sx={{ '& .MuiAvatar-root': { width: 20, height: 20, fontSize: '0.65rem' } }}
+          >
+            {uniqueReplyAuthors.map((author) => (
+              <Avatar key={author.authorId} sx={{ bgcolor: 'primary.main' }}>
+                {author.authorName.charAt(0).toUpperCase()}
+              </Avatar>
+            ))}
+          </AvatarGroup>
+          <Typography variant="caption" color="primary">
+            {message.replies.length} {message.replies.length === 1 ? 'reply' : 'replies'}
+          </Typography>
         </Box>
       )}
 

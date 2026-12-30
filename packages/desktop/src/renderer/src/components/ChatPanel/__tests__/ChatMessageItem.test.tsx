@@ -138,60 +138,201 @@ describe('ChatMessageItem', () => {
     );
     expect(screen.getByTestId('chat-message-deleted-placeholder')).toBeInTheDocument();
     expect(screen.queryByText('Hello world')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('chat-message-edit-button')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('chat-message-delete-button')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('chat-message-more-button')).not.toBeInTheDocument();
   });
 
-  it('shows an edit composer in place when the edit button is clicked, and submits the edit', async () => {
-    const onEdit = jest.fn().mockResolvedValue(undefined);
-    render(
-      <ChatMessageItem
-        message={makeMessage()}
-        channelId="channel1"
-        onEdit={onEdit}
-        onDelete={jest.fn()}
-        onRefreshPendingLink={jest.fn()}
-        formatDate={formatDate}
-      />
-    );
+  describe('"..." message actions menu (gh#131 bug fix: replaces separate edit/delete icon buttons)', () => {
+    it('does not render separate edit/delete icon buttons', () => {
+      render(
+        <ChatMessageItem
+          message={makeMessage()}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+        />
+      );
+      expect(screen.queryByTestId('chat-message-edit-button')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('chat-message-delete-button')).not.toBeInTheDocument();
+      expect(screen.getByTestId('chat-message-more-button')).toBeInTheDocument();
+    });
 
-    fireEvent.click(screen.getByTestId('chat-message-edit-button'));
-    const composer = await screen.findByTestId('chat-message-edit-composer');
-    const textarea = composer.querySelector('textarea');
-    expect(textarea).not.toBeNull();
+    it('opens a menu with Edit and Delete items when the "..." button is clicked', async () => {
+      render(
+        <ChatMessageItem
+          message={makeMessage()}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+        />
+      );
+      fireEvent.click(screen.getByTestId('chat-message-more-button'));
+      expect(await screen.findByTestId('chat-message-edit-menu-item')).toBeInTheDocument();
+      expect(screen.getByTestId('chat-message-delete-menu-item')).toBeInTheDocument();
+    });
 
-    fireEvent.change(textarea as HTMLTextAreaElement, { target: { value: 'Updated content' } });
-    fireEvent.click(screen.getByTestId('chat-message-edit-submit'));
+    it('shows an edit composer in place when the Edit menu item is clicked, and submits the edit', async () => {
+      const onEdit = jest.fn().mockResolvedValue(undefined);
+      render(
+        <ChatMessageItem
+          message={makeMessage()}
+          channelId="channel1"
+          onEdit={onEdit}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+        />
+      );
 
-    await waitFor(() => {
-      expect(onEdit).toHaveBeenCalledWith('msg1', expect.stringContaining('Updated content'));
+      fireEvent.click(screen.getByTestId('chat-message-more-button'));
+      fireEvent.click(await screen.findByTestId('chat-message-edit-menu-item'));
+      const composer = await screen.findByTestId('chat-message-edit-composer');
+      const textarea = composer.querySelector('textarea');
+      expect(textarea).not.toBeNull();
+
+      fireEvent.change(textarea as HTMLTextAreaElement, { target: { value: 'Updated content' } });
+      fireEvent.click(screen.getByTestId('chat-message-edit-submit'));
+
+      await waitFor(() => {
+        expect(onEdit).toHaveBeenCalledWith('msg1', expect.stringContaining('Updated content'));
+      });
+    });
+
+    it('asks for confirmation before deleting, and calls onDelete only when confirmed', async () => {
+      const onDelete = jest.fn().mockResolvedValue(undefined);
+      render(
+        <ChatMessageItem
+          message={makeMessage()}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={onDelete}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('chat-message-more-button'));
+      fireEvent.click(await screen.findByTestId('chat-message-delete-menu-item'));
+      const cancelButton = await screen.findByTestId('chat-message-delete-cancel-button');
+      fireEvent.click(cancelButton);
+      expect(onDelete).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('chat-message-more-button'));
+      fireEvent.click(await screen.findByTestId('chat-message-delete-menu-item'));
+      const confirmButton = await screen.findByTestId('chat-message-delete-confirm-button');
+      fireEvent.click(confirmButton);
+
+      await waitFor(() => {
+        expect(onDelete).toHaveBeenCalledWith('msg1');
+      });
+    });
+
+    it('copies the plain-text content to the clipboard via the Copy message text item', async () => {
+      const writeText = jest.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      render(
+        <ChatMessageItem
+          message={makeMessage({ content: 'Hello world' })}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('chat-message-more-button'));
+      fireEvent.click(await screen.findByTestId('chat-message-copy-text-menu-item'));
+
+      expect(writeText).toHaveBeenCalledWith('Hello world');
+    });
+
+    it('calls onOpenThread when the Reply in thread item is clicked', async () => {
+      const onOpenThread = jest.fn();
+      render(
+        <ChatMessageItem
+          message={makeMessage({ id: 'msg1' })}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+          onOpenThread={onOpenThread}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('chat-message-more-button'));
+      fireEvent.click(await screen.findByTestId('chat-message-reply-in-thread-menu-item'));
+
+      expect(onOpenThread).toHaveBeenCalledWith('msg1');
     });
   });
 
-  it('asks for confirmation before deleting, and calls onDelete only when confirmed', async () => {
-    const onDelete = jest.fn().mockResolvedValue(undefined);
-    render(
-      <ChatMessageItem
-        message={makeMessage()}
-        channelId="channel1"
-        onEdit={jest.fn()}
-        onDelete={onDelete}
-        onRefreshPendingLink={jest.fn()}
-        formatDate={formatDate}
-      />
-    );
+  describe('thread participants/count row (gh#131: start/open a thread from a message)', () => {
+    it('does not render a thread row when there are no replies', () => {
+      render(
+        <ChatMessageItem
+          message={makeMessage({ replies: [] })}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+        />
+      );
+      expect(screen.queryByTestId('chat-message-thread-row')).not.toBeInTheDocument();
+    });
 
-    fireEvent.click(screen.getByTestId('chat-message-delete-button'));
-    const cancelButton = await screen.findByTestId('chat-message-delete-cancel-button');
-    fireEvent.click(cancelButton);
-    expect(onDelete).not.toHaveBeenCalled();
+    it('shows participant initials and a reply count, and opens the thread when clicked', () => {
+      const onOpenThread = jest.fn();
+      render(
+        <ChatMessageItem
+          message={makeMessage({
+            id: 'msg1',
+            replies: [
+              {
+                id: 'r1',
+                messageId: 'msg1',
+                authorId: 'bob',
+                authorName: 'Bob',
+                authorHandle: '@bob',
+                content: 'reply 1',
+                contentJson: null,
+                created: 1,
+                modified: 1,
+              },
+              {
+                id: 'r2',
+                messageId: 'msg1',
+                authorId: 'carol',
+                authorName: 'Carol',
+                authorHandle: '@carol',
+                content: 'reply 2',
+                contentJson: null,
+                created: 2,
+                modified: 2,
+              },
+            ],
+          })}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+          onOpenThread={onOpenThread}
+        />
+      );
 
-    fireEvent.click(screen.getByTestId('chat-message-delete-button'));
-    const confirmButton = await screen.findByTestId('chat-message-delete-confirm-button');
-    fireEvent.click(confirmButton);
+      const row = screen.getByTestId('chat-message-thread-row');
+      expect(row).toHaveTextContent('2 replies');
+      expect(screen.getByText('B')).toBeInTheDocument();
+      expect(screen.getByText('C')).toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(onDelete).toHaveBeenCalledWith('msg1');
+      fireEvent.click(row);
+      expect(onOpenThread).toHaveBeenCalledWith('msg1');
     });
   });
 });

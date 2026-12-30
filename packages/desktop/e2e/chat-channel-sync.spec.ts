@@ -250,7 +250,7 @@ test.describe.serial('chat channel cross-instance sync', () => {
     // Channels have no per-instance vector-clock tracking (see
     // permanentlyDeleteChannel's comment in chat-channel-handlers.ts), so
     // their purge path rides the same generic deletion-log mechanism as
-    // notes/tasks (sd-watcher-callbacks.ts's 'chatChannel' branch), rather
+    // notes/tasks (sd-watcher-callbacks.ts's 'chat-channel' branch), rather
     // than the sloppy cross-SD-move path. This exercises that full lifecycle
     // cross-instance: soft-delete must sync (channel.deleted becomes true on
     // B), and purge must both remove the channel entirely from B's DB (not

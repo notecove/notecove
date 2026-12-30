@@ -53,6 +53,9 @@ function makeMessage(overrides: Partial<ChatMessageResponse> = {}): ChatMessageR
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // jsdom doesn't implement scrollIntoView; the component calls it as part
+  // of the open-scroll behavior (gh#131 bug fix), so stub it everywhere.
+  HTMLElement.prototype.scrollIntoView = jest.fn();
   mockGetChannel.mockResolvedValue(makeChannel());
   mockUpdateChannel.mockResolvedValue({ success: true, channel: makeChannel() });
   (window as unknown as { electronAPI: unknown }).electronAPI = {
@@ -64,6 +67,7 @@ beforeEach(() => {
       update: mockUpdateChannel,
       onUpdated: jest.fn().mockImplementation(() => () => {}),
       onSyncUpdated: jest.fn().mockImplementation(() => () => {}),
+      markThreadRead: jest.fn().mockResolvedValue(undefined),
     },
   };
 });
@@ -129,6 +133,54 @@ describe('ChatChannelView', () => {
     );
     await screen.findByTestId('chat-channel-header');
     expect(screen.getByTestId('chat-message-composer-submit')).toBeDisabled();
+  });
+
+  describe('back/forward navigation buttons (gh#131 bug fix: chat panes need nav parity with notes/tasks)', () => {
+    it('renders back/forward buttons, disabled state reflecting canGoBack/canGoForward', async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          canGoBack={true}
+          canGoForward={false}
+          onGoBack={jest.fn()}
+          onGoForward={jest.fn()}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      expect(screen.getByTestId('nav-back-button')).not.toBeDisabled();
+      expect(screen.getByTestId('nav-forward-button')).toBeDisabled();
+    });
+
+    it('calls onGoBack/onGoForward when the buttons are clicked', async () => {
+      const onGoBack = jest.fn();
+      const onGoForward = jest.fn();
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          canGoBack={true}
+          canGoForward={true}
+          onGoBack={onGoBack}
+          onGoForward={onGoForward}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      fireEvent.click(screen.getByTestId('nav-back-button'));
+      fireEvent.click(screen.getByTestId('nav-forward-button'));
+      expect(onGoBack).toHaveBeenCalledTimes(1);
+      expect(onGoForward).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('channel history (gh#131 bug fix: Tools > View History, not a per-channel button)', () => {
@@ -350,6 +402,60 @@ describe('ChatChannelView', () => {
       expect(dividerIndex).toBe(firstNewIndex - 1);
     });
 
+    it('skips messages authored by the current profile and anchors on the first message from someone else', async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[
+            makeMessage({ id: 'm1', created: 1000, content: 'old', authorId: 'bob' }),
+            makeMessage({ id: 'm2', created: 2000, content: 'my own echo', authorId: 'alice' }),
+            makeMessage({ id: 'm3', created: 3000, content: 'from bob', authorId: 'bob' }),
+          ]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          unreadDividerBoundary={1000}
+          currentAuthorId="alice"
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      const list = screen.getByTestId('chat-message-list');
+      const children = Array.from(
+        list.querySelectorAll(
+          '[data-testid="chat-unread-divider"], [data-testid="chat-message-item"]'
+        )
+      );
+      const dividerIndex = children.findIndex(
+        (el) => el.getAttribute('data-testid') === 'chat-unread-divider'
+      );
+      const fromBobIndex = children.findIndex((el) => el.textContent?.includes('from bob'));
+      expect(dividerIndex).toBeGreaterThan(-1);
+      expect(dividerIndex).toBe(fromBobIndex - 1);
+    });
+
+    it("does not render a divider when every message newer than the boundary is the current profile's own", async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[
+            makeMessage({ id: 'm1', created: 1000, content: 'old', authorId: 'bob' }),
+            makeMessage({ id: 'm2', created: 2000, content: 'my own echo', authorId: 'alice' }),
+          ]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          unreadDividerBoundary={1000}
+          currentAuthorId="alice"
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      expect(screen.queryByTestId('chat-unread-divider')).not.toBeInTheDocument();
+    });
+
     it('does not render a divider when unreadDividerBoundary is null (first-ever open)', async () => {
       render(
         <ChatChannelView
@@ -382,6 +488,423 @@ describe('ChatChannelView', () => {
       );
       await screen.findByTestId('chat-channel-header');
       expect(screen.queryByTestId('chat-unread-divider')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('auto-scroll on open (gh#131 bug fix: land at the bottom or at the unread divider)', () => {
+    let scrollIntoViewMock: jest.Mock;
+
+    beforeEach(() => {
+      scrollIntoViewMock = jest.fn();
+      // jsdom doesn't implement scrollIntoView.
+      HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+    });
+
+    it('scrolls the message list to the bottom when there is no unread divider', async () => {
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        value: 1234,
+      });
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[
+            makeMessage({ id: 'm1', created: 1000, content: 'first' }),
+            makeMessage({ id: 'm2', created: 2000, content: 'second' }),
+          ]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      const list = screen.getByTestId('chat-message-list');
+
+      await waitFor(() => {
+        expect(list.scrollTop).toBe(1234);
+      });
+      expect(scrollIntoViewMock).not.toHaveBeenCalled();
+    });
+
+    it('scrolls to the unread divider instead of the bottom when one is present', async () => {
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[
+            makeMessage({ id: 'm1', created: 1000, content: 'old' }),
+            makeMessage({ id: 'm2', created: 2000, content: 'new1' }),
+          ]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          unreadDividerBoundary={1000}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      await screen.findByTestId('chat-unread-divider');
+
+      await waitFor(() => {
+        expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('does not re-scroll the initial open-scroll position when new messages arrive but the user has scrolled up to read history', async () => {
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        value: 500,
+      });
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+        configurable: true,
+        value: 0,
+      });
+      const { rerender } = render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[makeMessage({ id: 'm1', created: 1000, content: 'first' })]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      const list = screen.getByTestId('chat-message-list');
+      await waitFor(() => {
+        expect(list.scrollTop).toBe(500);
+      });
+
+      // Simulate the user scrolling up to read history, which the scroll
+      // handler observes as "not near the bottom" (gh#131 bug fix: a new
+      // message arriving shouldn't yank them back down while they're doing
+      // that).
+      list.scrollTop = 50;
+      fireEvent.scroll(list);
+
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        value: 700,
+      });
+      rerender(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[
+            makeMessage({ id: 'm1', created: 1000, content: 'first' }),
+            makeMessage({ id: 'm2', created: 2000, content: 'second' }),
+          ]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+
+      expect(list.scrollTop).toBe(50);
+    });
+
+    it('auto-scrolls to the new bottom when a new message arrives and the user is already scrolled to the bottom (gh#131 feature: live stick-to-bottom)', async () => {
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        value: 500,
+      });
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+        configurable: true,
+        value: 0,
+      });
+      const { rerender } = render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[makeMessage({ id: 'm1', created: 1000, content: 'first' })]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      const list = screen.getByTestId('chat-message-list');
+      await waitFor(() => {
+        expect(list.scrollTop).toBe(500);
+      });
+
+      // The user hasn't scrolled away - still at the bottom - when a new
+      // message arrives and grows the scroll height.
+      fireEvent.scroll(list);
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        value: 700,
+      });
+      rerender(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[
+            makeMessage({ id: 'm1', created: 1000, content: 'first' }),
+            makeMessage({ id: 'm2', created: 2000, content: 'second' }),
+          ]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(list.scrollTop).toBe(700);
+      });
+    });
+  });
+
+  describe('thread side panel (gh#131: start/open a thread from a message)', () => {
+    it('opens the side panel showing the message and its replies when the thread row is clicked', async () => {
+      const message = makeMessage({
+        id: 'msg1',
+        content: 'root message',
+        replies: [
+          {
+            id: 'reply1',
+            messageId: 'msg1',
+            authorId: 'bob',
+            authorName: 'Bob',
+            authorHandle: '@bob',
+            content: 'a reply',
+            contentJson: JSON.stringify({
+              type: 'doc',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a reply' }] }],
+            }),
+            created: 2000,
+            modified: 2000,
+          },
+        ],
+      });
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[message]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          onAddReply={jest.fn().mockResolvedValue(undefined)}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      expect(screen.queryByTestId('chat-thread-panel')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('chat-message-thread-row'));
+
+      const panel = await screen.findByTestId('chat-thread-panel');
+      expect(panel).toHaveTextContent('root message');
+      expect(panel).toHaveTextContent('Bob');
+      expect(panel).toHaveTextContent('a reply');
+    });
+
+    it('closes the side panel when its close button is clicked', async () => {
+      const message = makeMessage({
+        id: 'msg1',
+        replies: [
+          {
+            id: 'reply1',
+            messageId: 'msg1',
+            authorId: 'bob',
+            authorName: 'Bob',
+            authorHandle: '@bob',
+            content: 'a reply',
+            contentJson: null,
+            created: 2000,
+            modified: 2000,
+          },
+        ],
+      });
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[message]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          onAddReply={jest.fn().mockResolvedValue(undefined)}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      fireEvent.click(screen.getByTestId('chat-message-thread-row'));
+      await screen.findByTestId('chat-thread-panel');
+
+      fireEvent.click(screen.getByTestId('chat-thread-panel-close'));
+
+      expect(screen.queryByTestId('chat-thread-panel')).not.toBeInTheDocument();
+    });
+
+    it('submits a reply from the thread panel composer via onAddReply', async () => {
+      const onAddReply = jest.fn().mockResolvedValue(undefined);
+      const message = makeMessage({
+        id: 'msg1',
+        replies: [
+          {
+            id: 'reply1',
+            messageId: 'msg1',
+            authorId: 'bob',
+            authorName: 'Bob',
+            authorHandle: '@bob',
+            content: 'a reply',
+            contentJson: null,
+            created: 2000,
+            modified: 2000,
+          },
+        ],
+      });
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[message]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          onAddReply={onAddReply}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      fireEvent.click(screen.getByTestId('chat-message-thread-row'));
+      const panel = await screen.findByTestId('chat-thread-panel');
+
+      const textarea = panel.querySelector('textarea') as HTMLTextAreaElement;
+      fireEvent.change(textarea, { target: { value: 'my new reply' } });
+      fireEvent.click(screen.getByTestId('chat-thread-reply-submit'));
+
+      await waitFor(() => {
+        expect(onAddReply).toHaveBeenCalledWith('msg1', expect.stringContaining('my new reply'));
+      });
+    });
+
+    it('marks the thread read when it is opened by clicking the thread row', async () => {
+      const message = makeMessage({
+        id: 'msg1',
+        replies: [
+          {
+            id: 'reply1',
+            messageId: 'msg1',
+            authorId: 'bob',
+            authorName: 'Bob',
+            authorHandle: '@bob',
+            content: 'a reply',
+            contentJson: null,
+            created: 2000,
+            modified: 2000,
+          },
+        ],
+      });
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[message]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          onAddReply={jest.fn().mockResolvedValue(undefined)}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      fireEvent.click(screen.getByTestId('chat-message-thread-row'));
+      await screen.findByTestId('chat-thread-panel');
+
+      await waitFor(() => {
+        expect(window.electronAPI.chatChannel.markThreadRead).toHaveBeenCalledWith('msg1');
+      });
+    });
+  });
+
+  describe('cross-channel thread navigation (gh#131 Threads nav item)', () => {
+    it('opens the thread panel for initialThreadMessageId on mount', async () => {
+      const message = makeMessage({
+        id: 'msg1',
+        content: 'root message',
+        replies: [
+          {
+            id: 'reply1',
+            messageId: 'msg1',
+            authorId: 'bob',
+            authorName: 'Bob',
+            authorHandle: '@bob',
+            content: 'a reply',
+            contentJson: null,
+            created: 2000,
+            modified: 2000,
+          },
+        ],
+      });
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[message]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          onAddReply={jest.fn().mockResolvedValue(undefined)}
+          initialThreadMessageId="msg1"
+        />
+      );
+
+      const panel = await screen.findByTestId('chat-thread-panel');
+      expect(panel).toHaveTextContent('root message');
+    });
+
+    it('calls onThreadOpened once the initialThreadMessageId has been applied', async () => {
+      const onThreadOpened = jest.fn();
+      const message = makeMessage({ id: 'msg1', replies: [] });
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[message]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          onAddReply={jest.fn().mockResolvedValue(undefined)}
+          initialThreadMessageId="msg1"
+          onThreadOpened={onThreadOpened}
+        />
+      );
+
+      await waitFor(() => {
+        expect(onThreadOpened).toHaveBeenCalled();
+      });
+    });
+
+    it('marks the thread read when it is opened via initialThreadMessageId', async () => {
+      const message = makeMessage({ id: 'msg1', replies: [] });
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[message]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          onAddReply={jest.fn().mockResolvedValue(undefined)}
+          initialThreadMessageId="msg1"
+        />
+      );
+
+      await waitFor(() => {
+        expect(window.electronAPI.chatChannel.markThreadRead).toHaveBeenCalledWith('msg1');
+      });
     });
   });
 });

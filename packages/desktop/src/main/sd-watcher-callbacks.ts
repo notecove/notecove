@@ -1102,7 +1102,7 @@ export function createActivitySyncCallbacks(
           console.error(`[ActivitySync] Error reloading reference ${itemId}:`, error);
           // Don't rethrow - log and continue
         }
-      } else if (itemType === 'chatChannel') {
+      } else if (itemType === 'chat-channel') {
         // Chat channel reload - load the per-channel chat CRDT and sync its
         // metadata/messages/replies/reactions into the SQLite cache so the
         // CLI's GET /cli/channels* routes (which read from the cache, not
@@ -1160,7 +1160,7 @@ export function createActivitySyncCallbacks(
           ? 'tasks'
           : itemType === 'reference'
             ? 'references'
-            : itemType === 'chatChannel' || itemType === 'media-channel'
+            : itemType === 'chat-channel' || itemType === 'media-channel'
               ? 'channels'
               : 'notes';
       const shardedPath = getShardedPath(baseDir, itemId);
@@ -1429,7 +1429,7 @@ export function createDeletionSyncCallbacks(
           console.error(`[DeletionSync] Error reloading projects:`, error);
           return false;
         }
-      } else if (itemType === 'chatChannel') {
+      } else if (itemType === 'chat-channel') {
         // Channel permanent deletion - remove SD files and hard-delete from DB.
         // No cross-SD move support for channels (unlike notes/tasks), so there's
         // no "moved" mapping-file check here.
@@ -1500,7 +1500,7 @@ export function createDeletionSyncCallbacks(
         // For now, we can't easily check as ProjectsDoc is singleton
         console.log(`[DeletionSync] Project existence check for ${itemId} - not yet implemented`);
         return false;
-      } else if (itemType === 'chatChannel') {
+      } else if (itemType === 'chat-channel') {
         const chatChannelRepo = (database as SqliteDatabase).getChatChannelRepository();
         const channel = await chatChannelRepo.getChannel(itemId);
         return channel !== null;

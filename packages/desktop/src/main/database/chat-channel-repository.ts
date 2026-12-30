@@ -213,6 +213,35 @@ export class ChatChannelRepository {
     return new Map(rows.map((row) => [row.channel_id, row.created]));
   }
 
+  /**
+   * Root messages (across every channel in an SD) that have at least one
+   * reply and that this profile is "in" - either the message's own author
+   * or the author of at least one reply - for the Threads nav item (gh#131
+   * Threads nav item). Mirrors Slack's "Threads" view: a thread you started
+   * or replied to, not every thread that exists.
+   */
+  async getThreadRootMessagesForProfile(
+    sdId: string,
+    profileId: string
+  ): Promise<ChatMessageCache[]> {
+    const rows = await this.adapter.all<MessageRow>(
+      `SELECT DISTINCT m.* FROM chat_messages m
+       JOIN chat_channels c ON c.id = m.channel_id
+       WHERE c.sd_id = ? AND c.deleted = 0 AND m.deleted = 0
+         AND EXISTS (SELECT 1 FROM chat_message_replies r WHERE r.message_id = m.id)
+         AND (
+           m.author_id = ?
+           OR EXISTS (
+             SELECT 1 FROM chat_message_replies r2
+             WHERE r2.message_id = m.id AND r2.author_id = ?
+           )
+         )`,
+      [sdId, profileId, profileId]
+    );
+
+    return rows.map((row) => this.mapMessageRow(row));
+  }
+
   async deleteMessage(messageId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM chat_messages WHERE id = ?', [messageId]);
   }

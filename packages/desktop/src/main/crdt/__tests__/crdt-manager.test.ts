@@ -1284,7 +1284,7 @@ describe('CRDTManagerImpl - checkCRDTLogExists with truncated files', () => {
 
 describe('CRDTManagerImpl - checkCRDTLogExists with chatChannel itemType', () => {
   // Bug: the baseDir ternary for sharded storage only knew about 'task' and 'reference';
-  // 'chatChannel' fell through to the 'notes' baseDir, so checkCRDTLogExists always
+  // 'chat-channel' fell through to the 'notes' baseDir, so checkCRDTLogExists always
   // returned false for channels even when their log files existed under channels/.
 
   let manager: CRDTManagerImpl;
@@ -1349,7 +1349,7 @@ describe('CRDTManagerImpl - checkCRDTLogExists with chatChannel itemType', () =>
       'test-sd',
       instanceId,
       5,
-      'chatChannel'
+      'chat-channel'
     );
 
     expect(result).toBe(true);

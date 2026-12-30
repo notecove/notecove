@@ -79,6 +79,7 @@ export type {
   ChatMessagePendingLink,
   ChatMessageResponse,
   ChatAuthorInput,
+  ChatThreadSummaryResponse,
   DuplicateNoteEntry,
   OrphanedCRDTFile,
   MissingCRDTFile,
@@ -187,6 +188,7 @@ import type {
   ChatMessageReactionResponse,
   ChatMessageResponse,
   ChatAuthorInput,
+  ChatThreadSummaryResponse,
   DuplicateNoteEntry,
   OrphanedCRDTFile,
   MissingCRDTFile,
@@ -1568,6 +1570,8 @@ declare global {
         ) => Promise<{ lastReadCreated: number; lastReadMessageId: string | null }>;
         markChannelRead: (channelId: string) => Promise<void>;
         getUnreadChannelIds: (sdId: string) => Promise<string[]>;
+        getThreads: (sdId: string, profileId: string) => Promise<ChatThreadSummaryResponse[]>;
+        markThreadRead: (messageId: string) => Promise<void>;
         getMessages: (
           channelId: string,
           options?: { since?: string; limit?: number }
@@ -1644,6 +1648,7 @@ declare global {
         onUpdated: (callback: (channelId: string, sdId: string) => void) => () => void;
         onMessageAdded: (callback: (channelId: string, messageId: string) => void) => () => void;
         onReadStateChanged: (callback: (channelId: string) => void) => () => void;
+        onThreadReadStateChanged: (callback: (messageId: string) => void) => () => void;
         onReplyAdded: (
           callback: (channelId: string, messageId: string, replyId: string) => void
         ) => () => void;

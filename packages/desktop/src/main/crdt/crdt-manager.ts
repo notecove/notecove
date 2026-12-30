@@ -1019,7 +1019,7 @@ export class CRDTManagerImpl implements CRDTManager {
             .then(async (result) => {
               const activityLogger = this.activityLoggers.get(sdId);
               if (activityLogger) {
-                await activityLogger.recordActivity('chatChannel', channelId, result.sequence);
+                await activityLogger.recordActivity('chat-channel', channelId, result.sequence);
               }
 
               // Track edits for adaptive snapshot frequency, same as notes/tasks.
@@ -1140,7 +1140,7 @@ export class CRDTManagerImpl implements CRDTManager {
 
   /**
    * Reload a chat channel's CRDT document from disk (for cross-instance sync).
-   * Called by ActivitySync when a 'chatChannel' activity entry is detected.
+   * Called by ActivitySync when a 'chat-channel' activity entry is detected.
    * Merges new state into the existing in-memory doc, mirroring
    * ReferenceManager.reloadReference - chatChannel has no SQLite cache to
    * sync, unlike references.
@@ -1320,7 +1320,7 @@ export class CRDTManagerImpl implements CRDTManager {
           ? 'tasks'
           : itemType === 'reference'
             ? 'references'
-            : itemType === 'chatChannel'
+            : itemType === 'chat-channel'
               ? 'channels'
               : 'notes';
       const shardedRelativePath = getShardedPath(baseDir, itemId);
