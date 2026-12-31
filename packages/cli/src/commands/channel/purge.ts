@@ -1,8 +1,8 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { jsonSchemaOption } from '../../utils/json-schema-option.js';
 import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { runChannelMutationCommand } from '../../utils/channel-mutation-command.js';
 import { ChannelPurgeResultSchema } from '@notecove/shared/schemas';
 
 interface ChannelPurgeOptions {
@@ -21,29 +21,16 @@ export function createPurgeCommand(): Command {
         return;
       }
 
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
-
-      try {
-        const result = await client.purgeChannel(channelId);
-
-        if (options.json) {
-          printJson(ChannelPurgeResultSchema, result);
-          return;
-        }
-
-        if (result.success) {
+      await runChannelMutationCommand({
+        json: options.json,
+        failureMessage: 'Failed to purge channel',
+        call: (client) => client.purgeChannel(channelId),
+        printResult: (result) => printJson(ChannelPurgeResultSchema, result),
+        onSuccess: () => {
           console.log(chalk.green('Channel permanently deleted'));
           console.log(chalk.gray(`Channel ID: ${channelId}`));
-        } else {
-          console.error(chalk.red('Failed to purge channel'));
-          process.exit(1);
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(chalk.red('Failed to purge channel:'), message);
-        process.exit(1);
-      }
+        },
+      });
     });
 }
 

@@ -4,88 +4,69 @@
  * Fetches threads (messages with replies) across every channel in the
  * active SD that this profile started or replied to, and subscribes to
  * live updates, for the sidebar's "Threads" nav item (gh#131 Threads nav
- * item). Modeled on useChatChannels.ts.
+ * item). Modeled on useChatChannels.ts. Built on useLiveResource (gh#131
+ * code review Finding #10).
  */
 
-import { useState, useEffect } from 'react';
 import type { ChatThreadSummaryResponse } from '../types/electron';
+import { useLiveResource } from './useLiveResource';
 
 export function useChatThreads(
   sdId: string | null | undefined,
   profileId: string | null | undefined
 ) {
-  const [threads, setThreads] = useState<ChatThreadSummaryResponse[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-
-  useEffect(() => {
-    if (!sdId || !profileId) {
-      setThreads([]);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    let isActive = true;
-
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await window.electronAPI.chatChannel.getThreads(sdId, profileId);
-        if (isActive) {
-          setThreads(result);
+  const {
+    data: threads,
+    loading,
+    error,
+  } = useLiveResource<ChatThreadSummaryResponse[]>(
+    [],
+    !!sdId && !!profileId,
+    () => window.electronAPI.chatChannel.getThreads(sdId!, profileId!),
+    (reload) => {
+      // A reply posted anywhere (this window or another) can create a new
+      // thread or bump an existing one to the top/unread. Scoped to this SD
+      // (gh#131 code review Finding - Performance: unscoped live-update
+      // listeners triggered a full reload-and-requery storm on any chat
+      // event anywhere, including other SDs this list doesn't show).
+      const cleanupReplyAdded = window.electronAPI.chatChannel.onReplyAdded(
+        (_channelId, _messageId, _replyId, replySdId) => {
+          if (replySdId === sdId) reload();
         }
-      } catch (err) {
-        console.error('[useChatThreads] Failed to load threads:', err);
-        if (isActive) {
-          setError(err instanceof Error ? err : new Error('Failed to load threads'));
+      );
+      // Another window marking a thread read must clear its dot here too -
+      // read-state is local-only/per-device, not per-window. Scoped to this
+      // SD, same reason as onReplyAdded above.
+      const cleanupThreadReadStateChanged = window.electronAPI.chatChannel.onThreadReadStateChanged(
+        (_messageId, threadSdId) => {
+          if (threadSdId === sdId) reload();
         }
-      } finally {
-        if (isActive) {
-          setLoading(false);
+      );
+      // A channel (and its threads) synced in from another device must
+      // refresh this list too.
+      const cleanupSyncUpdated = window.electronAPI.chatChannel.onSyncUpdated(
+        (_channelId, updatedSdId) => {
+          if (updatedSdId === sdId) reload();
         }
-      }
-    };
+      );
+      // A channel being deleted or purged removes its threads from this list.
+      const cleanupDeleted = window.electronAPI.chatChannel.onDeleted((_channelId, deletedSdId) => {
+        if (deletedSdId === sdId) reload();
+      });
+      const cleanupPermanentDeleted = window.electronAPI.chatChannel.onPermanentDeleted(() => {
+        reload();
+      });
 
-    void load();
-
-    // A reply posted anywhere (this window or another) can create a new
-    // thread or bump an existing one to the top/unread.
-    const cleanupReplyAdded = window.electronAPI.chatChannel.onReplyAdded(() => {
-      if (isActive) void load();
-    });
-    // Another window marking a thread read must clear its dot here too -
-    // read-state is local-only/per-device, not per-window.
-    const cleanupThreadReadStateChanged = window.electronAPI.chatChannel.onThreadReadStateChanged(
-      () => {
-        if (isActive) void load();
-      }
-    );
-    // A channel (and its threads) synced in from another device must
-    // refresh this list too.
-    const cleanupSyncUpdated = window.electronAPI.chatChannel.onSyncUpdated(
-      (_channelId, updatedSdId) => {
-        if (isActive && updatedSdId === sdId) void load();
-      }
-    );
-    // A channel being deleted or purged removes its threads from this list.
-    const cleanupDeleted = window.electronAPI.chatChannel.onDeleted((_channelId, deletedSdId) => {
-      if (isActive && deletedSdId === sdId) void load();
-    });
-    const cleanupPermanentDeleted = window.electronAPI.chatChannel.onPermanentDeleted(() => {
-      if (isActive) void load();
-    });
-
-    return () => {
-      isActive = false;
-      cleanupReplyAdded();
-      cleanupThreadReadStateChanged();
-      cleanupSyncUpdated();
-      cleanupDeleted();
-      cleanupPermanentDeleted();
-    };
-  }, [sdId, profileId]);
+      return [
+        cleanupReplyAdded,
+        cleanupThreadReadStateChanged,
+        cleanupSyncUpdated,
+        cleanupDeleted,
+        cleanupPermanentDeleted,
+      ];
+    },
+    [sdId, profileId]
+  );
 
   const markThreadRead = (messageId: string) =>
     window.electronAPI.chatChannel.markThreadRead(messageId);

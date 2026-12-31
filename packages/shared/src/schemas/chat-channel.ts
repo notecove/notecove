@@ -13,6 +13,7 @@ export const ChannelSchema = z.strictObject({
   name: z.string(),
   participants: z.array(z.string()),
   pinnedLinkId: z.string().nullable(),
+  description: z.string().nullable(),
   deleted: z.boolean(),
   created: z.number(),
   modified: z.number(),

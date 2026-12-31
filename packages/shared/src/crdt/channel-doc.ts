@@ -417,13 +417,15 @@ export class ChannelDoc {
     const reactionsArray = messageMap.get('reactions') as Y.Array<Y.Map<unknown>> | undefined;
     if (!reactionsArray) return;
 
-    for (let i = 0; i < reactionsArray.length; i++) {
-      const reactionMap = reactionsArray.get(i);
-      if (reactionMap.get('id') === reactionId) {
-        reactionsArray.delete(i, 1);
-        break;
+    this.doc.transact(() => {
+      for (let i = 0; i < reactionsArray.length; i++) {
+        const reactionMap = reactionsArray.get(i);
+        if (reactionMap.get('id') === reactionId) {
+          reactionsArray.delete(i, 1);
+          break;
+        }
       }
-    }
+    }, 'user');
   }
 
   // ============================================================================

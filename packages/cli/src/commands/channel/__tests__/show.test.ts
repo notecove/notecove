@@ -22,6 +22,8 @@ describe('channel show command', () => {
     name: 'general',
     participants: ['alice', 'bob'],
     pinnedLinkId: null,
+
+    description: null,
     deleted: false,
     created: 1000,
     modified: 1000,

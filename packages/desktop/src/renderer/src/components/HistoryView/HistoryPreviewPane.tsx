@@ -555,6 +555,7 @@ export const HistoryPreviewPane: React.FC<HistoryPreviewPaneProps> = ({
           <Box sx={{ mb: 1, flexShrink: 0 }}>
             <Box sx={{ px: 1 }}>
               <Slider
+                aria-label="History timeline position"
                 value={selectedUpdateIndex}
                 onChange={(_e, v) => {
                   setSelectedUpdateIndex(v);

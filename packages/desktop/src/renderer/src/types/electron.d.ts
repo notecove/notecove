@@ -1646,11 +1646,15 @@ declare global {
         onDeleted: (callback: (channelId: string, sdId: string) => void) => () => void;
         onRestored: (callback: (channelId: string, sdId: string) => void) => () => void;
         onUpdated: (callback: (channelId: string, sdId: string) => void) => () => void;
-        onMessageAdded: (callback: (channelId: string, messageId: string) => void) => () => void;
-        onReadStateChanged: (callback: (channelId: string) => void) => () => void;
-        onThreadReadStateChanged: (callback: (messageId: string) => void) => () => void;
+        onMessageAdded: (
+          callback: (channelId: string, messageId: string, sdId: string) => void
+        ) => () => void;
+        onReadStateChanged: (callback: (channelId: string, sdId: string) => void) => () => void;
+        onThreadReadStateChanged: (
+          callback: (messageId: string, sdId: string | null) => void
+        ) => () => void;
         onReplyAdded: (
-          callback: (channelId: string, messageId: string, replyId: string) => void
+          callback: (channelId: string, messageId: string, replyId: string, sdId: string) => void
         ) => () => void;
         onReactionAdded: (
           callback: (channelId: string, messageId: string, reactionId: string) => void

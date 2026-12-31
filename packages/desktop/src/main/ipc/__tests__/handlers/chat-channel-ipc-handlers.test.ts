@@ -181,6 +181,13 @@ describe('Chat Channel IPC Handlers', () => {
         'channel.created',
         { channelId: result.channelId, sdId: 'sd-1' },
       ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md "CLI Mutation Tenet:
+      // CRDT Before SQL"): the CRDT doc must be unloaded (which flushes its
+      // disk write and awaits it) before the SQL cache is written, so a crash
+      // between the two never leaves SQL ahead of the CRDT source of truth.
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = repo.upsertChannel.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns a failure result for an empty name, without touching the CRDT', async () => {
@@ -235,15 +242,23 @@ describe('Chat Channel IPC Handlers', () => {
       expect(result).toEqual({ lastReadCreated: 0, lastReadMessageId: null });
     });
 
-    it('markChannelRead marks the channel read up to its current latest message', async () => {
-      mocks.database.getChatChannelRepository().getMessagesForChannel.mockResolvedValue([
-        { id: 'message-1', created: 1000 },
-        { id: 'message-2', created: 3000 },
-        { id: 'message-3', created: 2000 },
-      ]);
+    it('markChannelRead marks the channel read up to its current latest message, via the single-row lookup (gh#131 code review Finding #8)', async () => {
+      mocks.database.getChatChannelRepository().getLatestMessageForChannel.mockResolvedValue({
+        id: 'message-2',
+        created: 3000,
+      });
+      mocks.database
+        .getChatChannelRepository()
+        .getChannel.mockResolvedValue({ id: 'channel-1', sdId: 'sd-1' });
 
       await invokeHandler<void>('chatChannel:markChannelRead', mockEvent, 'channel-1');
 
+      expect(
+        mocks.database.getChatChannelRepository().getLatestMessageForChannel
+      ).toHaveBeenCalledWith('channel-1');
+      expect(
+        mocks.database.getChatChannelRepository().getMessagesForChannel
+      ).not.toHaveBeenCalled();
       expect(mocks.database.getChatChannelReadStateRepository().markRead).toHaveBeenCalledWith(
         'channel-1',
         3000,
@@ -257,11 +272,11 @@ describe('Chat Channel IPC Handlers', () => {
       );
       expect(result).toEqual({ lastReadCreated: 3000, lastReadMessageId: 'message-2' });
 
-      expect(broadcastCalls).toContainEqual(['chatChannel:readStateChanged', 'channel-1']);
+      expect(broadcastCalls).toContainEqual(['chatChannel:readStateChanged', 'channel-1', 'sd-1']);
     });
 
     it('markChannelRead is a no-op for a channel with no messages', async () => {
-      mocks.database.getChatChannelRepository().getMessagesForChannel.mockResolvedValue([]);
+      mocks.database.getChatChannelRepository().getLatestMessageForChannel.mockResolvedValue(null);
 
       await invokeHandler<void>('chatChannel:markChannelRead', mockEvent, 'channel-1');
 
@@ -400,12 +415,15 @@ describe('Chat Channel IPC Handlers', () => {
       expect(result[0].unread).toBe(false);
     });
 
-    it('markThreadRead marks the thread read up to its current latest reply', async () => {
-      mocks.database.getChatChannelRepository().getRepliesForMessage.mockResolvedValue([
+    it("markThreadRead marks the thread read up to its current latest reply, and broadcasts the root message channel's sdId so renderer listeners can scope to it (gh#131 code review Finding - Performance: unscoped live-update listeners)", async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getRepliesForMessage.mockResolvedValue([
         { id: 'reply-1', messageId: 'message-1', created: 1000 },
         { id: 'reply-2', messageId: 'message-1', created: 3000 },
         { id: 'reply-3', messageId: 'message-1', created: 2000 },
       ]);
+      repo.getMessage.mockResolvedValue({ id: 'message-1', channelId: 'channel-1' });
+      repo.getChannel.mockResolvedValue({ id: 'channel-1', sdId: 'sd-1' });
 
       await invokeHandler<void>('chatChannel:markThreadRead', mockEvent, 'message-1');
 
@@ -414,7 +432,27 @@ describe('Chat Channel IPC Handlers', () => {
         3000,
         'reply-2'
       );
-      expect(broadcastCalls).toContainEqual(['chatChannel:threadReadStateChanged', 'message-1']);
+      expect(broadcastCalls).toContainEqual([
+        'chatChannel:threadReadStateChanged',
+        'message-1',
+        'sd-1',
+      ]);
+    });
+
+    it('markThreadRead broadcasts a null sdId when the root message/channel can no longer be resolved', async () => {
+      mocks.database
+        .getChatChannelRepository()
+        .getRepliesForMessage.mockResolvedValue([
+          { id: 'reply-1', messageId: 'message-1', created: 1000 },
+        ]);
+
+      await invokeHandler<void>('chatChannel:markThreadRead', mockEvent, 'message-1');
+
+      expect(broadcastCalls).toContainEqual([
+        'chatChannel:threadReadStateChanged',
+        'message-1',
+        null,
+      ]);
     });
 
     it('markThreadRead is a no-op for a message with no replies', async () => {
@@ -482,6 +520,84 @@ describe('Chat Channel IPC Handlers', () => {
         'not found'
       );
     });
+
+    it('pushes the cursor and limit into getMessagesForChannel instead of fetching every message (gh#131 code review Finding #8)', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      repo.getMessagesForChannel.mockResolvedValue([]);
+      repo.getRepliesForMessage.mockResolvedValue([]);
+      repo.getReactionsForTarget.mockResolvedValue([]);
+
+      await invokeHandler('chatChannel:getMessages', mockEvent, 'channel-1', {
+        since: '1000:last-msg',
+        limit: 10,
+      });
+
+      expect(repo.getMessagesForChannel).toHaveBeenCalledWith(
+        'channel-1',
+        expect.objectContaining({ limit: 11 })
+      );
+      const [, callOptions] = repo.getMessagesForChannel.mock.calls[0] as [
+        string,
+        { after?: unknown },
+      ];
+      expect(callOptions.after).toBeDefined();
+    });
+
+    it('reports hasMore/nextCursor from a page-sized-plus-one SQL result, without an unbounded fetch', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      const makeMsg = (id: string, created: number): any => ({
+        id,
+        channelId: 'channel-1',
+        authorId: 'user-1',
+        authorName: 'Alice',
+        authorHandle: '@alice',
+        content: 'hi',
+        contentJson: null,
+        created,
+        modified: created,
+        editedAt: null,
+        deleted: false,
+        deletedAt: null,
+        embeddedLinksJson: null,
+      });
+      // One more row than the requested limit, simulating SQL LIMIT (limit+1).
+      repo.getMessagesForChannel.mockResolvedValue([makeMsg('m1', 1000), makeMsg('m2', 2000)]);
+      repo.getRepliesForMessage.mockResolvedValue([]);
+      repo.getReactionsForTarget.mockResolvedValue([]);
+
+      const result = await invokeHandler<{ messages: any[]; nextCursor: string | null }>(
+        'chatChannel:getMessages',
+        mockEvent,
+        'channel-1',
+        { limit: 1 }
+      );
+
+      expect(result.messages).toHaveLength(1);
+      expect(result.messages[0].id).toBe('m1');
+      expect(result.nextCursor).not.toBeNull();
+    });
   });
 
   describe('chatChannel:postMessage', () => {
@@ -529,7 +645,11 @@ describe('Chat Channel IPC Handlers', () => {
 
       expect(mocks.crdtManager.loadChannel).toHaveBeenCalledWith('channel-1', 'sd-1');
       expect(mockChannelDoc.addMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ authorId: 'user-1', authorName: 'Alice', authorHandle: '@alice' })
+        expect.objectContaining({
+          authorId: 'test-profile-id',
+          authorName: 'Alice',
+          authorHandle: '@alice',
+        })
       );
       expect(repo.upsertMessage).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'message-1', channelId: 'channel-1' })
@@ -537,7 +657,64 @@ describe('Chat Channel IPC Handlers', () => {
       expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
       expect(result.success).toBe(true);
       expect(result.messageId).toBe('message-1');
-      expect(broadcastCalls).toContainEqual(['chatChannel:messageAdded', 'channel-1', 'message-1']);
+      expect(broadcastCalls).toContainEqual([
+        'chatChannel:messageAdded',
+        'channel-1',
+        'message-1',
+        'sd-1',
+      ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = repo.upsertMessage.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
+    });
+
+    it('uses ctx.profileId as the author id, ignoring a forged input.authorId (gh#131 code review Finding #6)', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      mockChannelDoc.addMessage!.mockReturnValue('message-1');
+      mockChannelDoc.getMessage!.mockReturnValue({
+        id: 'message-1',
+        channelId: 'channel-1',
+        authorId: 'test-profile-id',
+        authorName: 'Alice',
+        authorHandle: '@alice',
+        content: '',
+        contentJson: '{"text":"hello"}',
+        created: 1000,
+        modified: 1000,
+        editedAt: null,
+        deleted: false,
+        deletedAt: null,
+        embeddedLinks: [],
+      });
+
+      await invokeHandler<{ success: boolean; messageId?: string }>(
+        'chatChannel:postMessage',
+        mockEvent,
+        'channel-1',
+        {
+          content: 'hello',
+          format: 'markdown',
+          authorId: 'someone-elses-profile-id',
+          authorName: 'Alice',
+          authorHandle: '@alice',
+        }
+      );
+
+      expect(mockChannelDoc.addMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ authorId: 'test-profile-id' })
+      );
     });
 
     it('marks a message with embedded links delivered immediately for the sender, without gating on receiver sync state (gh#131)', async () => {
@@ -649,7 +826,7 @@ describe('Chat Channel IPC Handlers', () => {
       const createdReply = {
         id: 'reply-1',
         messageId: 'message-1',
-        authorId: 'user-2',
+        authorId: 'test-profile-id',
         authorName: 'Bob',
         authorHandle: '@bob',
         content: '',
@@ -670,9 +847,10 @@ describe('Chat Channel IPC Handlers', () => {
       expect(mocks.crdtManager.loadChannel).toHaveBeenCalledWith('channel-1', 'sd-1');
       expect(mockChannelDoc.addReply).toHaveBeenCalledWith(
         'message-1',
-        expect.objectContaining({ authorId: 'user-2', authorHandle: '@bob' })
+        expect.objectContaining({ authorId: 'test-profile-id', authorHandle: '@bob' })
       );
       expect(repo.upsertReply).toHaveBeenCalledWith(expect.objectContaining({ id: 'reply-1' }));
+      expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
       expect(result.success).toBe(true);
       expect(result.replyId).toBe('reply-1');
       expect(broadcastCalls).toContainEqual([
@@ -680,7 +858,12 @@ describe('Chat Channel IPC Handlers', () => {
         'channel-1',
         'message-1',
         'reply-1',
+        'sd-1',
       ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = repo.upsertReply.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns a failure result when the message does not exist', async () => {
@@ -722,7 +905,7 @@ describe('Chat Channel IPC Handlers', () => {
         targetType: 'message',
         targetId: 'message-1',
         emoji: '👍',
-        authorId: 'user-2',
+        authorId: 'test-profile-id',
         authorName: 'Bob',
         created: 3000,
       };
@@ -738,11 +921,12 @@ describe('Chat Channel IPC Handlers', () => {
 
       expect(mockChannelDoc.addReaction).toHaveBeenCalledWith(
         'message-1',
-        expect.objectContaining({ emoji: '👍', authorId: 'user-2' })
+        expect.objectContaining({ emoji: '👍', authorId: 'test-profile-id' })
       );
       expect(repo.upsertReaction).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'reaction-1' })
       );
+      expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
       expect(result.success).toBe(true);
       expect(result.reactionId).toBe('reaction-1');
       expect(broadcastCalls).toContainEqual([
@@ -751,6 +935,10 @@ describe('Chat Channel IPC Handlers', () => {
         'message-1',
         'reaction-1',
       ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = repo.upsertReaction.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns a failure result for empty emoji', async () => {
@@ -764,6 +952,74 @@ describe('Chat Channel IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toMatch(/required/i);
+    });
+  });
+
+  describe('chatChannel:refreshPendingLink', () => {
+    it('forces a fresh delivery check and returns the updated message', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      repo.getMessage.mockResolvedValue({
+        id: 'message-1',
+        channelId: 'channel-1',
+        embeddedLinksJson: null,
+      });
+      repo.getRepliesForMessage.mockResolvedValue([]);
+      repo.getReactionsForTarget.mockResolvedValue([]);
+
+      const result = await invokeHandler<{ success: boolean; message?: unknown }>(
+        'chatChannel:refreshPendingLink',
+        mockEvent,
+        'channel-1',
+        'message-1',
+        { itemType: 'note', itemId: 'note-1' }
+      );
+
+      expect(mocks.crdtManager.syncFromOtherInstances).toHaveBeenCalledWith('note-1', 'sd-1');
+      expect(result.success).toBe(true);
+      expect(result.message).toBeDefined();
+    });
+
+    it('returns a failure result instead of throwing when the sync primitive rejects', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      repo.getMessage.mockResolvedValue({
+        id: 'message-1',
+        channelId: 'channel-1',
+        embeddedLinksJson: null,
+      });
+      mocks.crdtManager.syncFromOtherInstances.mockRejectedValue(new Error('disk unavailable'));
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:refreshPendingLink',
+        mockEvent,
+        'channel-1',
+        'message-1',
+        { itemType: 'note', itemId: 'note-1' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/disk unavailable/);
     });
   });
 
@@ -781,11 +1037,15 @@ describe('Chat Channel IPC Handlers', () => {
         created: 1000,
         modified: 1000,
       });
-      repo.getMessage.mockResolvedValue({ id: 'message-1', channelId: 'channel-1' });
+      repo.getMessage.mockResolvedValue({
+        id: 'message-1',
+        channelId: 'channel-1',
+        authorId: 'test-profile-id',
+      });
       mockChannelDoc.getMessage!.mockReturnValue({
         id: 'message-1',
         channelId: 'channel-1',
-        authorId: 'user-1',
+        authorId: 'test-profile-id',
         authorName: 'Alice',
         authorHandle: '@alice',
         content: '',
@@ -821,6 +1081,10 @@ describe('Chat Channel IPC Handlers', () => {
         'channel-1',
         'message-1',
       ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = repo.upsertMessage.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns a failure result when the message does not exist', async () => {
@@ -852,6 +1116,28 @@ describe('Chat Channel IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toMatch(/required/i);
     });
+
+    it('refuses to edit a message authored by a different profile (gh#131 code review Finding #7)', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({ id: 'channel-1', sdId: 'sd-1' });
+      repo.getMessage.mockResolvedValue({
+        id: 'message-1',
+        channelId: 'channel-1',
+        authorId: 'someone-elses-profile-id',
+      });
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:editMessage',
+        mockEvent,
+        'channel-1',
+        'message-1',
+        { content: 'edited', format: 'markdown' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not authorized/i);
+      expect(mocks.crdtManager.loadChannel).not.toHaveBeenCalled();
+    });
   });
 
   describe('chatChannel:deleteMessage', () => {
@@ -868,11 +1154,15 @@ describe('Chat Channel IPC Handlers', () => {
         created: 1000,
         modified: 1000,
       });
-      repo.getMessage.mockResolvedValue({ id: 'message-1', channelId: 'channel-1' });
+      repo.getMessage.mockResolvedValue({
+        id: 'message-1',
+        channelId: 'channel-1',
+        authorId: 'test-profile-id',
+      });
       mockChannelDoc.getMessage!.mockReturnValue({
         id: 'message-1',
         channelId: 'channel-1',
-        authorId: 'user-1',
+        authorId: 'test-profile-id',
         authorName: 'Alice',
         authorHandle: '@alice',
         content: '',
@@ -904,6 +1194,10 @@ describe('Chat Channel IPC Handlers', () => {
         'channel-1',
         'message-1',
       ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = repo.upsertMessage.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns a failure result when the message does not exist', async () => {
@@ -920,6 +1214,27 @@ describe('Chat Channel IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toMatch(/not found/i);
+    });
+
+    it('refuses to delete a message authored by a different profile (gh#131 code review Finding #7)', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({ id: 'channel-1', sdId: 'sd-1' });
+      repo.getMessage.mockResolvedValue({
+        id: 'message-1',
+        channelId: 'channel-1',
+        authorId: 'someone-elses-profile-id',
+      });
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:deleteMessage',
+        mockEvent,
+        'channel-1',
+        'message-1'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not authorized/i);
+      expect(mocks.crdtManager.loadChannel).not.toHaveBeenCalled();
     });
   });
 
@@ -966,6 +1281,10 @@ describe('Chat Channel IPC Handlers', () => {
         'channel.deleted',
         { channelId: 'channel-1', sdId: 'sd-1' },
       ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = repo.upsertChannel.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns a failure result when the channel does not exist', async () => {
@@ -1037,6 +1356,10 @@ describe('Chat Channel IPC Handlers', () => {
         'channel.updated',
         { channelId: 'channel-1', sdId: 'sd-1' },
       ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = repo.upsertChannel.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns a failure result when the channel does not exist', async () => {
@@ -1091,11 +1414,16 @@ describe('Chat Channel IPC Handlers', () => {
       expect(repo.upsertChannel).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'channel-1', deleted: false })
       );
+      expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
       expect(result.success).toBe(true);
       expect(broadcastCalls).toContainEqual([
         'channel.restored',
         { channelId: 'channel-1', sdId: 'sd-1' },
       ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = repo.upsertChannel.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns a failure result when the channel does not exist', async () => {

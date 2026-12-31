@@ -133,6 +133,8 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
             {unreadChannelIds?.has(channel.id) && (
               <Box
                 data-testid={`chat-channel-unread-dot-${channel.id}`}
+                role="img"
+                aria-label="Unread messages"
                 sx={{
                   width: 8,
                   height: 8,

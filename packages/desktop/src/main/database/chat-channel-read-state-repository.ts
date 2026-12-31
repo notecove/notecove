@@ -38,6 +38,29 @@ export class ChatChannelReadStateRepository {
     return { lastReadCreated: row.last_read_created, lastReadMessageId: row.last_read_message_id };
   }
 
+  /**
+   * Every channel's read state, across all channels in the cache (not
+   * scoped to one SD - callers filter down to the channel ids they care
+   * about), in a single query. Used to compute unread status without an
+   * N+1 per-channel query in a channel list (gh#131 code review Finding:
+   * getUnreadChannelIds queried getReadState once per channel in a loop).
+   * A channel with no read-state row is omitted, not defaulted in - callers
+   * should treat a missing entry as UNREAD_DEFAULT themselves.
+   */
+  async getAllReadStates(): Promise<Map<string, ChatChannelReadState>> {
+    const rows = await this.adapter.all<{
+      channel_id: string;
+      last_read_created: number;
+      last_read_message_id: string | null;
+    }>('SELECT channel_id, last_read_created, last_read_message_id FROM chat_channel_read_state');
+    return new Map(
+      rows.map((row) => [
+        row.channel_id,
+        { lastReadCreated: row.last_read_created, lastReadMessageId: row.last_read_message_id },
+      ])
+    );
+  }
+
   async markRead(
     channelId: string,
     lastReadCreated: number,

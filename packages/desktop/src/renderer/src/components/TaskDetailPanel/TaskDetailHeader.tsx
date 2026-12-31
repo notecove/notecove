@@ -417,6 +417,15 @@ export function TaskDetailHeader({
       ) : (
         <Typography
           onClick={handleTitleDisplayClick}
+          role="button"
+          tabIndex={0}
+          aria-label={`Edit task title, currently ${localTitle || 'Untitled task'}`}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleTitleDisplayClick();
+            }
+          }}
           sx={{
             mb: 2,
             fontSize: '1.25rem',

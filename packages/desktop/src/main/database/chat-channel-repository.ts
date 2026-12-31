@@ -191,13 +191,54 @@ export class ChatChannelRepository {
     return row ? this.mapMessageRow(row) : null;
   }
 
-  async getMessagesForChannel(channelId: EntityId): Promise<ChatMessageCache[]> {
-    const rows = await this.adapter.all<MessageRow>(
-      'SELECT * FROM chat_messages WHERE channel_id = ? ORDER BY created ASC',
+  /**
+   * Pushes the keyset cursor and LIMIT into SQL (gh#131 code review
+   * Finding #8) rather than fetching every message in the channel and
+   * sorting/filtering/paging in JS, which was O(total messages in channel)
+   * per call and grew toward O(n²) cumulative cost as a channel's history
+   * grew. Backed by idx_chat_messages_channel_created_id (migration v64).
+   *
+   * Omitting both options fetches the whole channel in (created, id) order,
+   * which is intentional for callers needing the full history (e.g. the
+   * transcript export) - only pagination callers should pass them.
+   */
+  async getMessagesForChannel(
+    channelId: EntityId,
+    options?: { after?: { created: number; id: string } | undefined; limit?: number | undefined }
+  ): Promise<ChatMessageCache[]> {
+    const params: unknown[] = [channelId];
+    let sql = 'SELECT * FROM chat_messages WHERE channel_id = ?';
+
+    if (options?.after) {
+      sql += ' AND (created > ? OR (created = ? AND id > ?))';
+      params.push(options.after.created, options.after.created, options.after.id);
+    }
+
+    sql += ' ORDER BY created ASC, id ASC';
+
+    if (options?.limit != null) {
+      sql += ' LIMIT ?';
+      params.push(options.limit);
+    }
+
+    const rows = await this.adapter.all<MessageRow>(sql, params);
+
+    return rows.map((row) => this.mapMessageRow(row));
+  }
+
+  /**
+   * The single most recent message in a channel, for callers (e.g. marking a
+   * channel read up to "now") that only need the latest message and
+   * shouldn't pay to fetch the whole channel history just to reduce over it
+   * (gh#131 code review Finding #8).
+   */
+  async getLatestMessageForChannel(channelId: EntityId): Promise<ChatMessageCache | null> {
+    const row = await this.adapter.get<MessageRow>(
+      'SELECT * FROM chat_messages WHERE channel_id = ? ORDER BY created DESC, id DESC LIMIT 1',
       [channelId]
     );
 
-    return rows.map((row) => this.mapMessageRow(row));
+    return row ? this.mapMessageRow(row) : null;
   }
 
   /**
@@ -316,6 +357,22 @@ export class ChatChannelRepository {
     return rows.map((row) => this.mapReplyRow(row));
   }
 
+  /**
+   * Every reply across a channel's whole message history, in one query
+   * (gh#131 code review Finding - Performance). Used to build the ActivitySync
+   * upsert watermark without an N+1 getRepliesForMessage() call per message.
+   */
+  async getAllRepliesForChannel(channelId: EntityId): Promise<ChatMessageReplyCache[]> {
+    const rows = await this.adapter.all<ReplyRow>(
+      `SELECT r.* FROM chat_message_replies r
+       JOIN chat_messages m ON r.message_id = m.id
+       WHERE m.channel_id = ?`,
+      [channelId]
+    );
+
+    return rows.map((row) => this.mapReplyRow(row));
+  }
+
   async deleteReply(replyId: EntityId): Promise<void> {
     await this.adapter.exec('DELETE FROM chat_message_replies WHERE id = ?', [replyId]);
   }
@@ -380,6 +437,31 @@ export class ChatChannelRepository {
     const rows = await this.adapter.all<ReactionRow>(
       'SELECT * FROM chat_message_reactions WHERE target_type = ? AND target_id = ? ORDER BY created ASC',
       [targetType, targetId]
+    );
+
+    return rows.map((row) => this.mapReactionRow(row));
+  }
+
+  /**
+   * Every reaction across a channel's whole message+reply history, in one
+   * query (gh#131 code review Finding - Performance). Mirrors
+   * deleteReactionsForChannel's join, since reactions have no direct
+   * channel_id column (polymorphic via target_type/target_id). Used to build
+   * the ActivitySync upsert watermark without an N+1 getReactionsForTarget()
+   * call per message/reply.
+   */
+  async getAllReactionsForChannel(channelId: EntityId): Promise<ChatMessageReactionCache[]> {
+    const rows = await this.adapter.all<ReactionRow>(
+      `SELECT * FROM chat_message_reactions
+       WHERE (target_type = 'message' AND target_id IN (
+         SELECT id FROM chat_messages WHERE channel_id = ?
+       ))
+       OR (target_type = 'reply' AND target_id IN (
+         SELECT id FROM chat_message_replies WHERE message_id IN (
+           SELECT id FROM chat_messages WHERE channel_id = ?
+         )
+       ))`,
+      [channelId, channelId]
     );
 
     return rows.map((row) => this.mapReactionRow(row));

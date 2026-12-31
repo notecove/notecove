@@ -1,11 +1,11 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { userOption, commentFormatOption } from '../../utils/options.js';
 import type { CommentInputFormat } from '../../types.js';
 import { readContentFromPath } from '../../utils/content-source.js';
 import { jsonSchemaOption } from '../../utils/json-schema-option.js';
 import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { runChannelMutationCommand } from '../../utils/channel-mutation-command.js';
 import { MessagePostResultSchema } from '@notecove/shared/schemas';
 
 interface ChannelPostOptions {
@@ -72,40 +72,24 @@ export function createPostCommand(): Command {
           return;
         }
 
-        const { config } = getConfigOrFail();
-        const client = await getClient(config);
+        await runChannelMutationCommand({
+          json: options.json,
+          failureMessage: 'Failed to post message',
+          call: async (client) => {
+            const content = await resolveContent(positionalContent, options); // exits on invalid input
+            if (content === null) {
+              console.error(chalk.red('Error:'), 'Message content is required');
+              process.exit(1);
+            }
 
-        try {
-          const content = await resolveContent(positionalContent, options); // exits on invalid input
-          if (content === null) {
-            console.error(chalk.red('Error:'), 'Message content is required');
-            process.exit(1);
-          }
-
-          const result = await client.postChannelMessage(
-            channelId,
-            content,
-            options.user,
-            options.format
-          );
-
-          if (options.json) {
-            printJson(MessagePostResultSchema, result);
-            return;
-          }
-
-          if (result.success) {
+            return client.postChannelMessage(channelId, content, options.user, options.format);
+          },
+          printResult: (result) => printJson(MessagePostResultSchema, result),
+          onSuccess: (result) => {
             console.log(chalk.green('Message posted'));
             console.log(chalk.gray(`Message ID: ${result.messageId}`));
-          } else {
-            console.error(chalk.red('Failed to post message'));
-            process.exit(1);
-          }
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          console.error(chalk.red('Failed to post message:'), message);
-          process.exit(1);
-        }
+          },
+        });
       }
     );
 }

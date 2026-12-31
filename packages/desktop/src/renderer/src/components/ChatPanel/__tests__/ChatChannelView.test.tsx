@@ -6,6 +6,34 @@ jest.mock('../../CommentPanel/CommentEditor', () =>
   jest.requireActual('../../CommentPanel/__tests__/mockCommentEditor')
 );
 
+// Scroll mechanics moved from direct scrollTop/scrollIntoView manipulation to
+// virtualizer.scrollToIndex (gh#131 code review Finding - Performance:
+// virtualized message list). The shared jest.setup.js mock renders every item
+// regardless of scroll position (JSDOM has no layout engine), which is enough
+// for the divider/content tests below, but its scrollToIndex is a bare no-op
+// recreated on every render - not something call assertions can target. This
+// file overrides it with a stable, spy-able mock instead.
+const mockScrollToIndex = jest.fn();
+jest.mock('@tanstack/react-virtual', () => ({
+  useVirtualizer: (options: { count: number; estimateSize?: () => number }) => {
+    const count = options.count || 0;
+    const estimateSize = options.estimateSize ?? ((): number => 50);
+    return {
+      getTotalSize: () => count * estimateSize(),
+      getVirtualItems: () =>
+        Array.from({ length: count }, (_, i) => ({
+          key: i,
+          index: i,
+          start: i * estimateSize(),
+          size: estimateSize(),
+        })),
+      measureElement: () => {},
+      scrollToOffset: () => {},
+      scrollToIndex: mockScrollToIndex,
+    };
+  },
+}));
+
 import { ChatChannelView } from '../ChatChannelView';
 
 function makeChannel(overrides: Partial<ChatChannelResponse> = {}): ChatChannelResponse {
@@ -116,6 +144,32 @@ describe('ChatChannelView', () => {
       expect(onPostMessage).toHaveBeenCalledWith(
         expect.stringContaining('New message from the composer')
       );
+    });
+  });
+
+  it('shows an error snackbar when posting a message fails (gh#131 code review Finding #5)', async () => {
+    const onPostMessage = jest.fn().mockRejectedValue(new Error('Channel not found'));
+    render(
+      <ChatChannelView
+        channelId="channel1"
+        messages={[]}
+        loading={false}
+        onPostMessage={onPostMessage}
+        onEditMessage={jest.fn()}
+        onDeleteMessage={jest.fn()}
+        onRefreshPendingLink={jest.fn()}
+      />
+    );
+
+    await screen.findByTestId('chat-channel-header');
+    const composer = screen.getByTestId('chat-message-composer');
+    const textarea = composer.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: 'New message from the composer' } });
+
+    fireEvent.click(screen.getByTestId('chat-message-composer-submit'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Channel not found')).toBeInTheDocument();
     });
   });
 
@@ -492,19 +546,7 @@ describe('ChatChannelView', () => {
   });
 
   describe('auto-scroll on open (gh#131 bug fix: land at the bottom or at the unread divider)', () => {
-    let scrollIntoViewMock: jest.Mock;
-
-    beforeEach(() => {
-      scrollIntoViewMock = jest.fn();
-      // jsdom doesn't implement scrollIntoView.
-      HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
-    });
-
-    it('scrolls the message list to the bottom when there is no unread divider', async () => {
-      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
-        configurable: true,
-        value: 1234,
-      });
+    it('scrolls the message list to the bottom (last message index) when there is no unread divider', async () => {
       render(
         <ChatChannelView
           channelId="channel1"
@@ -520,15 +562,13 @@ describe('ChatChannelView', () => {
         />
       );
       await screen.findByTestId('chat-channel-header');
-      const list = screen.getByTestId('chat-message-list');
 
       await waitFor(() => {
-        expect(list.scrollTop).toBe(1234);
+        expect(mockScrollToIndex).toHaveBeenCalledWith(1, { align: 'end' });
       });
-      expect(scrollIntoViewMock).not.toHaveBeenCalled();
     });
 
-    it('scrolls to the unread divider instead of the bottom when one is present', async () => {
+    it('scrolls to the unread divider index instead of the bottom when one is present', async () => {
       render(
         <ChatChannelView
           channelId="channel1"
@@ -548,11 +588,12 @@ describe('ChatChannelView', () => {
       await screen.findByTestId('chat-unread-divider');
 
       await waitFor(() => {
-        expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+        expect(mockScrollToIndex).toHaveBeenCalledWith(1, { align: 'start' });
       });
+      expect(mockScrollToIndex).not.toHaveBeenCalledWith(1, { align: 'end' });
     });
 
-    it('does not re-scroll the initial open-scroll position when new messages arrive but the user has scrolled up to read history', async () => {
+    it('does not re-scroll to the new bottom when a new message arrives but the user has scrolled up to read history', async () => {
       Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
         configurable: true,
         value: 500,
@@ -575,8 +616,9 @@ describe('ChatChannelView', () => {
       await screen.findByTestId('chat-channel-header');
       const list = screen.getByTestId('chat-message-list');
       await waitFor(() => {
-        expect(list.scrollTop).toBe(500);
+        expect(mockScrollToIndex).toHaveBeenCalledWith(0, { align: 'end' });
       });
+      mockScrollToIndex.mockClear();
 
       // Simulate the user scrolling up to read history, which the scroll
       // handler observes as "not near the bottom" (gh#131 bug fix: a new
@@ -585,10 +627,6 @@ describe('ChatChannelView', () => {
       list.scrollTop = 50;
       fireEvent.scroll(list);
 
-      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
-        configurable: true,
-        value: 700,
-      });
       rerender(
         <ChatChannelView
           channelId="channel1"
@@ -604,10 +642,10 @@ describe('ChatChannelView', () => {
         />
       );
 
-      expect(list.scrollTop).toBe(50);
+      expect(mockScrollToIndex).not.toHaveBeenCalled();
     });
 
-    it('auto-scrolls to the new bottom when a new message arrives and the user is already scrolled to the bottom (gh#131 feature: live stick-to-bottom)', async () => {
+    it('auto-scrolls to the new bottom index when a new message arrives and the user is already scrolled to the bottom (gh#131 feature: live stick-to-bottom)', async () => {
       Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
         configurable: true,
         value: 500,
@@ -630,16 +668,17 @@ describe('ChatChannelView', () => {
       await screen.findByTestId('chat-channel-header');
       const list = screen.getByTestId('chat-message-list');
       await waitFor(() => {
-        expect(list.scrollTop).toBe(500);
+        expect(mockScrollToIndex).toHaveBeenCalledWith(0, { align: 'end' });
       });
+      mockScrollToIndex.mockClear();
 
       // The user hasn't scrolled away - still at the bottom - when a new
-      // message arrives and grows the scroll height.
+      // message arrives. Simulate what a real scrollToIndex call would have
+      // left scrollTop at (the mocked one, unlike the real implementation,
+      // doesn't touch scrollTop itself).
+      list.scrollTop = 500;
       fireEvent.scroll(list);
-      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
-        configurable: true,
-        value: 700,
-      });
+
       rerender(
         <ChatChannelView
           channelId="channel1"
@@ -656,7 +695,7 @@ describe('ChatChannelView', () => {
       );
 
       await waitFor(() => {
-        expect(list.scrollTop).toBe(700);
+        expect(mockScrollToIndex).toHaveBeenCalledWith(1, { align: 'end' });
       });
     });
   });
@@ -784,6 +823,49 @@ describe('ChatChannelView', () => {
 
       await waitFor(() => {
         expect(onAddReply).toHaveBeenCalledWith('msg1', expect.stringContaining('my new reply'));
+      });
+    });
+
+    it('shows an error snackbar when adding a reply fails (gh#131 code review Finding #5)', async () => {
+      const onAddReply = jest.fn().mockRejectedValue(new Error('Message not found'));
+      const message = makeMessage({
+        id: 'msg1',
+        replies: [
+          {
+            id: 'reply1',
+            messageId: 'msg1',
+            authorId: 'bob',
+            authorName: 'Bob',
+            authorHandle: '@bob',
+            content: 'a reply',
+            contentJson: null,
+            created: 2000,
+            modified: 2000,
+          },
+        ],
+      });
+      render(
+        <ChatChannelView
+          channelId="channel1"
+          messages={[message]}
+          loading={false}
+          onPostMessage={jest.fn()}
+          onEditMessage={jest.fn()}
+          onDeleteMessage={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          onAddReply={onAddReply}
+        />
+      );
+      await screen.findByTestId('chat-channel-header');
+      fireEvent.click(screen.getByTestId('chat-message-thread-row'));
+      const panel = await screen.findByTestId('chat-thread-panel');
+
+      const textarea = panel.querySelector('textarea') as HTMLTextAreaElement;
+      fireEvent.change(textarea, { target: { value: 'my new reply' } });
+      fireEvent.click(screen.getByTestId('chat-thread-reply-submit'));
+
+      await waitFor(() => {
+        expect(screen.getByText('Message not found')).toBeInTheDocument();
       });
     });
 

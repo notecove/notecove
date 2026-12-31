@@ -510,6 +510,11 @@ export class SchemaRepository {
     if (fromVersion < 63) {
       await this.migrateToVersion63();
     }
+
+    // Migration v63 -> v64: Composite index for chat message keyset pagination (gh#131)
+    if (fromVersion < 64) {
+      await this.migrateToVersion64();
+    }
   }
 
   /**
@@ -1806,6 +1811,23 @@ export class SchemaRepository {
     await this.adapter.exec(SCHEMA_SQL.chatThreadReadState);
 
     await this.recordVersion(63, 'Added chat thread read state (gh#131)');
+  }
+
+  /**
+   * Migration v63 -> v64:
+   * - Add a composite index on chat_messages(channel_id, created, id), so
+   *   the keyset-pagination query in getMessagesForChannel (gh#131 code
+   *   review Finding #8) can be satisfied by an index scan instead of a
+   *   full table scan + sort.
+   */
+  private async migrateToVersion64(): Promise<void> {
+    console.log('[Database] Migrating to v64: Adding chat_messages keyset pagination index');
+
+    await this.adapter.exec(
+      'CREATE INDEX IF NOT EXISTS idx_chat_messages_channel_created_id ON chat_messages(channel_id, created, id)'
+    );
+
+    await this.recordVersion(64, 'Added chat_messages keyset pagination index (gh#131)');
   }
 
   // ===========================================================================

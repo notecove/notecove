@@ -14,6 +14,7 @@ function validChannel(): unknown {
     name: 'general',
     participants: ['user-1', 'user-2'],
     pinnedLinkId: null,
+    description: null,
     deleted: false,
     created: 1700000000000,
     modified: 1700000000000,
@@ -23,6 +24,23 @@ function validChannel(): unknown {
 describe('ChannelSchema', () => {
   it('parses a realistic fixture', () => {
     expect(() => ChannelSchema.parse(validChannel())).not.toThrow();
+  });
+
+  it('parses a fixture matching the real server response shape (regression: toChannelResponse always includes description)', () => {
+    // Mirrors toChannelResponse's output shape (chat-message-helpers.ts) exactly,
+    // which every real channel show/list/create/delete/restore response goes through.
+    const data = {
+      id: 'chan-1',
+      sdId: 'sd-1',
+      name: 'general',
+      participants: ['user-1', 'user-2'],
+      pinnedLinkId: null,
+      description: 'A channel for general discussion',
+      deleted: false,
+      created: 1700000000000,
+      modified: 1700000000000,
+    };
+    expect(() => ChannelSchema.parse(data)).not.toThrow();
   });
 
   it('parses a fixture with a pinnedLinkId set', () => {

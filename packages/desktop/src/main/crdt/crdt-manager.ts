@@ -124,6 +124,11 @@ export class CRDTManagerImpl implements CRDTManager {
   // Operation queue for serializing loadChannel() calls per channel, same purpose
   // as loadNoteQueues above: prevents concurrent loads of the same channel.
   private loadChannelQueues = new Map<string, Promise<Y.Doc>>();
+  // Pending delayed-destroy timers from unloadChannel's grace period (gh#131
+  // code review Finding - Performance), keyed by channelId. A loadChannel()
+  // for the same channel within the window cancels the timer here and
+  // reuses the still-resident doc instead of replaying it from disk.
+  private channelUnloadTimers = new Map<string, ReturnType<typeof setTimeout>>();
   // Adaptive-snapshot edit-rate tracking that survives across full
   // unload/reload cycles. Unlike notes (kept loaded for an entire editor
   // session via note:open/note:unload), every chat-channel IPC handler does
@@ -146,7 +151,14 @@ export class CRDTManagerImpl implements CRDTManager {
 
   constructor(
     private storageManager: AppendLogManager,
-    private database?: SqliteDatabase
+    private database?: SqliteDatabase,
+    // Keep-warm window after a chat channel's refCount hits 0 before the
+    // doc is actually destroyed (gh#131 code review Finding - Performance).
+    // Every chat-channel IPC handler does its own self-contained
+    // loadChannel() -> mutate -> unloadChannel() cycle, so without this a
+    // burst of back-to-back edits to the same channel would each replay the
+    // on-disk log tail since the last snapshot from scratch.
+    private channelUnloadGraceMs: number = 2000
   ) {
     // Integrity violation handler — shows a native dialog to alert the user (no-ops under
     // the headless daemon; see createIntegrityViolationHandler above)
@@ -981,12 +993,17 @@ export class CRDTManagerImpl implements CRDTManager {
    * paired with a later unloadChannel(), ideally from a finally block.
    *
    * No SQLite cache yet (chatChannel's sync-state cache table is a later task) —
-   * every cold load replays the log + snapshot files on disk directly.
+   * every cold load replays the log + snapshot files on disk directly. A
+   * loadChannel() within the channelUnloadGraceMs window after the last
+   * unloadChannel() dropped refCount to 0 is NOT a cold load — it reuses
+   * the still-resident doc and cancels the pending delayed destroy (gh#131
+   * code review Finding - Performance).
    */
   async loadChannel(channelId: string, sdId: string): Promise<Y.Doc> {
     const existing = this.channelDocs.get(channelId);
     if (existing) {
       existing.refCount++;
+      this.cancelChannelUnloadTimer(channelId);
       return existing.doc.doc;
     }
 
@@ -996,6 +1013,7 @@ export class CRDTManagerImpl implements CRDTManager {
       const entry = this.channelDocs.get(channelId);
       if (entry) {
         entry.refCount++;
+        this.cancelChannelUnloadTimer(channelId);
       }
       return doc;
     }
@@ -1106,6 +1124,38 @@ export class CRDTManagerImpl implements CRDTManager {
       return;
     }
 
+    // Don't destroy immediately - keep the doc warm for a short grace
+    // period (gh#131 code review Finding - Performance) so a following
+    // loadChannel() for the same channel (e.g. the next message in a burst)
+    // reuses it instead of replaying the on-disk log tail from scratch. A
+    // loadChannel() within the window cancels this timer via
+    // cancelChannelUnloadTimer().
+    this.cancelChannelUnloadTimer(channelId);
+    const timer = setTimeout(() => {
+      this.channelUnloadTimers.delete(channelId);
+      void this.finalizeChannelUnload(channelId);
+    }, this.channelUnloadGraceMs);
+    this.channelUnloadTimers.set(channelId, timer);
+  }
+
+  private cancelChannelUnloadTimer(channelId: string): void {
+    const timer = this.channelUnloadTimers.get(channelId);
+    if (timer) {
+      clearTimeout(timer);
+      this.channelUnloadTimers.delete(channelId);
+    }
+  }
+
+  /**
+   * Actually destroy a chat channel's doc once its unload grace period has
+   * elapsed with no intervening loadChannel() reusing it.
+   */
+  private async finalizeChannelUnload(channelId: string): Promise<void> {
+    const state = this.channelDocs.get(channelId);
+    if (!state || state.refCount > 0) {
+      return;
+    }
+
     // Check if we should create a snapshot before unloading, same as unloadNote.
     this.snapshotManager.checkAndCreateChannelSnapshot(channelId);
 
@@ -1117,6 +1167,12 @@ export class CRDTManagerImpl implements CRDTManager {
     const pendingSnapshotOp = this.applyUpdateQueues.get(channelId);
     if (pendingSnapshotOp) {
       await pendingSnapshotOp.catch(() => {});
+    }
+
+    // A concurrent loadChannel() may have bumped refCount back up while we
+    // were awaiting the snapshot op above - re-check before destroying.
+    if (state.refCount > 0) {
+      return;
     }
 
     // Persist edit-rate tracking so it survives this unload - see
@@ -1142,8 +1198,9 @@ export class CRDTManagerImpl implements CRDTManager {
    * Reload a chat channel's CRDT document from disk (for cross-instance sync).
    * Called by ActivitySync when a 'chat-channel' activity entry is detected.
    * Merges new state into the existing in-memory doc, mirroring
-   * ReferenceManager.reloadReference - chatChannel has no SQLite cache to
-   * sync, unlike references.
+   * ReferenceManager.reloadReference. After merging, refreshes the channel's
+   * SQLite cache (tier 1) with the merged state so the DB cache doesn't drift
+   * stale relative to cross-instance activity between cold loads.
    *
    * Unlike reloadReference, if the channel isn't currently loaded this is a
    * no-op: loadChannel/unloadChannel are ref-counted (every load must be
@@ -1160,6 +1217,18 @@ export class CRDTManagerImpl implements CRDTManager {
       const loadResult = await this.storageManager.loadChannel(sdId, channelId);
       Y.applyUpdate(entry.doc.doc, Y.encodeStateAsUpdate(loadResult.doc), 'reload');
       loadResult.doc.destroy();
+
+      // Refresh the DB cache with the merged state. Fire-and-forget: don't block
+      // the caller, failures are non-fatal (the cache just stays as it was).
+      const mergedState = Y.encodeStateAsUpdate(entry.doc.doc);
+      void this.storageManager
+        .saveChannelDbSnapshot(sdId, channelId, mergedState, loadResult.vectorClock)
+        .catch((err: unknown) =>
+          console.error(
+            `[CRDT Manager] Failed to refresh DB cache for channel ${channelId} after reload:`,
+            err
+          )
+        );
     } catch (error) {
       console.error(`[CRDT Manager] Failed to reload channel ${channelId}:`, error);
       throw error;
@@ -2184,6 +2253,11 @@ export class CRDTManagerImpl implements CRDTManager {
       state.snapshot.destroy();
     }
     this.documents.clear();
+
+    for (const timer of this.channelUnloadTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.channelUnloadTimers.clear();
 
     for (const state of this.channelDocs.values()) {
       state.doc.destroy();

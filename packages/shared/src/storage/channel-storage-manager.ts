@@ -2,18 +2,21 @@
  * ChannelStorageManager - Manages chat channel CRDT storage using append-only logs
  *
  * Handles loading channels from logs and saving updates. Follows the same
- * pattern as ReferenceStorageManager, minus the DB-cache fast path: chatChannel
- * has no SQLite sync-state cache table yet (planned for a later task), so every
- * load replays the log files directly.
+ * pattern as ReferenceStorageManager, including the DB-cache fast path: the
+ * `chat_channel_sync_state` SQLite table (migration v58) caches the decoded
+ * doc state + vector clock so a cold load doesn't need to replay every log
+ * file from scratch.
  *
  * Per-item sharded storage: {SD}/channels/{a}/{b}/{id}/logs/
  */
 
 import type { LogWriter } from './log-writer.js';
 import type { FileSystemAdapter } from './types.js';
+import type { ChatChannelSyncState } from '../database/schema.js';
 import type { LogCompressionOptions, VectorClock, SaveUpdateResult } from './storage-types.js';
 import {
   loadFromDisk,
+  loadFromCache,
   createLogWriter,
   initializeSequence,
   saveUpdateQueued,
@@ -34,8 +37,15 @@ interface LoadChannelResult {
   vectorClock: VectorClock;
 }
 
+/** Database operations needed by ChannelStorageManager */
+export interface ChatChannelSyncStateDb {
+  getChatChannelSyncState(channelId: string, sdId: string): Promise<ChatChannelSyncState | null>;
+  upsertChatChannelSyncState(state: ChatChannelSyncState): Promise<void>;
+}
+
 export class ChannelStorageManager {
   private readonly fs: FileSystemAdapter;
+  private readonly db: ChatChannelSyncStateDb;
   private readonly profileId: string;
   private readonly instanceId: string;
   private readonly compressionOptions: LogCompressionOptions | undefined;
@@ -45,11 +55,13 @@ export class ChannelStorageManager {
 
   constructor(
     fs: FileSystemAdapter,
+    db: ChatChannelSyncStateDb,
     profileId: string,
     instanceId: string,
     compressionOptions?: LogCompressionOptions
   ) {
     this.fs = fs;
+    this.db = db;
     this.profileId = profileId;
     this.instanceId = instanceId;
     this.compressionOptions = compressionOptions;
@@ -57,7 +69,7 @@ export class ChannelStorageManager {
 
   /**
    * Load a channel from storage (snapshots + logs).
-   * Full load path — reads all files. No DB cache fast path yet.
+   * Full load path — reads all files, bypassing the DB cache.
    */
   async loadChannel(
     sdId: string,
@@ -75,6 +87,55 @@ export class ChannelStorageManager {
     initializeSequence(this.instanceId, `${sdId}:${channelId}`, result.vectorClock, this.sequences);
 
     return result;
+  }
+
+  /**
+   * Load a channel from DB cache (fast path).
+   * If cache exists, loads cached state and applies any new log records.
+   *
+   * @returns LoadChannelResult if cache exists, null otherwise
+   */
+  async loadChannelFromCache(
+    sdId: string,
+    channelId: string,
+    paths: ChannelLogPaths
+  ): Promise<LoadChannelResult | null> {
+    const cached = await this.db.getChatChannelSyncState(channelId, sdId);
+
+    if (!cached) {
+      return null;
+    }
+
+    const result = await loadFromCache({
+      cachedDocumentState: cached.documentState,
+      cachedVectorClockJson: cached.vectorClock,
+      logsDir: paths.logs,
+      fs: this.fs,
+      compressionOptions: this.compressionOptions,
+      logTag: 'ChannelStorageManager',
+    });
+
+    initializeSequence(this.instanceId, `${sdId}:${channelId}`, result.vectorClock, this.sequences);
+
+    return result;
+  }
+
+  /**
+   * Save document state to database (for fast loading).
+   */
+  async saveDbSnapshot(
+    sdId: string,
+    channelId: string,
+    encodedState: Uint8Array,
+    vectorClock: VectorClock
+  ): Promise<void> {
+    await this.db.upsertChatChannelSyncState({
+      channelId,
+      sdId,
+      vectorClock: JSON.stringify(vectorClock),
+      documentState: encodedState,
+      updatedAt: Date.now(),
+    });
   }
 
   /**
@@ -127,8 +188,11 @@ export class ChannelStorageManager {
   /**
    * Write a periodic disk snapshot for a channel and clean up old ones per the
    * exponential-decay retention policy (ADR/storage/Storage_Implementation_Tenets.md
-   * L109-144). Unlike notes/tasks' saveDbSnapshot, this writes a real
-   * `.snapshot.zst` file - channels have no SQLite cache to write to instead.
+   * L109-144). This is the cross-device (filesystem) snapshot tier, distinct
+   * from saveDbSnapshot's local-only SQLite cache tier - unlike notes/tasks
+   * (which write their filesystem snapshot once, at import time), channels
+   * refresh this one periodically since this is the only tier that syncs
+   * across devices.
    */
   async saveSnapshot(
     paths: ChannelLogPaths,

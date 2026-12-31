@@ -13,6 +13,11 @@
  * client-side (Y.applyUpdate on a scratch Y.Doc) rather than round-tripping
  * to the main process per scrubber position — the getSessions IPC call
  * already returns the raw update bytes for exactly this purpose.
+ *
+ * Rendered as a fullScreen MUI Dialog (gh#131 code review Finding -
+ * Accessibility), mirroring HistoryView.tsx's conversion, for a focus trap,
+ * aria-modal semantics and Escape-to-close instead of a plain position:fixed
+ * Box.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -30,6 +35,7 @@ import {
   TextField,
   Chip,
   CircularProgress,
+  Dialog,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import HistoryIcon from '@mui/icons-material/History';
@@ -159,33 +165,43 @@ export const ChannelHistoryView: React.FC<ChannelHistoryViewProps> = ({ channelI
 
   if (loading) {
     return (
-      <Box
+      <Dialog
+        open
+        fullScreen
+        onClose={onClose}
         data-testid="channel-history-overlay"
-        sx={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: 1300,
-          bgcolor: 'background.paper',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+        aria-label="Channel History"
+        slotProps={{
+          paper: {
+            sx: {
+              bgcolor: 'background.paper',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
+          },
         }}
       >
         <CircularProgress />
-      </Box>
+      </Dialog>
     );
   }
 
   return (
-    <Box
+    <Dialog
+      open
+      fullScreen
+      onClose={onClose}
       data-testid="channel-history-overlay"
-      sx={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1300,
-        bgcolor: 'background.paper',
-        display: 'flex',
-        flexDirection: 'column',
+      aria-labelledby="channel-history-view-title"
+      slotProps={{
+        paper: {
+          sx: {
+            bgcolor: 'background.paper',
+            display: 'flex',
+            flexDirection: 'column',
+          },
+        },
       }}
     >
       <Box
@@ -198,7 +214,7 @@ export const ChannelHistoryView: React.FC<ChannelHistoryViewProps> = ({ channelI
         }}
       >
         <HistoryIcon sx={{ mr: 1 }} />
-        <Typography variant="h6" sx={{ flex: 1 }}>
+        <Typography variant="h6" component="h2" id="channel-history-view-title" sx={{ flex: 1 }}>
           Channel History
         </Typography>
         <IconButton data-testid="channel-history-close-btn" onClick={onClose} size="small">
@@ -230,6 +246,7 @@ export const ChannelHistoryView: React.FC<ChannelHistoryViewProps> = ({ channelI
           {selectedSession && (
             <Box sx={{ px: 2, pt: 2 }}>
               <Slider
+                aria-label="History timeline position"
                 value={scrubIndex}
                 min={0}
                 max={Math.max(selectedSession.updates.length - 1, 0)}
@@ -279,7 +296,12 @@ export const ChannelHistoryView: React.FC<ChannelHistoryViewProps> = ({ channelI
                   }}
                   placeholder="Tag name"
                   sx={{ mb: 1 }}
-                  slotProps={{ htmlInput: { 'data-testid': 'channel-history-tag-name-input' } }}
+                  slotProps={{
+                    htmlInput: {
+                      'data-testid': 'channel-history-tag-name-input',
+                      'aria-label': 'Tag name',
+                    },
+                  }}
                 />
               )}
               {tags.length > 0 && (
@@ -332,6 +354,6 @@ export const ChannelHistoryView: React.FC<ChannelHistoryViewProps> = ({ channelI
           )}
         </Box>
       </Box>
-    </Box>
+    </Dialog>
   );
 };

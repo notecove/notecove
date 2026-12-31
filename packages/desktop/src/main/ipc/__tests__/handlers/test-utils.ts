@@ -77,6 +77,7 @@ export interface MockChannelDoc {
 export interface MockCRDTManager {
   loadNote: jest.Mock;
   unloadNote: jest.Mock;
+  syncFromOtherInstances: jest.Mock;
   loadChannel: jest.Mock;
   unloadChannel: jest.Mock;
   getChannelDoc: jest.Mock;
@@ -363,6 +364,7 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
   return {
     loadNote: jest.fn().mockImplementation(() => Promise.resolve(new Y.Doc())),
     unloadNote: jest.fn(),
+    syncFromOtherInstances: jest.fn().mockResolvedValue(undefined),
     loadChannel: jest.fn().mockImplementation(() => Promise.resolve(new Y.Doc())),
     unloadChannel: jest.fn().mockResolvedValue(undefined),
     getChannelDoc: jest.fn().mockReturnValue(undefined),
@@ -620,6 +622,7 @@ export function createMockDatabase(): MockDatabase {
       upsertMessage: jest.fn().mockResolvedValue(undefined),
       getMessage: jest.fn().mockResolvedValue(null),
       getMessagesForChannel: jest.fn().mockResolvedValue([]),
+      getLatestMessageForChannel: jest.fn().mockResolvedValue(null),
       getLatestMessageTimestamps: jest.fn().mockResolvedValue(new Map()),
       upsertReply: jest.fn().mockResolvedValue(undefined),
       getRepliesForMessage: jest.fn().mockResolvedValue([]),
@@ -636,6 +639,7 @@ export function createMockDatabase(): MockDatabase {
           readStates.get(channelId) ?? { lastReadCreated: 0, lastReadMessageId: null }
         )
       ),
+      getAllReadStates: jest.fn(() => Promise.resolve(new Map(readStates))),
       markRead: jest.fn(
         (channelId: string, lastReadCreated: number, lastReadMessageId: string | null) => {
           readStates.set(channelId, { lastReadCreated, lastReadMessageId });

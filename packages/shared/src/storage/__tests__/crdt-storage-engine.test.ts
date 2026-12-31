@@ -660,6 +660,64 @@ describe('CRDT Storage Engine', () => {
     });
   });
 
+  describe('applyLogRecords - profile restore with same instance id (gh#12 regression)', () => {
+    it('does not permanently skip a newer log file whose profile-id prefix sorts before the cached one', async () => {
+      const fs = createMockFs();
+      fs.directories.add(logsDir);
+      fs.directories.add(snapshotsDir);
+
+      const sharedInstanceId = 'shared-instance';
+      const source = new Y.Doc();
+      const text = source.getText('content');
+      const updates: Uint8Array[] = [];
+      source.on('update', (u: Uint8Array) => updates.push(u));
+
+      // Original profile writes the first log file. Its profile id prefix ("zzz-profile")
+      // sorts lexically *after* the profile id the instance will use post-restore.
+      const nowSpy = jest.spyOn(Date, 'now');
+      nowSpy.mockReturnValue(1_000);
+      const writer1 = new LogWriter(logsDir, 'zzz-profile', sharedInstanceId, fs);
+      const seq = new Map<string, number>();
+      text.insert(0, 'before-restore ');
+      for (const u of updates) {
+        await saveUpdateDirect({ seqKey: 'sd1', writer: writer1, update: u, sequences: seq });
+      }
+      await writer1.finalize();
+
+      // A reader caches state up through this file (simulating the DB-cache vector clock).
+      const cachedDoc = new Y.Doc();
+      const vectorClock: VectorClock = {};
+      await applyLogRecords({ doc: cachedDoc, vectorClock, logsDir, fs, logTag: 'Test' });
+      expect(cachedDoc.getText('content').toString()).toBe('before-restore ');
+      expect(vectorClock[sharedInstanceId]!.file).toContain('zzz-profile');
+
+      // Profile restore/clone: same instance id, new profile id ("aaa-profile") that sorts
+      // lexically *before* the old one, writing a genuinely newer log file.
+      nowSpy.mockReturnValue(2_000);
+      const writer2 = new LogWriter(logsDir, 'aaa-profile', sharedInstanceId, fs);
+      const seq2 = new Map<string, number>([['sd1', seq.get('sd1')!]]);
+      updates.length = 0;
+      text.insert(text.length, 'after-restore');
+      for (const u of updates) {
+        await saveUpdateDirect({ seqKey: 'sd1', writer: writer2, update: u, sequences: seq2 });
+      }
+      await writer2.finalize();
+      nowSpy.mockRestore();
+
+      // Resuming from the cached vector clock must still pick up the new file: a naive
+      // lexical filename comparison would wrongly conclude "aaa-profile..." sorts before
+      // "zzz-profile..." and skip it forever, even though it is the newer file.
+      await applyLogRecords({ doc: cachedDoc, vectorClock, logsDir, fs, logTag: 'Test' });
+      expect(cachedDoc.getText('content').toString()).toBe('before-restore after-restore');
+      expect(vectorClock[sharedInstanceId]!.file).toContain('aaa-profile');
+
+      // A cold reader (no prior cache) agrees, confirming the content truly landed on disk.
+      const cold = new Y.Doc();
+      await applyLogRecords({ doc: cold, vectorClock: {}, logsDir, fs, logTag: 'Test' });
+      expect(cold.getText('content').toString()).toBe('before-restore after-restore');
+    });
+  });
+
   describe('applyLogRecords corruption handling (gh#95)', () => {
     it('should hard-fail (not silently swallow) a record whose length framing is intact but whose payload is undecodable', async () => {
       const fs = createMockFs();

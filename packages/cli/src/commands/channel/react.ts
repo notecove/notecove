@@ -1,9 +1,9 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { userOption } from '../../utils/options.js';
 import { jsonSchemaOption } from '../../utils/json-schema-option.js';
 import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { runChannelMutationCommand } from '../../utils/channel-mutation-command.js';
 import { ReactionResultSchema } from '@notecove/shared/schemas';
 
 interface ChannelReactOptions {
@@ -27,34 +27,16 @@ export function createReactCommand(): Command {
           return;
         }
 
-        const { config } = getConfigOrFail();
-        const client = await getClient(config);
-
-        try {
-          const result = await client.reactToChannelMessage(
-            channelId,
-            messageId,
-            emoji,
-            options.user
-          );
-
-          if (options.json) {
-            printJson(ReactionResultSchema, result);
-            return;
-          }
-
-          if (result.success) {
+        await runChannelMutationCommand({
+          json: options.json,
+          failureMessage: 'Failed to add reaction',
+          call: (client) => client.reactToChannelMessage(channelId, messageId, emoji, options.user),
+          printResult: (result) => printJson(ReactionResultSchema, result),
+          onSuccess: (result) => {
             console.log(chalk.green('Reaction added'));
             console.log(chalk.gray(`Reaction ID: ${result.reactionId}`));
-          } else {
-            console.error(chalk.red('Failed to add reaction'));
-            process.exit(1);
-          }
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          console.error(chalk.red('Failed to add reaction:'), message);
-          process.exit(1);
-        }
+          },
+        });
       }
     );
 }

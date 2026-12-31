@@ -224,8 +224,9 @@ export class SnapshotManager {
 
   /**
    * Check if a chat channel needs a snapshot and create one if needed.
-   * Writes a real `.snapshot.zst` disk file (via AppendLogManager.saveChannelSnapshot)
-   * rather than a DB row - chatChannel has no SQLite cache table yet.
+   * Writes a real `.snapshot.zst` disk file (via AppendLogManager.saveChannelSnapshot) -
+   * this is the cross-device filesystem snapshot tier, distinct from the local-only
+   * SQLite DB cache tier (refreshed separately, via loadChannel/reloadChannel).
    * Shares the applyUpdateQueues map with notes/tasks for operation sequencing and
    * shutdown-flush purposes; channel IDs and note/task IDs never collide (both are
    * generated from the same globally-unique ID space).

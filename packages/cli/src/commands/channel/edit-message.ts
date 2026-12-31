@@ -1,10 +1,10 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { commentFormatOption } from '../../utils/options.js';
 import type { CommentInputFormat } from '../../types.js';
 import { jsonSchemaOption } from '../../utils/json-schema-option.js';
 import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { runChannelMutationCommand } from '../../utils/channel-mutation-command.js';
 import { MessageMutationResultSchema } from '@notecove/shared/schemas';
 
 interface ChannelEditMessageOptions {
@@ -33,34 +33,17 @@ export function createEditMessageCommand(): Command {
           return;
         }
 
-        const { config } = getConfigOrFail();
-        const client = await getClient(config);
-
-        try {
-          const result = await client.editChannelMessage(
-            channelId,
-            messageId,
-            content,
-            options.format
-          );
-
-          if (options.json) {
-            printJson(MessageMutationResultSchema, result);
-            return;
-          }
-
-          if (result.success) {
+        await runChannelMutationCommand({
+          json: options.json,
+          failureMessage: 'Failed to edit message',
+          call: (client) =>
+            client.editChannelMessage(channelId, messageId, content, options.format),
+          printResult: (result) => printJson(MessageMutationResultSchema, result),
+          onSuccess: () => {
             console.log(chalk.green('Message edited'));
             console.log(chalk.gray(`Message ID: ${messageId}`));
-          } else {
-            console.error(chalk.red('Failed to edit message'));
-            process.exit(1);
-          }
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          console.error(chalk.red('Failed to edit message:'), message);
-          process.exit(1);
-        }
+          },
+        });
       }
     );
 }

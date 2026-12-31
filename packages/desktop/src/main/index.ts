@@ -1198,6 +1198,16 @@ void app.whenReady().then(async () => {
           if (!database) throw new Error('Database not initialized');
           return database.getReferenceSyncStateRepository().upsertReferenceSyncState(state);
         },
+        getChatChannelSyncState: (channelId: string, sdId: string) => {
+          if (!database) throw new Error('Database not initialized');
+          return database
+            .getChatChannelSyncStateRepository()
+            .getChatChannelSyncState(channelId, sdId);
+        },
+        upsertChatChannelSyncState: (state) => {
+          if (!database) throw new Error('Database not initialized');
+          return database.getChatChannelSyncStateRepository().upsertChatChannelSyncState(state);
+        },
       },
       profileId,
       instanceId,

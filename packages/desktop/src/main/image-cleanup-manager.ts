@@ -18,6 +18,7 @@ import {
   getShardedPath,
   type NoteSyncStateDb,
   type TaskSyncStateDb,
+  type ChatChannelSyncStateDb,
 } from '@notecove/shared';
 import { commentImageIds } from '@notecove/shared/comments';
 import { chatMessageImageIds } from '@notecove/shared/chat';
@@ -36,6 +37,15 @@ const unusedNoteSyncStateDb: NoteSyncStateDb = {
 const unusedTaskSyncStateDb: TaskSyncStateDb = {
   getTaskSyncState: () => Promise.reject(new Error('not used by the full disk-read path')),
   upsertTaskSyncState: () => Promise.reject(new Error('not used by the full disk-read path')),
+};
+
+// loadChannel's full-disk-read path never touches this.db either - see
+// ChannelStorageManager.loadChannel (the DB cache is only consulted via
+// AppendLogManager.loadChannel/loadChannelFromCache, not called here).
+const unusedChannelSyncStateDb: ChatChannelSyncStateDb = {
+  getChatChannelSyncState: () => Promise.reject(new Error('not used by the full disk-read path')),
+  upsertChatChannelSyncState: () =>
+    Promise.reject(new Error('not used by the full disk-read path')),
 };
 
 /**
@@ -175,7 +185,12 @@ export class ImageCleanupManager {
       'image-cleanup',
       'image-cleanup'
     );
-    const channelStorage = new ChannelStorageManager(fs, 'image-cleanup', 'image-cleanup');
+    const channelStorage = new ChannelStorageManager(
+      fs,
+      unusedChannelSyncStateDb,
+      'image-cleanup',
+      'image-cleanup'
+    );
 
     const addReferencesFromDoc = (itemId: string, doc: Y.Doc): void => {
       const itemDoc = new NoteDoc(itemId, doc);

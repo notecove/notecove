@@ -6,9 +6,10 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useChatThreads } from '../useChatThreads';
 import type { ChatMessageResponse } from '../../types/electron';
 
-let onReplyAddedCallback: ((channelId: string, messageId: string, replyId: string) => void) | null =
+let onReplyAddedCallback:
+  ((channelId: string, messageId: string, replyId: string, sdId: string) => void) | null = null;
+let onThreadReadStateChangedCallback: ((messageId: string, sdId: string | null) => void) | null =
   null;
-let onThreadReadStateChangedCallback: ((messageId: string) => void) | null = null;
 let onSyncUpdatedCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onDeletedCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onPermanentDeletedCallback: ((channelId: string) => void) | null = null;
@@ -149,12 +150,27 @@ describe('useChatThreads', () => {
 
     mockGetThreads.mockResolvedValueOnce([createMockThread({ unread: true })]);
     act(() => {
-      onReplyAddedCallback?.('channel-1', 'message-1', 'reply-1');
+      onReplyAddedCallback?.('channel-1', 'message-1', 'reply-1', 'sd-1');
     });
 
     await waitFor(() => {
       expect(result.current.threads).toHaveLength(1);
     });
+  });
+
+  it('ignores a reply added in a different SD (gh#131 code review Finding - Performance: unscoped live-update listeners)', async () => {
+    mockGetThreads.mockResolvedValueOnce([]);
+    const { result } = renderHook(() => useChatThreads('sd-1', 'user-1'));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockGetThreads.mockClear();
+    act(() => {
+      onReplyAddedCallback?.('channel-other', 'message-1', 'reply-1', 'sd-other');
+    });
+
+    expect(mockGetThreads).not.toHaveBeenCalled();
   });
 
   it('reloads threads when this device marks a thread read in another window', async () => {
@@ -166,12 +182,27 @@ describe('useChatThreads', () => {
 
     mockGetThreads.mockResolvedValueOnce([createMockThread({ unread: false })]);
     act(() => {
-      onThreadReadStateChangedCallback?.('message-1');
+      onThreadReadStateChangedCallback?.('message-1', 'sd-1');
     });
 
     await waitFor(() => {
       expect(result.current.hasUnread).toBe(false);
     });
+  });
+
+  it('ignores a thread-read-state change in a different SD (gh#131 code review Finding - Performance: unscoped live-update listeners)', async () => {
+    mockGetThreads.mockResolvedValueOnce([createMockThread({ unread: true })]);
+    const { result } = renderHook(() => useChatThreads('sd-1', 'user-1'));
+    await waitFor(() => {
+      expect(result.current.hasUnread).toBe(true);
+    });
+
+    mockGetThreads.mockClear();
+    act(() => {
+      onThreadReadStateChangedCallback?.('message-1', 'sd-other');
+    });
+
+    expect(mockGetThreads).not.toHaveBeenCalled();
   });
 
   it('reloads threads when a chatChannel.updated sync event fires for the active SD', async () => {

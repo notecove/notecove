@@ -54,7 +54,7 @@ NoteCove uses a file-based CRDT storage system designed for reliable sync across
 │       └── attachments/
 │           ├── {attachmentId}.meta.json
 │           └── {attachmentId}.{ext}
-├── chat-channels/
+├── channels/
 │   └── {first}/{second}/{channelId}/  # Two-level sharding: first=channelId[0], second=channelId[1]
 │       ├── logs/
 │       │   ├── {profileId}.{instanceId}.{timestamp}.crdtlog
@@ -363,15 +363,16 @@ Plain text, one entry per line. Each instance writes only to its own log file.
 
 #### Item Types
 
-| Item Type      | Description                        | Item ID Format      | Example Entry                           |
-| -------------- | ---------------------------------- | ------------------- | --------------------------------------- |
-| `note`         | Note CRDT update                   | Note ID (base32)    | `note\|a1b2c3...\|1`                    |
-| `task`         | Task CRDT update                   | Task ID (base32)    | `task\|z9y8x7...\|1`                    |
-| `folder`       | Folder tree update (singleton)     | `0`                 | `folder\|0\|1`                          |
-| `project`      | Projects config update (singleton) | `0`                 | `project\|0\|1`                         |
-| `media-note`   | Media attached to note             | Note ID             | `media-note\|a1b2c3...\|{attachmentId}` |
-| `media-task`   | Media attached to task             | Task ID             | `media-task\|z9y8x7...\|{attachmentId}` |
-| `chat-channel` | Chat channel CRDT update           | Channel ID (base32) | `chat-channel\|c4d5e6...\|1`            |
+| Item Type       | Description                        | Item ID Format      | Example Entry                              |
+| --------------- | ---------------------------------- | ------------------- | ------------------------------------------ |
+| `note`          | Note CRDT update                   | Note ID (base32)    | `note\|a1b2c3...\|1`                       |
+| `task`          | Task CRDT update                   | Task ID (base32)    | `task\|z9y8x7...\|1`                       |
+| `folder`        | Folder tree update (singleton)     | `0`                 | `folder\|0\|1`                             |
+| `project`       | Projects config update (singleton) | `0`                 | `project\|0\|1`                            |
+| `media-note`    | Media attached to note             | Note ID             | `media-note\|a1b2c3...\|{attachmentId}`    |
+| `media-task`    | Media attached to task             | Task ID             | `media-task\|z9y8x7...\|{attachmentId}`    |
+| `chat-channel`  | Chat channel CRDT update           | Channel ID (base32) | `chat-channel\|c4d5e6...\|1`               |
+| `media-channel` | Media attached to chat channel     | Channel ID          | `media-channel\|c4d5e6...\|{attachmentId}` |
 
 #### Write Behavior
 
@@ -697,6 +698,28 @@ CREATE TABLE task_sync_state (
   PRIMARY KEY (task_id, sd_id)
 );
 ```
+
+### Chat Channel Sync State
+
+```sql
+CREATE TABLE chat_channel_sync_state (
+  channel_id TEXT NOT NULL,
+  sd_id TEXT NOT NULL,
+  vector_clock TEXT NOT NULL,
+  document_state BLOB NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (channel_id, sd_id)
+);
+
+CREATE INDEX idx_chat_channel_sync_state_sd_id ON chat_channel_sync_state(sd_id);
+CREATE INDEX idx_chat_channel_sync_state_updated_at ON chat_channel_sync_state(updated_at);
+```
+
+> **Not yet wired into the load path.** This table is created by migration v58 and
+> exercised by a migration test, but `channel-storage-manager.ts`'s channel-load path
+> does not yet consult or populate it — every channel load still replays the log files
+> directly. It exists as scaffolding for a future fast-load cache tier; see the
+> `channel-storage-manager.ts` header comment for the current (not-yet-connected) state.
 
 ### Projects Sync State
 

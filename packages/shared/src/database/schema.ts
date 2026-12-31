@@ -791,7 +791,7 @@ export interface OEmbedFetchCache {
  * - Sync state tables: Safe to recreate (will rebuild from files)
  * - Comment tables: Cache only, safe to recreate (rebuilt from CRDT)
  */
-export const SCHEMA_VERSION = 63;
+export const SCHEMA_VERSION = 64;
 
 /**
  * SQL schema definitions
@@ -2010,6 +2010,7 @@ export const SCHEMA_SQL = {
     );
 
     CREATE INDEX IF NOT EXISTS idx_chat_messages_channel_id ON chat_messages(channel_id);
+    CREATE INDEX IF NOT EXISTS idx_chat_messages_channel_created_id ON chat_messages(channel_id, created, id);
   `,
 
   /**

@@ -132,49 +132,100 @@ async function syncChatChannelToDb(
     modified: metadata.modified,
   });
 
+  // Skip re-upserting messages/replies whose cached copy is already at an
+  // equal-or-newer `modified` timestamp, and reactions already cached by id
+  // (reactions are immutable once created in practice - removeReaction has
+  // no production caller, per the gh#131 code review). Without this, every
+  // single ActivitySync tick for a channel re-upserted its ENTIRE
+  // message/reply/reaction history unconditionally, growing toward O(n^2)
+  // cumulative cost as a channel's history grew (gh#131 code review Finding
+  // - Performance). The three lookups below are each a single query, not an
+  // N+1 per message, via getAllRepliesForChannel/getAllReactionsForChannel.
+  const [cachedMessages, cachedReplies, cachedReactions] = await Promise.all([
+    chatChannelRepo.getMessagesForChannel(metadata.id),
+    chatChannelRepo.getAllRepliesForChannel(metadata.id),
+    chatChannelRepo.getAllReactionsForChannel(metadata.id),
+  ]);
+  const cachedMessageModified = new Map(cachedMessages.map((m) => [m.id, m.modified]));
+  const cachedReplyModified = new Map(cachedReplies.map((r) => [r.id, r.modified]));
+  const cachedReactionIds = new Set(cachedReactions.map((r) => r.id));
+
+  const pendingMessages: Parameters<typeof chatChannelRepo.upsertMessage>[0][] = [];
+  const pendingReplies: Parameters<typeof chatChannelRepo.upsertReply>[0][] = [];
+  const pendingReactions: Parameters<typeof chatChannelRepo.upsertReaction>[0][] = [];
+
   for (const message of channelDoc.getMessages()) {
-    await chatChannelRepo.upsertMessage({
-      id: message.id,
-      channelId: message.channelId,
-      authorId: message.authorId,
-      authorName: message.authorName,
-      authorHandle: message.authorHandle,
-      content: message.content,
-      contentJson: message.contentJson ?? null,
-      created: message.created,
-      modified: message.modified,
-      editedAt: message.editedAt ?? null,
-      deleted: message.deleted,
-      deletedAt: message.deletedAt ?? null,
-      embeddedLinksJson: JSON.stringify(message.embeddedLinks),
-    });
+    if ((cachedMessageModified.get(message.id) ?? -Infinity) < message.modified) {
+      pendingMessages.push({
+        id: message.id,
+        channelId: message.channelId,
+        authorId: message.authorId,
+        authorName: message.authorName,
+        authorHandle: message.authorHandle,
+        content: message.content,
+        contentJson: message.contentJson ?? null,
+        created: message.created,
+        modified: message.modified,
+        editedAt: message.editedAt ?? null,
+        deleted: message.deleted,
+        deletedAt: message.deletedAt ?? null,
+        embeddedLinksJson: JSON.stringify(message.embeddedLinks),
+      });
+    }
 
     for (const reply of channelDoc.getReplies(message.id)) {
-      await chatChannelRepo.upsertReply({
-        id: reply.id,
-        messageId: reply.messageId,
-        authorId: reply.authorId,
-        authorName: reply.authorName,
-        authorHandle: reply.authorHandle,
-        content: reply.content,
-        contentJson: reply.contentJson ?? null,
-        created: reply.created,
-        modified: reply.modified,
-      });
+      if ((cachedReplyModified.get(reply.id) ?? -Infinity) < reply.modified) {
+        pendingReplies.push({
+          id: reply.id,
+          messageId: reply.messageId,
+          authorId: reply.authorId,
+          authorName: reply.authorName,
+          authorHandle: reply.authorHandle,
+          content: reply.content,
+          contentJson: reply.contentJson ?? null,
+          created: reply.created,
+          modified: reply.modified,
+        });
+      }
     }
 
     for (const reaction of channelDoc.getReactions(message.id)) {
-      await chatChannelRepo.upsertReaction({
-        id: reaction.id,
-        targetType: reaction.targetType,
-        targetId: reaction.targetId,
-        emoji: reaction.emoji,
-        authorId: reaction.authorId,
-        authorName: reaction.authorName,
-        created: reaction.created,
-      });
+      if (!cachedReactionIds.has(reaction.id)) {
+        pendingReactions.push({
+          id: reaction.id,
+          targetType: reaction.targetType,
+          targetId: reaction.targetId,
+          emoji: reaction.emoji,
+          authorId: reaction.authorId,
+          authorName: reaction.authorName,
+          created: reaction.created,
+        });
+      }
     }
   }
+
+  if (
+    pendingMessages.length === 0 &&
+    pendingReplies.length === 0 &&
+    pendingReactions.length === 0
+  ) {
+    return;
+  }
+
+  // Batch everything that does need to run inside a single transaction
+  // (gh#131 code review Finding - Performance), rather than one implicit
+  // SQLite commit/fsync per row.
+  await database.transaction(async () => {
+    for (const message of pendingMessages) {
+      await chatChannelRepo.upsertMessage(message);
+    }
+    for (const reply of pendingReplies) {
+      await chatChannelRepo.upsertReply(reply);
+    }
+    for (const reaction of pendingReactions) {
+      await chatChannelRepo.upsertReaction(reaction);
+    }
+  });
 }
 
 export interface ActivityCallbackContext {
@@ -1109,14 +1160,28 @@ export function createActivitySyncCallbacks(
         // the live CRDT doc) see channels/messages created on other instances.
         console.log(`[ActivitySync] Reloading chat channel ${itemId} from SD ${sdIdFromSync}`);
         try {
-          await crdtManager.loadChannel(itemId, sdIdFromSync);
-          try {
+          // If the channel is already loaded (e.g. open in another window), merge
+          // incrementally via reloadChannel() instead of an unconditional load/unload
+          // cycle, mirroring the already-loaded branch used by task/note/reference
+          // reload callbacks - an unconditional cycle here would silently miss this
+          // update if it raced with that doc's own load/unload pairing (gh#131 review).
+          const wasLoaded = crdtManager.getChannelDoc(itemId) !== undefined;
+          if (wasLoaded) {
+            await crdtManager.reloadChannel(itemId, sdIdFromSync);
             const channelDoc = crdtManager.getChannelDoc(itemId);
             if (channelDoc) {
               await syncChatChannelToDb(channelDoc, database);
             }
-          } finally {
-            await crdtManager.unloadChannel(itemId);
+          } else {
+            await crdtManager.loadChannel(itemId, sdIdFromSync);
+            try {
+              const channelDoc = crdtManager.getChannelDoc(itemId);
+              if (channelDoc) {
+                await syncChatChannelToDb(channelDoc, database);
+              }
+            } finally {
+              await crdtManager.unloadChannel(itemId);
+            }
           }
           safeBroadcast('chatChannel.updated', { sdId: sdIdFromSync, channelId: itemId });
         } catch (error) {

@@ -3,6 +3,9 @@
  *
  * Full-window history overlay. Opens over the entire application (not just
  * the editor panel) and replaces the previous 600 px Drawer implementation.
+ * Rendered as a fullScreen MUI Dialog (gh#131 code review Finding -
+ * Accessibility) so it gets a focus trap, aria-modal semantics and
+ * Escape-to-close for free, instead of a plain position:fixed Box.
  *
  * Layout:
  *   ┌─────────────────────────────────────────────┐
@@ -10,12 +13,19 @@
  *   ├─────────────────────────────────────────────┤
  *   │  SessionList (260px)  │  Detail/Diff pane   │
  *   └─────────────────────────────────────────────┘
- *
- * Keyboard: Escape closes the overlay.
  */
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Box, Typography, IconButton, CircularProgress, Alert, Divider, Chip } from '@mui/material';
+import {
+  Box,
+  Typography,
+  IconButton,
+  CircularProgress,
+  Alert,
+  Divider,
+  Chip,
+  Dialog,
+} from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import HistoryIcon from '@mui/icons-material/History';
 import { format } from 'date-fns';
@@ -165,19 +175,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     void load();
   }, [isTask, noteId]);
 
-  // Escape key closes the overlay
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [onClose]);
-
   const handleRestore = useCallback(
     async (timestamp: number): Promise<void> => {
       await window.electronAPI.history.restoreAt(noteId, { timestamp });
@@ -209,15 +206,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     : null;
 
   return (
-    <Box
+    <Dialog
+      open
+      fullScreen
+      onClose={onClose}
       data-testid="history-overlay"
-      sx={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 1300, // Above MUI drawers (1200) but below modals (1400)
-        bgcolor: 'background.default',
-        display: 'flex',
-        flexDirection: 'column',
+      aria-labelledby="history-view-title"
+      slotProps={{
+        paper: {
+          sx: {
+            bgcolor: 'background.default',
+            display: 'flex',
+            flexDirection: 'column',
+          },
+        },
       }}
     >
       {/* Toolbar */}
@@ -235,7 +237,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         }}
       >
         <HistoryIcon color="action" fontSize="small" />
-        <Typography variant="h6" sx={{ flex: 1 }}>
+        <Typography variant="h6" component="h2" id="history-view-title" sx={{ flex: 1 }}>
           History — {noteTitle}
         </Typography>
         {stats && (
@@ -432,6 +434,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </Box>
         </Box>
       )}
-    </Box>
+    </Dialog>
   );
 };

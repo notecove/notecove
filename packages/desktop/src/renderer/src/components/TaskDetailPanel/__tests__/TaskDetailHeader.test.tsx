@@ -329,6 +329,22 @@ describe('TaskDetailHeader', () => {
       expect(container.textContent).not.toContain(':smile:');
     });
 
+    it('enters edit mode via Enter key on the title display (gh#131 code review Finding - Accessibility)', () => {
+      render(
+        <TaskDetailHeader
+          task={mockTask}
+          project={mockProject}
+          states={mockStates}
+          types={mockTypes}
+          onUpdate={mockOnUpdate}
+        />
+      );
+      const titleDisplay = screen.getByRole('button', { name: /edit task title/i });
+      expect(titleDisplay).toHaveAttribute('tabIndex', '0');
+      fireEvent.keyDown(titleDisplay, { key: 'Enter' });
+      expect(screen.getByRole('textbox', { name: /task title/i })).toBeInTheDocument();
+    });
+
     it('shows emoji autocomplete popup when typing : in edit mode', async () => {
       render(
         <TaskDetailHeader

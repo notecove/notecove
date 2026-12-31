@@ -22,6 +22,8 @@ describe('channel restore command', () => {
     name: 'general',
     participants: ['alice'],
     pinnedLinkId: null,
+
+    description: null,
     deleted: false,
     created: 1000,
     modified: 2000,

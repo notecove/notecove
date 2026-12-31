@@ -75,6 +75,20 @@ describe('ChatThreadsList', () => {
     expect(screen.getAllByText('# general')).toHaveLength(2);
   });
 
+  it('gives the unread dot a text alternative for screen readers (gh#131 code review Finding - Accessibility)', () => {
+    render(
+      <ChatThreadsList
+        threads={[createThread({ unread: true })]}
+        loading={false}
+        onThreadSelect={jest.fn()}
+        onBack={jest.fn()}
+      />
+    );
+    const dot = screen.getByTestId('chat-thread-unread-dot-message-1');
+    expect(dot).toHaveAttribute('aria-label', 'Unread messages');
+    expect(dot).toHaveAttribute('role', 'img');
+  });
+
   it('shows the originating message text, abbreviated when it is long', () => {
     const longContent = 'a'.repeat(200);
     const threads = [

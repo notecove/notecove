@@ -129,4 +129,35 @@ describe('Migration v57 -> v58', () => {
     await syncStateRepo.deleteChatChannelSyncState('channel-1', 'sd-1');
     expect(await syncStateRepo.getChatChannelSyncState('channel-1', 'sd-1')).toBeNull();
   });
+
+  it('lists all chat channel sync states for an SD (gh#131 code review Finding - activity-log-consumption ADR)', async () => {
+    await syncStateRepo.upsertChatChannelSyncState({
+      channelId: 'channel-1',
+      sdId: 'sd-1',
+      vectorClock: JSON.stringify({ 'desktop-1': 5 }),
+      documentState: new Uint8Array([1]),
+      updatedAt: 1,
+    });
+    await syncStateRepo.upsertChatChannelSyncState({
+      channelId: 'channel-2',
+      sdId: 'sd-1',
+      vectorClock: JSON.stringify({ 'desktop-1': 9 }),
+      documentState: new Uint8Array([2]),
+      updatedAt: 2,
+    });
+    await adapter.exec(
+      `INSERT INTO storage_dirs (id, path, name, created, is_active) VALUES ('sd-2', '/tmp/sd-2', 'SD2', 1000, 0)`
+    );
+    await syncStateRepo.upsertChatChannelSyncState({
+      channelId: 'channel-other-sd',
+      sdId: 'sd-2',
+      vectorClock: JSON.stringify({ 'desktop-1': 1 }),
+      documentState: new Uint8Array([3]),
+      updatedAt: 3,
+    });
+
+    const states = await syncStateRepo.getChatChannelSyncStatesBySd('sd-1');
+    expect(states).toHaveLength(2);
+    expect(states.map((s) => s.channelId).sort()).toEqual(['channel-1', 'channel-2']);
+  });
 });

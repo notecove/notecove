@@ -205,6 +205,20 @@ describe('ChatChannelList', () => {
     expect(screen.getByTestId('chat-channel-unread-dot-channel2')).toBeInTheDocument();
   });
 
+  it('gives the unread dot a text alternative for screen readers (gh#131 code review Finding - Accessibility)', () => {
+    render(
+      <ChatChannelList
+        channels={[makeChannel({ id: 'channel2', name: 'random' })]}
+        selectedChannelId={null}
+        onChannelSelect={jest.fn()}
+        unreadChannelIds={new Set(['channel2'])}
+      />
+    );
+    const dot = screen.getByTestId('chat-channel-unread-dot-channel2');
+    expect(dot).toHaveAttribute('aria-label', 'Unread messages');
+    expect(dot).toHaveAttribute('role', 'img');
+  });
+
   it('shows no unread dots when unreadChannelIds is omitted', () => {
     render(
       <ChatChannelList

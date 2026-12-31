@@ -87,6 +87,12 @@ describe('createActivitySyncCallbacks', () => {
       upsertMessage: jest.fn().mockResolvedValue(undefined),
       upsertReply: jest.fn().mockResolvedValue(undefined),
       upsertReaction: jest.fn().mockResolvedValue(undefined),
+      // Default to an empty cache so every message/reply/reaction looks
+      // uncached (-> always upserted), matching the pre-watermark behavior
+      // for tests that don't care about the watermark/batching fix itself.
+      getMessagesForChannel: jest.fn().mockResolvedValue([]),
+      getAllRepliesForChannel: jest.fn().mockResolvedValue([]),
+      getAllReactionsForChannel: jest.fn().mockResolvedValue([]),
     };
   }
 
@@ -122,6 +128,7 @@ describe('createActivitySyncCallbacks', () => {
       getNotificationRuleRepository: jest
         .fn()
         .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
+      transaction: jest.fn(async (fn: () => Promise<unknown>) => fn()),
     };
 
     return {
@@ -734,12 +741,17 @@ describe('createActivitySyncCallbacks', () => {
         deletedAt: null,
       };
       const channelDoc = createMockChannelDoc({ messages: [message] });
-      crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      // Not loaded before loadChannel() is called - matches the real ref-counted
+      // crdt-manager behavior, where getChannelDoc only returns a doc once loaded.
+      crdtManager.loadChannel.mockImplementation(async () => {
+        crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      });
 
       const callbacks = createActivitySyncCallbacks(context);
       await callbacks.reloadItem!('chat-channel', channelId, sdId);
 
       expect(crdtManager.loadChannel).toHaveBeenCalledWith(channelId, sdId);
+      expect(crdtManager.reloadChannel).not.toHaveBeenCalled();
       expect(chatChannelRepo.upsertChannel).toHaveBeenCalledWith(
         expect.objectContaining({ id: channelId, name: 'general' })
       );
@@ -747,6 +759,33 @@ describe('createActivitySyncCallbacks', () => {
         expect.objectContaining({ id: 'msg-1', channelId })
       );
       expect(crdtManager.unloadChannel).toHaveBeenCalledWith(channelId);
+      expect(safeBroadcast).toHaveBeenCalledWith('chatChannel.updated', {
+        sdId,
+        channelId,
+      });
+    });
+
+    it('merges via reloadChannel instead of an unconditional load/unload when the channel is already loaded', async () => {
+      // CONC / Top Issue #4 (ADR/sync/incremental-sync-pattern.md): a channel that's
+      // already open in another window must be merged incrementally via reloadChannel(),
+      // not cycled through loadChannel/unloadChannel - mirroring the already-loaded
+      // branch used by the task/note/reference reload callbacks.
+      const { context, crdtManager, chatChannelRepo } = createMockContext();
+      const channelId = 'test-channel-already-loaded';
+      const sdId = 'test-sd';
+      const channelDoc = createMockChannelDoc();
+      // Already loaded: getChannelDoc returns a doc even before any load/reload call.
+      crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
+
+      expect(crdtManager.reloadChannel).toHaveBeenCalledWith(channelId, sdId);
+      expect(crdtManager.loadChannel).not.toHaveBeenCalled();
+      expect(crdtManager.unloadChannel).not.toHaveBeenCalled();
+      expect(chatChannelRepo.upsertChannel).toHaveBeenCalledWith(
+        expect.objectContaining({ id: channelDoc.getMetadata().id })
+      );
       expect(safeBroadcast).toHaveBeenCalledWith('chatChannel.updated', {
         sdId,
         channelId,
@@ -785,13 +824,204 @@ describe('createActivitySyncCallbacks', () => {
       const channelId = 'test-channel-id-sync-fail';
       const sdId = 'test-sd';
       const channelDoc = createMockChannelDoc();
-      crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      crdtManager.loadChannel.mockImplementation(async () => {
+        crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      });
       chatChannelRepo.upsertChannel.mockRejectedValue(new Error('db boom'));
 
       const callbacks = createActivitySyncCallbacks(context);
       await expect(callbacks.reloadItem!('chat-channel', channelId, sdId)).resolves.not.toThrow();
 
       expect(crdtManager.unloadChannel).toHaveBeenCalledWith(channelId);
+    });
+  });
+
+  describe('syncChatChannelToDb watermark/batching (gh#131 code review Finding - Performance)', () => {
+    // Every ActivitySync reload previously re-upserted a channel's ENTIRE
+    // message/reply/reaction history unconditionally, on every single sync
+    // tick, growing toward O(n^2) cumulative cost as a channel's history
+    // grew. The fix: skip re-upserting items the DB cache already has at an
+    // equal-or-newer `modified` timestamp, and batch whatever upserts do run
+    // inside a single transaction.
+    function createMockChannelDoc(overrides?: {
+      metadata?: Record<string, unknown> | null;
+      messages?: Array<Record<string, unknown>>;
+      repliesByMessage?: Record<string, Array<Record<string, unknown>>>;
+      reactionsByMessage?: Record<string, Array<Record<string, unknown>>>;
+    }) {
+      const metadata = overrides?.metadata ?? {
+        id: 'test-channel-id-12345678',
+        sdId: 'test-sd',
+        name: 'general',
+        participants: ['alice'],
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1,
+        modified: 2,
+      };
+      const messages = overrides?.messages ?? [];
+      const repliesByMessage = overrides?.repliesByMessage ?? {};
+      const reactionsByMessage = overrides?.reactionsByMessage ?? {};
+      return {
+        getMetadata: jest.fn().mockReturnValue(metadata),
+        getMessages: jest.fn().mockReturnValue(messages),
+        getReplies: jest.fn().mockImplementation((messageId: string) => {
+          return repliesByMessage[messageId] ?? [];
+        }),
+        getReactions: jest.fn().mockImplementation((messageId: string) => {
+          return reactionsByMessage[messageId] ?? [];
+        }),
+      };
+    }
+
+    function buildMessage(overrides?: Partial<Record<string, unknown>>) {
+      return {
+        id: 'msg-1',
+        channelId: 'test-channel-id-12345678',
+        authorId: 'alice',
+        authorName: 'Alice',
+        authorHandle: 'alice',
+        content: 'hi',
+        contentJson: null,
+        created: 10,
+        modified: 10,
+        editedAt: null,
+        deleted: false,
+        deletedAt: null,
+        ...overrides,
+      };
+    }
+
+    it('skips re-upserting a message already cached at the same modified timestamp', async () => {
+      const { context, crdtManager, chatChannelRepo } = createMockContext();
+      const channelId = 'test-channel-id-12345678';
+      const sdId = 'test-sd';
+      const message = buildMessage();
+      const channelDoc = createMockChannelDoc({ messages: [message] });
+      crdtManager.loadChannel.mockImplementation(async () => {
+        crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      });
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([{ id: 'msg-1', modified: 10 }]);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
+
+      expect(chatChannelRepo.upsertMessage).not.toHaveBeenCalled();
+    });
+
+    it('still upserts a message whose CRDT modified timestamp is newer than the cached copy', async () => {
+      const { context, crdtManager, chatChannelRepo } = createMockContext();
+      const channelId = 'test-channel-id-12345678';
+      const sdId = 'test-sd';
+      const message = buildMessage({ modified: 20, content: 'edited' });
+      const channelDoc = createMockChannelDoc({ messages: [message] });
+      crdtManager.loadChannel.mockImplementation(async () => {
+        crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      });
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([{ id: 'msg-1', modified: 10 }]);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
+
+      expect(chatChannelRepo.upsertMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'msg-1', modified: 20 })
+      );
+    });
+
+    it('skips re-upserting a reply already cached at the same modified timestamp', async () => {
+      const { context, crdtManager, chatChannelRepo } = createMockContext();
+      const channelId = 'test-channel-id-12345678';
+      const sdId = 'test-sd';
+      const message = buildMessage();
+      const reply = {
+        id: 'reply-1',
+        messageId: 'msg-1',
+        authorId: 'bob',
+        authorName: 'Bob',
+        authorHandle: 'bob',
+        content: 'reply',
+        contentJson: null,
+        created: 15,
+        modified: 15,
+      };
+      const channelDoc = createMockChannelDoc({
+        messages: [message],
+        repliesByMessage: { 'msg-1': [reply] },
+      });
+      crdtManager.loadChannel.mockImplementation(async () => {
+        crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      });
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([{ id: 'msg-1', modified: 10 }]);
+      chatChannelRepo.getAllRepliesForChannel.mockResolvedValue([{ id: 'reply-1', modified: 15 }]);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
+
+      expect(chatChannelRepo.upsertReply).not.toHaveBeenCalled();
+    });
+
+    it('skips re-upserting a reaction that is already cached (reactions are immutable once created)', async () => {
+      const { context, crdtManager, chatChannelRepo } = createMockContext();
+      const channelId = 'test-channel-id-12345678';
+      const sdId = 'test-sd';
+      const message = buildMessage();
+      const reaction = {
+        id: 'reaction-1',
+        targetType: 'message',
+        targetId: 'msg-1',
+        emoji: '👍',
+        authorId: 'bob',
+        authorName: 'Bob',
+        created: 12,
+      };
+      const channelDoc = createMockChannelDoc({
+        messages: [message],
+        reactionsByMessage: { 'msg-1': [reaction] },
+      });
+      crdtManager.loadChannel.mockImplementation(async () => {
+        crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      });
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([{ id: 'msg-1', modified: 10 }]);
+      chatChannelRepo.getAllReactionsForChannel.mockResolvedValue([{ id: 'reaction-1' }]);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
+
+      expect(chatChannelRepo.upsertReaction).not.toHaveBeenCalled();
+    });
+
+    it('batches whatever upserts do run inside a single database transaction', async () => {
+      const { context, crdtManager, database } = createMockContext();
+      const channelId = 'test-channel-id-12345678';
+      const sdId = 'test-sd';
+      const message = buildMessage();
+      const channelDoc = createMockChannelDoc({ messages: [message] });
+      crdtManager.loadChannel.mockImplementation(async () => {
+        crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      });
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
+
+      expect(database.transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not open a transaction when nothing needs to be upserted', async () => {
+      const { context, crdtManager, chatChannelRepo, database } = createMockContext();
+      const channelId = 'test-channel-id-12345678';
+      const sdId = 'test-sd';
+      const message = buildMessage();
+      const channelDoc = createMockChannelDoc({ messages: [message] });
+      crdtManager.loadChannel.mockImplementation(async () => {
+        crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      });
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([{ id: 'msg-1', modified: 10 }]);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
+
+      expect(database.transaction).not.toHaveBeenCalled();
     });
   });
 

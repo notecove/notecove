@@ -59,41 +59,54 @@ export async function resolveEmbeddedLinks(
   scannedLinks: ScannedLink[]
 ): Promise<EmbeddedLink[]> {
   const db = database as SqliteDatabase;
-  const result: EmbeddedLink[] = [];
 
-  for (const link of scannedLinks) {
-    if (link.itemType === 'folder') {
-      const state = await db.getFolderSyncState(channelSdId);
-      if (!state) continue;
-      result.push({
-        itemType: 'folder',
-        itemId: link.itemId,
-        vectorClock: toSimpleVectorClock(JSON.parse(state.vectorClock)),
-        label: link.label,
-      });
-      continue;
-    }
+  // Every scanned link's folder-sync-state lookup (when present) is for the
+  // same channelSdId, so fetch it once instead of once per folder link.
+  let folderStatePromise: ReturnType<SqliteDatabase['getFolderSyncState']> | undefined;
+  const getFolderState = (): ReturnType<SqliteDatabase['getFolderSyncState']> => {
+    folderStatePromise ??= db.getFolderSyncState(channelSdId);
+    return folderStatePromise;
+  };
 
-    const resolved = await resolveHistoryItem(database, link.itemId);
-    if (!resolved) continue;
+  // Resolve every scanned link concurrently instead of one at a time
+  // (gh#131 code review Finding - Performance): a message with several
+  // embedded links previously replayed each link's CRDT log tail
+  // sequentially (await load -> getVectorClock -> unload per link) instead
+  // of overlapping the disk I/O. Promise.all preserves scannedLinks' order
+  // in the result.
+  const resolved = await Promise.all(
+    scannedLinks.map(async (link): Promise<EmbeddedLink | null> => {
+      if (link.itemType === 'folder') {
+        const state = await getFolderState();
+        if (!state) return null;
+        return {
+          itemType: 'folder',
+          itemId: link.itemId,
+          vectorClock: toSimpleVectorClock(JSON.parse(state.vectorClock)),
+          label: link.label,
+        };
+      }
 
-    await crdtManager.loadNote(link.itemId, resolved.sdId, resolved.isTask);
-    try {
-      const richVc = crdtManager.getVectorClock(link.itemId);
-      if (richVc) {
-        result.push({
-          itemType: resolved.isTask ? 'task' : 'note',
+      const item = await resolveHistoryItem(database, link.itemId);
+      if (!item) return null;
+
+      await crdtManager.loadNote(link.itemId, item.sdId, item.isTask);
+      try {
+        const richVc = crdtManager.getVectorClock(link.itemId);
+        if (!richVc) return null;
+        return {
+          itemType: item.isTask ? 'task' : 'note',
           itemId: link.itemId,
           vectorClock: toSimpleVectorClock(richVc),
           label: link.label,
-        });
+        };
+      } finally {
+        await crdtManager.unloadNote(link.itemId);
       }
-    } finally {
-      await crdtManager.unloadNote(link.itemId);
-    }
-  }
+    })
+  );
 
-  return result;
+  return resolved.filter((link): link is EmbeddedLink => link !== null);
 }
 
 /** The receiver's current cached vector clock for one embedded link's item, read from the appropriate per-item sync-state table (never a live doc load - see resolveMessageDelivered). */
@@ -163,9 +176,17 @@ export async function resolveMessageDeliveryStatus(
  * from state the receiver cannot otherwise see yet, or nothing at all. Only
  * falls back to a live lookup for an old message whose embedded link
  * predates this label field.
+ *
+ * The live lookup is scoped to the channel's own SD: an embedded link's
+ * itemId is attacker/sender-controlled (it comes from a remote message), and
+ * this profile's local cache may hold rows for other SDs it's also a member
+ * of, so the lookup must verify the resolved item's sdId matches channelSdId
+ * before returning its title - otherwise a crafted itemId collision could
+ * leak a title from an unrelated SD (IDOR).
  */
 export async function resolvePendingLinkTitle(
   database: HandlerContext['database'],
+  channelSdId: string,
   link: Pick<EmbeddedLink, 'itemType' | 'itemId' | 'label'>
 ): Promise<string | null> {
   if (link.label) return link.label;
@@ -173,14 +194,14 @@ export async function resolvePendingLinkTitle(
   const db = database as SqliteDatabase;
   if (link.itemType === 'folder') {
     const folder = await db.getFolder(link.itemId);
-    return folder?.name ?? null;
+    return folder && folder.sdId === channelSdId ? folder.name : null;
   }
   if (link.itemType === 'task') {
     const task = await db.getTaskRepository().getTask(link.itemId);
-    return task?.title ?? null;
+    return task && task.sdId === channelSdId ? task.title : null;
   }
   const note = await db.getNoteRepository().getNote(link.itemId);
-  return note?.title ?? null;
+  return note && note.sdId === channelSdId ? note.title : null;
 }
 
 /**
@@ -266,13 +287,15 @@ export async function getUnreadChannelIds(
   channelIds: string[]
 ): Promise<Set<string>> {
   const latestByChannel = await database.getChatChannelRepository().getLatestMessageTimestamps();
-  const readStateRepo = database.getChatChannelReadStateRepository();
+  // Single query for every channel's read state, not one query per channel
+  // in the loop below (gh#131 code review Finding - Performance: N+1).
+  const readStateByChannel = await database.getChatChannelReadStateRepository().getAllReadStates();
 
   const unread = new Set<string>();
   for (const channelId of channelIds) {
     const latestCreated = latestByChannel.get(channelId);
     if (latestCreated === undefined) continue;
-    const { lastReadCreated } = await readStateRepo.getReadState(channelId);
+    const lastReadCreated = readStateByChannel.get(channelId)?.lastReadCreated ?? 0;
     if (latestCreated > lastReadCreated) {
       unread.add(channelId);
     }
@@ -390,7 +413,7 @@ export async function toMessageResponse(
     pendingLinks.map(async (link) => ({
       itemType: link.itemType,
       itemId: link.itemId,
-      title: await resolvePendingLinkTitle(database, link),
+      title: await resolvePendingLinkTitle(database, channelSdId, link),
     }))
   );
   const response: Record<string, unknown> = {

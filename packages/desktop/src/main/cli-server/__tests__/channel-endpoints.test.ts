@@ -24,7 +24,12 @@ jest.mock('../../sync-note-indexes.js', () => ({
 // permanentlyDeleteChannel is already exhaustively unit-tested in
 // chat-channel-handlers.test.ts; the purge route test below only needs to
 // verify the route calls it and maps its errors to the right HTTP status.
+// persistChannelMetadata/persistMessageToCache are kept as their real
+// implementation (via requireActual) since every other route in this file
+// depends on them actually forwarding to chatChannelRepo.upsertChannel/
+// upsertMessage - only permanentlyDeleteChannel needs stubbing out here.
 jest.mock('../../ipc/handlers/chat-channel-handlers.js', () => ({
+  ...jest.requireActual('../../ipc/handlers/chat-channel-handlers.js'),
   permanentlyDeleteChannel: jest.fn().mockResolvedValue(undefined),
 }));
 
@@ -347,6 +352,11 @@ describe('chat channel CLI routes', () => {
       );
       expect(chatChannelRepo.upsertChannel).toHaveBeenCalled();
       expect(crdtManager.unloadChannel).toHaveBeenCalledWith(body.channelId);
+      // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (which awaits
+      // the CRDT's disk-flush) must complete before the SQL cache write.
+      const unloadOrder = crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = chatChannelRepo.upsertChannel.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('rejects a missing sdId with 400', async () => {
@@ -410,7 +420,7 @@ describe('chat channel CLI routes', () => {
 
   describe('POST /cli/channels/:channelId/messages', () => {
     it('sends a markdown message and returns it with replies/reactions/delivered', async () => {
-      const { ctx, chatChannelRepo } = buildMockContext();
+      const { ctx, chatChannelRepo, crdtManager } = buildMockContext();
       setCLIServerContext(ctx);
 
       const res = await post(server, `/cli/channels/${CHANNEL_ID}/messages`, {
@@ -431,6 +441,10 @@ describe('chat channel CLI routes', () => {
       });
       expect(body.message.contentJson).toContain('"bold"');
       expect(chatChannelRepo.upsertMessage).toHaveBeenCalled();
+      // CRDT before SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = chatChannelRepo.upsertMessage.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('accepts ProseMirror JSON with format=prosemirror and sanitizes it', async () => {
@@ -691,11 +705,34 @@ describe('chat channel CLI routes', () => {
 
     it('paginates with an opaque {created,id} cursor via limit + since', async () => {
       const { ctx, chatChannelRepo } = buildMockContext();
-      chatChannelRepo.getMessagesForChannel.mockResolvedValue([
+      const allMessages = [
         makeMessageCache({ id: 'm1', created: 100 }),
         makeMessageCache({ id: 'm2', created: 200 }),
         makeMessageCache({ id: 'm3', created: 300 }),
-      ]);
+      ];
+      // Simulates the real SQL keyset-pagination query (gh#131 code review
+      // Finding #8): applies the cursor filter and LIMIT the route is
+      // expected to push down, rather than returning every row unfiltered.
+      chatChannelRepo.getMessagesForChannel.mockImplementation(
+        async (
+          _channelId: string,
+          options?: { after?: { created: number; id: string }; limit?: number }
+        ) => {
+          let rows = [...allMessages].sort(
+            (a, b) => a.created - b.created || a.id.localeCompare(b.id)
+          );
+          if (options?.after) {
+            const after = options.after;
+            rows = rows.filter(
+              (m) => m.created > after.created || (m.created === after.created && m.id > after.id)
+            );
+          }
+          if (options?.limit != null) {
+            rows = rows.slice(0, options.limit);
+          }
+          return rows;
+        }
+      );
       setCLIServerContext(ctx);
 
       const page1 = await get(server, `/cli/channels/${CHANNEL_ID}/messages?limit=2`);
@@ -714,6 +751,19 @@ describe('chat channel CLI routes', () => {
       expect(page2Body.nextCursor).toBeNull();
     });
 
+    it('pushes the cursor and limit into getMessagesForChannel instead of fetching every message (gh#131 code review Finding #8)', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([]);
+      setCLIServerContext(ctx);
+
+      await get(server, `/cli/channels/${CHANNEL_ID}/messages?limit=10&since=500:last-msg`);
+
+      expect(chatChannelRepo.getMessagesForChannel).toHaveBeenCalledWith(
+        CHANNEL_ID,
+        expect.objectContaining({ limit: 11, after: { created: 500, id: 'last-msg' } })
+      );
+    });
+
     it('rejects a malformed since cursor with 400', async () => {
       const { ctx } = buildMockContext();
       setCLIServerContext(ctx);
@@ -725,7 +775,7 @@ describe('chat channel CLI routes', () => {
 
   describe('POST /cli/channels/:channelId/messages/:messageId/replies', () => {
     it('adds a reply to an existing message', async () => {
-      const { ctx, chatChannelRepo } = buildMockContext();
+      const { ctx, chatChannelRepo, crdtManager } = buildMockContext();
       setCLIServerContext(ctx);
 
       const res = await post(server, `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}/replies`, {
@@ -738,6 +788,11 @@ describe('chat channel CLI routes', () => {
       expect(typeof body.replyId).toBe('string');
       expect(body.reply).toMatchObject({ messageId: MESSAGE_ID, content: '' });
       expect(chatChannelRepo.upsertReply).toHaveBeenCalled();
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith(CHANNEL_ID);
+      // CRDT before SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = chatChannelRepo.upsertReply.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns 404 for an unknown message', async () => {
@@ -766,7 +821,7 @@ describe('chat channel CLI routes', () => {
 
   describe('POST /cli/channels/:channelId/messages/:messageId/reactions', () => {
     it('adds a reaction to an existing message', async () => {
-      const { ctx, chatChannelRepo } = buildMockContext();
+      const { ctx, chatChannelRepo, crdtManager } = buildMockContext();
       setCLIServerContext(ctx);
 
       const res = await post(
@@ -785,6 +840,11 @@ describe('chat channel CLI routes', () => {
         emoji: '👍',
       });
       expect(chatChannelRepo.upsertReaction).toHaveBeenCalled();
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith(CHANNEL_ID);
+      // CRDT before SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = chatChannelRepo.upsertReaction.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns 404 for an unknown message', async () => {
@@ -815,7 +875,7 @@ describe('chat channel CLI routes', () => {
 
   describe('DELETE /cli/channels/:channelId', () => {
     it('soft-deletes a channel', async () => {
-      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      const { ctx, chatChannelRepo, channelDoc, crdtManager } = buildMockContext();
       setCLIServerContext(ctx);
 
       const res = await del(server, `/cli/channels/${CHANNEL_ID}`);
@@ -826,6 +886,11 @@ describe('chat channel CLI routes', () => {
       expect(body.channel).toMatchObject({ deleted: true });
       expect(channelDoc.deleteChannel).toHaveBeenCalled();
       expect(chatChannelRepo.upsertChannel).toHaveBeenCalled();
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith(CHANNEL_ID);
+      // CRDT before SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = chatChannelRepo.upsertChannel.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns 404 for an unknown channel', async () => {
@@ -840,7 +905,7 @@ describe('chat channel CLI routes', () => {
 
   describe('POST /cli/channels/:channelId/restore', () => {
     it('restores a soft-deleted channel', async () => {
-      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      const { ctx, chatChannelRepo, channelDoc, crdtManager } = buildMockContext();
       setCLIServerContext(ctx);
 
       const res = await post(server, `/cli/channels/${CHANNEL_ID}/restore`, {});
@@ -851,6 +916,11 @@ describe('chat channel CLI routes', () => {
       expect(body.channel).toMatchObject({ deleted: false });
       expect(channelDoc.restoreChannel).toHaveBeenCalled();
       expect(chatChannelRepo.upsertChannel).toHaveBeenCalled();
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith(CHANNEL_ID);
+      // CRDT before SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = chatChannelRepo.upsertChannel.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns 422 when restoring a purged channel', async () => {
@@ -910,7 +980,7 @@ describe('chat channel CLI routes', () => {
 
   describe('PATCH /cli/channels/:channelId/messages/:messageId', () => {
     it('edits a message', async () => {
-      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      const { ctx, chatChannelRepo, channelDoc, crdtManager } = buildMockContext();
       setCLIServerContext(ctx);
 
       const res = await patch(server, `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}`, {
@@ -925,6 +995,11 @@ describe('chat channel CLI routes', () => {
         expect.objectContaining({ contentJson: expect.any(String) })
       );
       expect(chatChannelRepo.upsertMessage).toHaveBeenCalled();
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith(CHANNEL_ID);
+      // CRDT before SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = chatChannelRepo.upsertMessage.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('reloads from disk when the live doc is stale', async () => {
@@ -969,11 +1044,26 @@ describe('chat channel CLI routes', () => {
       });
       expect(res.statusCode).toBe(400);
     });
+
+    it('refuses to edit a message authored by a different profile (gh#131 code review Finding #7)', async () => {
+      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      chatChannelRepo.getMessage.mockResolvedValue(
+        makeMessageCache({ authorId: 'someone-elses-profile-id' })
+      );
+      setCLIServerContext(ctx);
+
+      const res = await patch(server, `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}`, {
+        content: 'edited content',
+      });
+
+      expect(res.statusCode).toBe(403);
+      expect(channelDoc.editMessage).not.toHaveBeenCalled();
+    });
   });
 
   describe('DELETE /cli/channels/:channelId/messages/:messageId', () => {
     it('soft-deletes a message', async () => {
-      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      const { ctx, chatChannelRepo, channelDoc, crdtManager } = buildMockContext();
       setCLIServerContext(ctx);
 
       const res = await del(server, `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}`);
@@ -983,6 +1073,11 @@ describe('chat channel CLI routes', () => {
       expect(body.success).toBe(true);
       expect(channelDoc.deleteMessage).toHaveBeenCalledWith(MESSAGE_ID);
       expect(chatChannelRepo.upsertMessage).toHaveBeenCalled();
+      expect(crdtManager.unloadChannel).toHaveBeenCalledWith(CHANNEL_ID);
+      // CRDT before SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const upsertOrder = chatChannelRepo.upsertMessage.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(upsertOrder);
     });
 
     it('returns 404 for an unknown message', async () => {
@@ -992,6 +1087,19 @@ describe('chat channel CLI routes', () => {
 
       const res = await del(server, `/cli/channels/${CHANNEL_ID}/messages/does-not-exist`);
       expect(res.statusCode).toBe(404);
+    });
+
+    it('refuses to delete a message authored by a different profile (gh#131 code review Finding #7)', async () => {
+      const { ctx, chatChannelRepo, channelDoc } = buildMockContext();
+      chatChannelRepo.getMessage.mockResolvedValue(
+        makeMessageCache({ authorId: 'someone-elses-profile-id' })
+      );
+      setCLIServerContext(ctx);
+
+      const res = await del(server, `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}`);
+
+      expect(res.statusCode).toBe(403);
+      expect(channelDoc.deleteMessage).not.toHaveBeenCalled();
     });
   });
 });

@@ -11,8 +11,9 @@ let onDeletedCallback: ((channelId: string, sdId: string) => void) | null = null
 let onRestoredCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onSyncUpdatedCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onUpdatedCallback: ((channelId: string, sdId: string) => void) | null = null;
-let onMessageAddedCallback: ((channelId: string, messageId: string) => void) | null = null;
-let onReadStateChangedCallback: ((channelId: string) => void) | null = null;
+let onMessageAddedCallback: ((channelId: string, messageId: string, sdId: string) => void) | null =
+  null;
+let onReadStateChangedCallback: ((channelId: string, sdId: string) => void) | null = null;
 const mockList = jest.fn();
 const mockListDeleted = jest.fn();
 const mockGetUnreadChannelIds = jest.fn();
@@ -309,12 +310,28 @@ describe('useChatChannels', () => {
 
     mockGetUnreadChannelIds.mockResolvedValueOnce(['channel-1']);
     act(() => {
-      onMessageAddedCallback?.('channel-1', 'message-1');
+      onMessageAddedCallback?.('channel-1', 'message-1', 'sd-1');
     });
 
     await waitFor(() => {
       expect(result.current.unreadChannelIds).toEqual(new Set(['channel-1']));
     });
+  });
+
+  it('ignores a chatChannel:messageAdded event for a different SD (gh#131 code review Finding - Performance: unscoped live-update listeners)', async () => {
+    mockGetUnreadChannelIds.mockResolvedValueOnce([]);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockGetUnreadChannelIds.mockClear();
+    act(() => {
+      onMessageAddedCallback?.('channel-other', 'message-1', 'sd-other');
+    });
+
+    expect(mockGetUnreadChannelIds).not.toHaveBeenCalled();
   });
 
   it('refreshes unread channel ids when a chatChannel:readStateChanged event fires (gh#131 unread indicators: another window marked a channel read)', async () => {
@@ -327,12 +344,28 @@ describe('useChatChannels', () => {
 
     mockGetUnreadChannelIds.mockResolvedValueOnce([]);
     act(() => {
-      onReadStateChangedCallback?.('channel-1');
+      onReadStateChangedCallback?.('channel-1', 'sd-1');
     });
 
     await waitFor(() => {
       expect(result.current.unreadChannelIds).toEqual(new Set());
     });
+  });
+
+  it('ignores a chatChannel:readStateChanged event for a different SD (gh#131 code review Finding - Performance: unscoped live-update listeners)', async () => {
+    mockGetUnreadChannelIds.mockResolvedValueOnce(['channel-1']);
+    const { result } = renderHook(() => useChatChannels('sd-1'));
+
+    await waitFor(() => {
+      expect(result.current.unreadChannelIds).toEqual(new Set(['channel-1']));
+    });
+
+    mockGetUnreadChannelIds.mockClear();
+    act(() => {
+      onReadStateChangedCallback?.('channel-other', 'sd-other');
+    });
+
+    expect(mockGetUnreadChannelIds).not.toHaveBeenCalled();
   });
 
   it('delegates createChannel to the electronAPI with the active sdId', async () => {

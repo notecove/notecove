@@ -11,7 +11,12 @@ import * as Y from 'yjs';
 import { AppendLogManager } from '../append-log-manager.js';
 import { ReferenceStorageManager } from '../reference-storage-manager.js';
 import type { FileSystemAdapter, FileStats } from '../types.js';
-import type { NoteSyncState, FolderSyncState } from '../../database/schema.js';
+import type {
+  NoteSyncState,
+  FolderSyncState,
+  ReferenceSyncState,
+  ChatChannelSyncState,
+} from '../../database/schema.js';
 
 // Mock FileSystemAdapter
 function createMockFs(): FileSystemAdapter & {
@@ -98,10 +103,14 @@ function createMockFs(): FileSystemAdapter & {
 function createMockDb() {
   const noteSyncStates = new Map<string, NoteSyncState>();
   const folderSyncStates = new Map<string, FolderSyncState>();
+  const referenceSyncStates = new Map<string, ReferenceSyncState>();
+  const chatChannelSyncStates = new Map<string, ChatChannelSyncState>();
 
   return {
     noteSyncStates,
     folderSyncStates,
+    referenceSyncStates,
+    chatChannelSyncStates,
 
     async getNoteSyncState(noteId: string, sdId: string): Promise<NoteSyncState | null> {
       return noteSyncStates.get(`${sdId}:${noteId}`) || null;
@@ -117,6 +126,28 @@ function createMockDb() {
 
     async upsertFolderSyncState(state: FolderSyncState): Promise<void> {
       folderSyncStates.set(state.sdId, state);
+    },
+
+    async getReferenceSyncState(
+      referenceId: string,
+      sdId: string
+    ): Promise<ReferenceSyncState | null> {
+      return referenceSyncStates.get(`${sdId}:${referenceId}`) || null;
+    },
+
+    async upsertReferenceSyncState(state: ReferenceSyncState): Promise<void> {
+      referenceSyncStates.set(`${state.sdId}:${state.referenceId}`, state);
+    },
+
+    async getChatChannelSyncState(
+      channelId: string,
+      sdId: string
+    ): Promise<ChatChannelSyncState | null> {
+      return chatChannelSyncStates.get(`${sdId}:${channelId}`) || null;
+    },
+
+    async upsertChatChannelSyncState(state: ChatChannelSyncState): Promise<void> {
+      chatChannelSyncStates.set(`${state.sdId}:${state.channelId}`, state);
     },
   };
 }
@@ -319,6 +350,144 @@ describe('AppendLogManager', () => {
       expect(result.doc).toBeInstanceOf(Y.Doc);
       // Cache has metadata, so cache is used. The log records are skipped (VC is up to date)
       expect(result.doc.getMap('metadata').get('id')).toBe(noteId);
+    });
+  });
+
+  describe('loadChannel', () => {
+    it('should load channel from log files on a cold load', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+
+      await fs.mkdir('/storage/sd-123/channels/c/h/channel-abc/logs');
+      await fs.mkdir('/storage/sd-123/channels/c/h/channel-abc/snapshots');
+
+      const manager = new AppendLogManager(fs, db, profileId, instanceId);
+      manager.registerSD('sd-123', '/storage/sd-123');
+
+      const writeDoc = new Y.Doc();
+      writeDoc.getText('content').insert(0, 'Channel Content');
+      const update = Y.encodeStateAsUpdate(writeDoc);
+      await manager.writeChannelUpdate('sd-123', 'channel-abc', update);
+
+      const result = await manager.loadChannel('sd-123', 'channel-abc');
+
+      expect(result.doc).toBeInstanceOf(Y.Doc);
+      expect(String(result.doc.getText('content'))).toBe('Channel Content');
+    });
+
+    it('should populate the DB cache after a cold-load miss', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+
+      const channelId = 'channel-cache-miss';
+      await fs.mkdir(`/storage/sd-123/channels/c/h/${channelId}/logs`);
+      await fs.mkdir(`/storage/sd-123/channels/c/h/${channelId}/snapshots`);
+
+      const manager = new AppendLogManager(fs, db, profileId, instanceId);
+      manager.registerSD('sd-123', '/storage/sd-123');
+
+      const writeDoc = new Y.Doc();
+      writeDoc.getText('content').insert(0, 'Cache Me');
+      const update = Y.encodeStateAsUpdate(writeDoc);
+      await manager.writeChannelUpdate('sd-123', channelId, update);
+
+      // No cache entry should exist yet (writeChannelUpdate doesn't populate it).
+      expect(await db.getChatChannelSyncState(channelId, 'sd-123')).toBeNull();
+
+      const result = await manager.loadChannel('sd-123', channelId);
+      result.doc.destroy();
+
+      // loadChannel (cold-load-miss path) must have saved a cache entry for next time.
+      const cached = await db.getChatChannelSyncState(channelId, 'sd-123');
+      expect(cached).not.toBeNull();
+      const cachedDoc = new Y.Doc();
+      Y.applyUpdate(cachedDoc, cached!.documentState);
+      expect(String(cachedDoc.getText('content'))).toBe('Cache Me');
+    });
+
+    it('should use the DB cache on a subsequent load without re-reading logs', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+
+      const channelId = 'channel-cached-hit';
+      await fs.mkdir(`/storage/sd-123/channels/c/h/${channelId}/logs`);
+      await fs.mkdir(`/storage/sd-123/channels/c/h/${channelId}/snapshots`);
+
+      const manager = new AppendLogManager(fs, db, profileId, instanceId);
+      manager.registerSD('sd-123', '/storage/sd-123');
+
+      const writeDoc = new Y.Doc();
+      writeDoc.getText('content').insert(0, 'Hello');
+      const update = Y.encodeStateAsUpdate(writeDoc);
+      await manager.writeChannelUpdate('sd-123', channelId, update);
+
+      // First load populates the cache.
+      const first = await manager.loadChannel('sd-123', channelId);
+      first.doc.destroy();
+
+      // Delete the log files entirely - a second load must come from the cache, not disk.
+      for (const file of await fs.listFiles(`/storage/sd-123/channels/c/h/${channelId}/logs`)) {
+        await fs.deleteFile(`/storage/sd-123/channels/c/h/${channelId}/logs/${file}`);
+      }
+
+      const second = await manager.loadChannel('sd-123', channelId);
+      expect(String(second.doc.getText('content'))).toBe('Hello');
+      second.doc.destroy();
+    });
+  });
+
+  describe('saveChannelDbSnapshot', () => {
+    it('refreshes the DB cache and the in-memory vector clock map', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+
+      const channelId = 'channel-manual-save';
+      await fs.mkdir(`/storage/sd-123/channels/c/h/${channelId}/logs`);
+      await fs.mkdir(`/storage/sd-123/channels/c/h/${channelId}/snapshots`);
+
+      const manager = new AppendLogManager(fs, db, profileId, instanceId);
+      manager.registerSD('sd-123', '/storage/sd-123');
+
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'Merged State');
+      const encodedState = Y.encodeStateAsUpdate(doc);
+      const vectorClock = { [instanceId]: { sequence: 7, offset: 10, file: 'x.crdtlog' } };
+
+      await manager.saveChannelDbSnapshot('sd-123', channelId, encodedState, vectorClock);
+
+      const cached = await db.getChatChannelSyncState(channelId, 'sd-123');
+      expect(cached).not.toBeNull();
+      expect(JSON.parse(cached!.vectorClock)).toEqual(vectorClock);
+    });
+  });
+
+  describe('loadReference', () => {
+    it('should populate the DB cache after a cold-load miss', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+
+      const referenceId = 'reference-cache-miss';
+      await fs.mkdir(`/storage/sd-123/references/r/e/${referenceId}/logs`);
+      await fs.mkdir(`/storage/sd-123/references/r/e/${referenceId}/snapshots`);
+
+      const manager = new AppendLogManager(fs, db, profileId, instanceId);
+      manager.registerSD('sd-123', '/storage/sd-123');
+
+      const writeDoc = new Y.Doc();
+      writeDoc.getText('content').insert(0, 'Reference Content');
+      const update = Y.encodeStateAsUpdate(writeDoc);
+      await manager.writeReferenceUpdate('sd-123', referenceId, update);
+
+      expect(await db.getReferenceSyncState(referenceId, 'sd-123')).toBeNull();
+
+      const result = await manager.loadReference('sd-123', referenceId);
+      result.doc.destroy();
+
+      const cached = await db.getReferenceSyncState(referenceId, 'sd-123');
+      expect(cached).not.toBeNull();
+      const cachedDoc = new Y.Doc();
+      Y.applyUpdate(cachedDoc, cached!.documentState);
+      expect(String(cachedDoc.getText('content'))).toBe('Reference Content');
     });
   });
 

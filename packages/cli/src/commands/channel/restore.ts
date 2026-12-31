@@ -1,8 +1,8 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { jsonSchemaOption } from '../../utils/json-schema-option.js';
 import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { runChannelMutationCommand } from '../../utils/channel-mutation-command.js';
 import { ChannelMutationResultSchema } from '@notecove/shared/schemas';
 
 interface ChannelRestoreOptions {
@@ -21,29 +21,16 @@ export function createRestoreCommand(): Command {
         return;
       }
 
-      const { config } = getConfigOrFail();
-      const client = await getClient(config);
-
-      try {
-        const result = await client.restoreChannel(channelId);
-
-        if (options.json) {
-          printJson(ChannelMutationResultSchema, result);
-          return;
-        }
-
-        if (result.success) {
+      await runChannelMutationCommand({
+        json: options.json,
+        failureMessage: 'Failed to restore channel',
+        call: (client) => client.restoreChannel(channelId),
+        printResult: (result) => printJson(ChannelMutationResultSchema, result),
+        onSuccess: () => {
           console.log(chalk.green('Channel restored'));
           console.log(chalk.gray(`Channel ID: ${channelId}`));
-        } else {
-          console.error(chalk.red('Failed to restore channel'));
-          process.exit(1);
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(chalk.red('Failed to restore channel:'), message);
-        process.exit(1);
-      }
+        },
+      });
     });
 }
 

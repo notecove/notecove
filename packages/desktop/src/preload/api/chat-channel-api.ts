@@ -418,13 +418,16 @@ export const chatChannelApi = {
       ipcRenderer.removeListener('channel.updated', listener);
     };
   },
-  onMessageAdded: (callback: (channelId: EntityId, messageId: string) => void): (() => void) => {
+  onMessageAdded: (
+    callback: (channelId: EntityId, messageId: string, sdId: string) => void
+  ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
       channelId: EntityId,
-      messageId: string
+      messageId: string,
+      sdId: string
     ): void => {
-      callback(channelId, messageId);
+      callback(channelId, messageId, sdId);
     };
     ipcRenderer.on('chatChannel:messageAdded', listener);
     return () => {
@@ -436,9 +439,13 @@ export const chatChannelApi = {
    * unread indicators) - i.e. another window of this same running app
    * marked it read. Local-only, not cross-device.
    */
-  onReadStateChanged: (callback: (channelId: EntityId) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, channelId: EntityId): void => {
-      callback(channelId);
+  onReadStateChanged: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      channelId: EntityId,
+      sdId: string
+    ): void => {
+      callback(channelId, sdId);
     };
     ipcRenderer.on('chatChannel:readStateChanged', listener);
     return () => {
@@ -450,9 +457,15 @@ export const chatChannelApi = {
    * Threads nav item) - i.e. another window of this same running app
    * marked it read. Local-only, not cross-device.
    */
-  onThreadReadStateChanged: (callback: (messageId: EntityId) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, messageId: EntityId): void => {
-      callback(messageId);
+  onThreadReadStateChanged: (
+    callback: (messageId: EntityId, sdId: string | null) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      messageId: EntityId,
+      sdId: string | null
+    ): void => {
+      callback(messageId, sdId);
     };
     ipcRenderer.on('chatChannel:threadReadStateChanged', listener);
     return () => {
@@ -460,15 +473,16 @@ export const chatChannelApi = {
     };
   },
   onReplyAdded: (
-    callback: (channelId: EntityId, messageId: string, replyId: string) => void
+    callback: (channelId: EntityId, messageId: string, replyId: string, sdId: string) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
       channelId: EntityId,
       messageId: string,
-      replyId: string
+      replyId: string,
+      sdId: string
     ): void => {
-      callback(channelId, messageId, replyId);
+      callback(channelId, messageId, replyId, sdId);
     };
     ipcRenderer.on('chatChannel:replyAdded', listener);
     return () => {

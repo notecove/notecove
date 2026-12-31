@@ -1,17 +1,39 @@
 /**
- * ChannelStorageManager snapshot tests
+ * ChannelStorageManager tests
  *
  * Covers periodic disk-snapshot creation + exponential-decay cleanup for chat
- * channels (gh#131 Phase 1). Channels have no SQLite cache (see
- * channel-storage-manager.ts's module doc), so "snapshot" here means a real
- * `.snapshot.zst` file under the channel's `snapshots/` directory, not a DB
- * row — unlike notes/tasks' `saveDbSnapshot`.
+ * channels (gh#131 Phase 1), plus the SQLite DB-cache fast path (gh#131,
+ * wiring the `chat_channel_sync_state` table). The disk `.snapshot.zst` file
+ * under the channel's `snapshots/` directory is the cross-device tier; the
+ * DB cache (`loadChannelFromCache`/`saveDbSnapshot`) is the local-only tier.
  */
 
 import * as Y from 'yjs';
-import { ChannelStorageManager } from '../channel-storage-manager.js';
-import { createSnapshotFile, type VectorClockEntry } from '../binary-format.js';
+import { ChannelStorageManager, type ChatChannelSyncStateDb } from '../channel-storage-manager.js';
+import { createLogFile, createSnapshotFile, type VectorClockEntry } from '../binary-format.js';
 import type { FileSystemAdapter, FileStats } from '../types.js';
+import type { ChatChannelSyncState } from '../../database/schema.js';
+
+function createMockDb(): ChatChannelSyncStateDb & {
+  states: Map<string, ChatChannelSyncState>;
+} {
+  const states = new Map<string, ChatChannelSyncState>();
+
+  return {
+    states,
+
+    async getChatChannelSyncState(
+      channelId: string,
+      sdId: string
+    ): Promise<ChatChannelSyncState | null> {
+      return states.get(`${sdId}:${channelId}`) || null;
+    },
+
+    async upsertChatChannelSyncState(state: ChatChannelSyncState): Promise<void> {
+      states.set(`${state.sdId}:${state.channelId}`, state);
+    },
+  };
+}
 
 function createMockFs(): FileSystemAdapter & {
   files: Map<string, Uint8Array>;
@@ -116,8 +138,11 @@ describe('ChannelStorageManager - snapshots', () => {
   const profileId = 'profile-xyz';
   const instanceId = 'inst-xyz';
 
-  function createManager(fs: FileSystemAdapter): ChannelStorageManager {
-    return new ChannelStorageManager(fs, profileId, instanceId);
+  function createManager(
+    fs: FileSystemAdapter,
+    db: ChatChannelSyncStateDb = createMockDb()
+  ): ChannelStorageManager {
+    return new ChannelStorageManager(fs, db, profileId, instanceId);
   }
 
   describe('saveSnapshot', () => {
@@ -197,6 +222,83 @@ describe('ChannelStorageManager - snapshots', () => {
       // middle ones, leaving far fewer than 6.
       expect(filesAfter.length).toBeLessThan(6);
       expect(filesAfter.length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe('DB cache (loadChannelFromCache / saveDbSnapshot)', () => {
+    it('returns null from loadChannelFromCache when no cache entry exists', async () => {
+      const fs = createMockFs();
+      const manager = createManager(fs);
+      const paths = channelPaths(sdPath, channelId);
+
+      const result = await manager.loadChannelFromCache(sdId, channelId, paths);
+
+      expect(result).toBeNull();
+    });
+
+    it('round-trips: saveDbSnapshot followed by loadChannelFromCache reconstructs the document', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+      const manager = createManager(fs, db);
+      const paths = channelPaths(sdPath, channelId);
+
+      const doc = new Y.Doc();
+      doc.getText('content').insert(0, 'hello from db cache');
+      const encodedState = Y.encodeStateAsUpdate(doc);
+      const vectorClock = { [instanceId]: { sequence: 3, offset: 42, file: 'some.crdtlog' } };
+
+      await manager.saveDbSnapshot(sdId, channelId, encodedState, vectorClock);
+
+      const result = await manager.loadChannelFromCache(sdId, channelId, paths);
+
+      expect(result).not.toBeNull();
+      expect(result?.doc.getText('content').toString()).toBe('hello from db cache');
+      expect(result?.vectorClock[instanceId]).toEqual(vectorClock[instanceId]);
+      result?.doc.destroy();
+    });
+
+    it('applies new log records on top of the cached state (cache-then-catchup)', async () => {
+      const fs = createMockFs();
+      const db = createMockDb();
+      const manager = createManager(fs, db);
+      const paths = channelPaths(sdPath, channelId);
+
+      // Cached state (as if saved by an earlier loadChannel call).
+      const cachedDoc = new Y.Doc();
+      cachedDoc.clientID = 1;
+      cachedDoc.getText('content').insert(0, 'Cached');
+      const cachedState = Y.encodeStateAsUpdate(cachedDoc);
+
+      const cachedVectorClock = {
+        'inst-a': { sequence: 1, offset: 100, file: 'inst-a_500.crdtlog' },
+      };
+
+      await db.upsertChatChannelSyncState({
+        channelId,
+        sdId,
+        vectorClock: JSON.stringify(cachedVectorClock),
+        documentState: cachedState,
+        updatedAt: Date.now(),
+      });
+
+      // A NEWER log file with additional records, written by another instance
+      // after the cache was saved.
+      const newDoc = new Y.Doc();
+      newDoc.clientID = 2;
+      Y.applyUpdate(newDoc, cachedState);
+      newDoc.getText('content').insert(6, ' + New');
+      const newUpdate = Y.encodeStateAsUpdate(newDoc, Y.encodeStateVector(cachedDoc));
+
+      const logData = createLogFile([{ timestamp: 1000, sequence: 1, data: newUpdate }]);
+      fs.directories.add(paths.logs);
+      fs.directories.add(paths.snapshots);
+      fs.files.set(`${paths.logs}/inst-b_1000.crdtlog`, logData);
+
+      const result = await manager.loadChannelFromCache(sdId, channelId, paths);
+
+      expect(result).not.toBeNull();
+      expect(result?.doc.getText('content').toString()).toBe('Cached + New');
+      result?.doc.destroy();
     });
   });
 });

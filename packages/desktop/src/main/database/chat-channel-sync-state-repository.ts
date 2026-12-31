@@ -38,6 +38,24 @@ export class ChatChannelSyncStateRepository {
     };
   }
 
+  async getChatChannelSyncStatesBySd(sdId: string): Promise<ChatChannelSyncState[]> {
+    const rows = await this.adapter.all<{
+      channel_id: string;
+      sd_id: string;
+      vector_clock: string;
+      document_state: Buffer;
+      updated_at: number;
+    }>('SELECT * FROM chat_channel_sync_state WHERE sd_id = ?', [sdId]);
+
+    return rows.map((row) => ({
+      channelId: row.channel_id,
+      sdId: row.sd_id,
+      vectorClock: row.vector_clock,
+      documentState: new Uint8Array(row.document_state),
+      updatedAt: row.updated_at,
+    }));
+  }
+
   async deleteChatChannelSyncState(channelId: string, sdId: string): Promise<void> {
     await this.adapter.exec(
       'DELETE FROM chat_channel_sync_state WHERE channel_id = ? AND sd_id = ?',

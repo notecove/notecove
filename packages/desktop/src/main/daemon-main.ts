@@ -181,6 +181,10 @@ export async function bootstrapHeadlessDaemon(
         database.getReferenceSyncStateRepository().getReferenceSyncState(referenceId, sdId),
       upsertReferenceSyncState: (state) =>
         database.getReferenceSyncStateRepository().upsertReferenceSyncState(state),
+      getChatChannelSyncState: (channelId, sdId) =>
+        database.getChatChannelSyncStateRepository().getChatChannelSyncState(channelId, sdId),
+      upsertChatChannelSyncState: (state) =>
+        database.getChatChannelSyncStateRepository().upsertChatChannelSyncState(state),
     },
     profile.profileId,
     options.instanceId

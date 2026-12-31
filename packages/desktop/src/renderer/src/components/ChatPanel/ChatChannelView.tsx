@@ -8,7 +8,8 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Button, Typography, CircularProgress } from '@mui/material';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { Box, Button, Typography, CircularProgress, Snackbar } from '@mui/material';
 import {
   CommentEditor,
   type CommentDraft,
@@ -45,10 +46,12 @@ interface ChatChannelViewProps {
   // render the divider above the first message newer than this. null/0
   // means "don't show a divider" (never read before, or nothing unread).
   unreadDividerBoundary?: number | null;
-  // This device's own profile id (gh#131 bug fix): the divider must only ever
-  // anchor on a message from another profile - a message the user just sent
-  // themselves is never "new" to them, even though it's newer than the
-  // boundary.
+  // This device's own profile id. Used for: the unread divider (gh#131 bug
+  // fix - it must only ever anchor on a message from another profile, since
+  // a message the user just sent themselves is never "new" to them even
+  // though it's newer than the boundary); and gating the Edit/Delete menu
+  // items in ChatMessageItem to the message's author (gh#131 code review
+  // Finding #7).
   currentAuthorId?: string | null;
   // Back/forward navigation (gh#131 bug fix: chat panes need the same
   // back/forward parity as note/task panels), forwarded to ChatChannelHeader.
@@ -94,9 +97,16 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
   const [draft, setDraft] = useState<CommentDraft | null>(null);
   const editorRef = useRef<CommentEditorHandle>(null);
   const [activeThreadMessageId, setActiveThreadMessageId] = useState<string | null>(null);
+  // Surfaces a mutation failure (post/edit/delete/refresh/reply) to the user
+  // (gh#131 code review Finding #5) - the IPC handlers can resolve with
+  // { success: false, error } instead of rejecting, and until now nothing
+  // checked for that, so a failure was silently swallowed.
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const handleMutationError = (err: unknown, fallback: string): void => {
+    setErrorMessage(err instanceof Error ? err.message : fallback);
+  };
   const { channel, updateChannel } = useChatChannel(channelId);
   const messageListRef = useRef<HTMLDivElement>(null);
-  const dividerRef = useRef<HTMLDivElement>(null);
   // Tracks which channel we've already done the open-scroll for, so a new
   // message arriving in an already-open channel doesn't yank the user's
   // scroll position back down (gh#131 bug fix: scroll to bottom/divider on
@@ -129,19 +139,39 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
           ?.id ?? null)
       : null;
 
+  // Virtualized message list (gh#131 code review Finding - Performance): a
+  // long-lived channel's history is unbounded, so only the visible window
+  // (plus overscan) is mounted at a time, rather than every message ever
+  // posted. Keyed by message id so the window follows a message even if
+  // earlier messages are inserted/removed. initialRect gives a large virtual
+  // viewport before the real container size is measured, so tests (JSDOM,
+  // 0px container) and first paint still see nearby items instead of an
+  // empty list.
+  const virtualizer = useVirtualizer({
+    count: messages.length,
+    getScrollElement: () => messageListRef.current,
+    getItemKey: (index) => messages[index]?.id ?? index,
+    estimateSize: () => 80,
+    overscan: 5,
+    initialRect: { width: 800, height: 10000 },
+  });
+
   useEffect(() => {
     if (loading) return;
     if (scrolledForChannelRef.current === channelId) return;
     scrolledForChannelRef.current = channelId;
-    if (dividerRef.current) {
-      dividerRef.current.scrollIntoView({ block: 'start' });
-    } else if (messageListRef.current) {
-      messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
+    if (dividerMessageId != null) {
+      const dividerIndex = messages.findIndex((m) => m.id === dividerMessageId);
+      if (dividerIndex >= 0) {
+        virtualizer.scrollToIndex(dividerIndex, { align: 'start' });
+      }
+    } else if (messages.length > 0) {
+      virtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channelId, loading, dividerMessageId]);
 
   useEffect(() => {
-    const container = messageListRef.current;
     const switchedChannel = lastMessageCountRef.current.channelId !== channelId;
     const isNewMessage = !switchedChannel && messages.length > lastMessageCountRef.current.count;
     lastMessageCountRef.current = { channelId, count: messages.length };
@@ -149,9 +179,10 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
       isNearBottomRef.current = true;
       return;
     }
-    if (isNewMessage && isNearBottomRef.current && container) {
-      container.scrollTop = container.scrollHeight;
+    if (isNewMessage && isNearBottomRef.current && messages.length > 0) {
+      virtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channelId, messages]);
 
   useEffect(() => {
@@ -168,10 +199,12 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
 
   const handleSubmit = (): void => {
     if (!draft || draft.isEmpty) return;
-    void onPostMessage(draft.contentJson).then(() => {
-      editorRef.current?.clear();
-      setDraft(null);
-    });
+    void onPostMessage(draft.contentJson)
+      .then(() => {
+        editorRef.current?.clear();
+        setDraft(null);
+      })
+      .catch((err: unknown) => handleMutationError(err, 'Failed to post message'));
   };
 
   const activeThreadMessage =
@@ -211,46 +244,64 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
               No messages yet.
             </Typography>
           ) : (
-            messages.map((message) => (
-              <React.Fragment key={message.id}>
-                {message.id === dividerMessageId && (
-                  <Box
-                    ref={dividerRef}
-                    data-testid="chat-unread-divider"
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      px: 2,
-                      py: 0.5,
-                      '&::before, &::after': {
-                        content: '""',
-                        flex: 1,
-                        borderBottom: 1,
-                        borderColor: 'error.main',
-                      },
+            <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}>
+              {virtualizer.getVirtualItems().map((vItem) => {
+                const message = messages[vItem.index];
+                if (!message) return null;
+                return (
+                  <div
+                    key={vItem.key}
+                    data-index={vItem.index}
+                    ref={(el) => virtualizer.measureElement(el)}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      transform: `translateY(${vItem.start}px)`,
                     }}
                   >
-                    <Typography
-                      variant="caption"
-                      sx={{ px: 1, color: 'error.main', fontWeight: 'medium' }}
-                    >
-                      New messages
-                    </Typography>
-                  </Box>
-                )}
-                <ChatMessageItem
-                  message={message}
-                  channelId={channelId}
-                  onEdit={onEditMessage}
-                  onDelete={onDeleteMessage}
-                  onRefreshPendingLink={onRefreshPendingLink}
-                  formatDate={formatDate}
-                  onOpenThread={setActiveThreadMessageId}
-                  {...(onNavigateToNote ? { onOpenNote: onNavigateToNote } : {})}
-                  {...(onTaskClick ? { onOpenTask: onTaskClick } : {})}
-                />
-              </React.Fragment>
-            ))
+                    {message.id === dividerMessageId && (
+                      <Box
+                        data-testid="chat-unread-divider"
+                        sx={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          px: 2,
+                          py: 0.5,
+                          '&::before, &::after': {
+                            content: '""',
+                            flex: 1,
+                            borderBottom: 1,
+                            borderColor: 'error.main',
+                          },
+                        }}
+                      >
+                        <Typography
+                          variant="caption"
+                          sx={{ px: 1, color: 'error.main', fontWeight: 'medium' }}
+                        >
+                          New messages
+                        </Typography>
+                      </Box>
+                    )}
+                    <ChatMessageItem
+                      message={message}
+                      channelId={channelId}
+                      onEdit={onEditMessage}
+                      onDelete={onDeleteMessage}
+                      onRefreshPendingLink={onRefreshPendingLink}
+                      formatDate={formatDate}
+                      onOpenThread={setActiveThreadMessageId}
+                      onError={setErrorMessage}
+                      currentAuthorId={currentAuthorId}
+                      {...(onNavigateToNote ? { onOpenNote: onNavigateToNote } : {})}
+                      {...(onTaskClick ? { onOpenTask: onTaskClick } : {})}
+                    />
+                  </div>
+                );
+              })}
+            </div>
           )}
         </Box>
 
@@ -289,8 +340,16 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
           onClose={() => setActiveThreadMessageId(null)}
           onAddReply={onAddReply}
           formatDate={formatDate}
+          onError={setErrorMessage}
         />
       )}
+      <Snackbar
+        open={errorMessage !== null}
+        autoHideDuration={4000}
+        onClose={() => setErrorMessage(null)}
+        message={errorMessage}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      />
     </Box>
   );
 };

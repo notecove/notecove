@@ -1,10 +1,10 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { getConfigOrFail, getClient } from '../../utils/index.js';
 import { userOption, commentFormatOption } from '../../utils/options.js';
 import type { CommentInputFormat } from '../../types.js';
 import { jsonSchemaOption } from '../../utils/json-schema-option.js';
 import { printJson, printJsonSchema } from '../../utils/json-schema-runtime.js';
+import { runChannelMutationCommand } from '../../utils/channel-mutation-command.js';
 import { ReplyResultSchema } from '@notecove/shared/schemas';
 
 interface ChannelReplyOptions {
@@ -35,35 +35,23 @@ export function createReplyCommand(): Command {
           return;
         }
 
-        const { config } = getConfigOrFail();
-        const client = await getClient(config);
-
-        try {
-          const result = await client.replyToChannelMessage(
-            channelId,
-            messageId,
-            content,
-            options.user,
-            options.format
-          );
-
-          if (options.json) {
-            printJson(ReplyResultSchema, result);
-            return;
-          }
-
-          if (result.success) {
+        await runChannelMutationCommand({
+          json: options.json,
+          failureMessage: 'Failed to post reply',
+          call: (client) =>
+            client.replyToChannelMessage(
+              channelId,
+              messageId,
+              content,
+              options.user,
+              options.format
+            ),
+          printResult: (result) => printJson(ReplyResultSchema, result),
+          onSuccess: (result) => {
             console.log(chalk.green('Reply posted'));
             console.log(chalk.gray(`Reply ID: ${result.replyId}`));
-          } else {
-            console.error(chalk.red('Failed to post reply'));
-            process.exit(1);
-          }
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          console.error(chalk.red('Failed to post reply:'), message);
-          process.exit(1);
-        }
+          },
+        });
       }
     );
 }

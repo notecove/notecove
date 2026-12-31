@@ -24,6 +24,8 @@ interface ChatThreadPanelProps {
   onClose: () => void;
   onAddReply: (messageId: string, contentJson: string) => Promise<void>;
   formatDate: (timestamp: number) => string;
+  // Surfaces a reply-post failure to the user (gh#131 code review Finding #5).
+  onError?: (message: string) => void;
 }
 
 export const ChatThreadPanel: React.FC<ChatThreadPanelProps> = ({
@@ -32,6 +34,7 @@ export const ChatThreadPanel: React.FC<ChatThreadPanelProps> = ({
   onClose,
   onAddReply,
   formatDate,
+  onError,
 }) => {
   const [draft, setDraft] = useState<CommentDraft | null>(null);
   const editorRef = useRef<CommentEditorHandle>(null);
@@ -39,10 +42,14 @@ export const ChatThreadPanel: React.FC<ChatThreadPanelProps> = ({
 
   const handleSubmit = (): void => {
     if (!draft || draft.isEmpty) return;
-    void onAddReply(message.id, draft.contentJson).then(() => {
-      editorRef.current?.clear();
-      setDraft(null);
-    });
+    void onAddReply(message.id, draft.contentJson)
+      .then(() => {
+        editorRef.current?.clear();
+        setDraft(null);
+      })
+      .catch((err: unknown) => {
+        onError?.(err instanceof Error ? err.message : 'Failed to add reply');
+      });
   };
 
   return (

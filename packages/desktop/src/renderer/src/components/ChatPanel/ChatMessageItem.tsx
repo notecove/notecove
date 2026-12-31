@@ -38,7 +38,11 @@ import SyncProblemIcon from '@mui/icons-material/SyncProblem';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { CommentEditor, type CommentDraft } from '../CommentPanel/CommentEditor';
 import { RichCommentContent } from '../CommentPanel/RichCommentContent';
-import type { ChatMessageResponse, ChatMessagePendingLink } from '../../types/electron';
+import type {
+  ChatMessageResponse,
+  ChatMessagePendingLink,
+  ChatMessageReplyResponse,
+} from '../../types/electron';
 
 interface ChatMessageItemProps {
   message: ChatMessageResponse;
@@ -53,9 +57,20 @@ interface ChatMessageItemProps {
   onOpenNote?: (noteId: string, headingId?: string) => void;
   onOpenTask?: (taskId: string) => void;
   onOpenThread?: (messageId: string) => void;
+  // Surfaces a mutation failure (edit/delete/refresh) to the user (gh#131
+  // code review Finding #5) - without this, a rejected onEdit/onDelete/
+  // onRefreshPendingLink call was an unhandled promise rejection the user
+  // never saw.
+  onError?: (message: string) => void;
+  // This device's own profile id (gh#131 code review Finding #7): gates the
+  // Edit/Delete menu items to the message's author. The IPC/CLI handlers
+  // enforce this server-side regardless, but without this the menu offered
+  // Edit/Delete on every message, which always failed for anything but your
+  // own.
+  currentAuthorId?: string | null | undefined;
 }
 
-export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
+const ChatMessageItemBase: React.FC<ChatMessageItemProps> = ({
   message,
   channelId,
   onEdit,
@@ -65,7 +80,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   onOpenNote,
   onOpenTask,
   onOpenThread,
+  onError,
+  currentAuthorId,
 }) => {
+  const isOwnMessage = currentAuthorId != null && currentAuthorId === message.authorId;
   const [isEditing, setIsEditing] = useState(false);
   const [editDraft, setEditDraft] = useState<CommentDraft | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -84,17 +102,27 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       message.pending.map((link) =>
         onRefreshPendingLink(message.id, { itemType: link.itemType, itemId: link.itemId })
       )
-    ).finally(() => setRefreshing(false));
+    )
+      .catch((err: unknown) => {
+        onError?.(err instanceof Error ? err.message : 'Failed to refresh pending link');
+      })
+      .finally(() => setRefreshing(false));
   };
 
   const handleSaveEdit = (): void => {
     if (!editDraft || editDraft.isEmpty) return;
-    void onEdit(message.id, editDraft.contentJson).then(() => setIsEditing(false));
+    void onEdit(message.id, editDraft.contentJson)
+      .then(() => setIsEditing(false))
+      .catch((err: unknown) => {
+        onError?.(err instanceof Error ? err.message : 'Failed to edit message');
+      });
   };
 
   const handleDeleteConfirm = (): void => {
     setDeleteConfirmOpen(false);
-    void onDelete(message.id);
+    void onDelete(message.id).catch((err: unknown) => {
+      onError?.(err instanceof Error ? err.message : 'Failed to delete message');
+    });
   };
 
   const handleCopyText = (): void => {
@@ -239,30 +267,34 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               open={!!menuAnchorEl}
               onClose={() => setMenuAnchorEl(null)}
             >
-              <MenuItem
-                data-testid="chat-message-edit-menu-item"
-                onClick={() => {
-                  setMenuAnchorEl(null);
-                  setIsEditing(true);
-                }}
-              >
-                <ListItemIcon>
-                  <EditIcon fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>Edit</ListItemText>
-              </MenuItem>
-              <MenuItem
-                data-testid="chat-message-delete-menu-item"
-                onClick={() => {
-                  setMenuAnchorEl(null);
-                  setDeleteConfirmOpen(true);
-                }}
-              >
-                <ListItemIcon>
-                  <DeleteIcon fontSize="small" />
-                </ListItemIcon>
-                <ListItemText>Delete</ListItemText>
-              </MenuItem>
+              {isOwnMessage && (
+                <MenuItem
+                  data-testid="chat-message-edit-menu-item"
+                  onClick={() => {
+                    setMenuAnchorEl(null);
+                    setIsEditing(true);
+                  }}
+                >
+                  <ListItemIcon>
+                    <EditIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText>Edit</ListItemText>
+                </MenuItem>
+              )}
+              {isOwnMessage && (
+                <MenuItem
+                  data-testid="chat-message-delete-menu-item"
+                  onClick={() => {
+                    setMenuAnchorEl(null);
+                    setDeleteConfirmOpen(true);
+                  }}
+                >
+                  <ListItemIcon>
+                    <DeleteIcon fontSize="small" />
+                  </ListItemIcon>
+                  <ListItemText>Delete</ListItemText>
+                </MenuItem>
+              )}
               <MenuItem data-testid="chat-message-copy-text-menu-item" onClick={handleCopyText}>
                 <ListItemIcon>
                   <ContentCopyIcon fontSize="small" />
@@ -336,3 +368,76 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     </Box>
   );
 };
+
+function pendingAreEqual(prev: ChatMessagePendingLink[], next: ChatMessagePendingLink[]): boolean {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  return prev.every((p, i) => {
+    const n = next[i];
+    return (
+      n !== undefined && p.itemType === n.itemType && p.itemId === n.itemId && p.title === n.title
+    );
+  });
+}
+
+function repliesAreEqual(
+  prev: ChatMessageReplyResponse[],
+  next: ChatMessageReplyResponse[]
+): boolean {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  // Only authorId/authorName and the count affect this component's own
+  // render (the thread-row avatar stack and "N replies" label) - reply
+  // content/edits only show up in ChatThreadPanel, which gets the same
+  // message object directly.
+  return prev.every((r, i) => {
+    const n = next[i];
+    return n !== undefined && r.authorId === n.authorId && r.authorName === n.authorName;
+  });
+}
+
+// useChatMessages' load() replaces the whole message array with freshly
+// deserialized objects on every reload (gh#131 code review Finding -
+// Performance) - no ChatMessageResponse reference ever survives a poll. A
+// plain React.memo would therefore still re-render every item on every
+// reload; this comparator looks past reference identity at the fields this
+// component actually renders (mirrors noteItemAreEqual in
+// DraggableNoteItem.tsx).
+export function chatMessageItemAreEqual(
+  prev: ChatMessageItemProps,
+  next: ChatMessageItemProps
+): boolean {
+  if (prev.message !== next.message) {
+    const p = prev.message;
+    const n = next.message;
+    if (
+      p.id !== n.id ||
+      p.authorId !== n.authorId ||
+      p.authorName !== n.authorName ||
+      p.created !== n.created ||
+      p.editedAt !== n.editedAt ||
+      p.delivered !== n.delivered ||
+      p.deleted !== n.deleted ||
+      p.content !== n.content ||
+      p.contentJson !== n.contentJson ||
+      !pendingAreEqual(p.pending, n.pending) ||
+      !repliesAreEqual(p.replies, n.replies)
+    ) {
+      return false;
+    }
+  }
+  return (
+    prev.channelId === next.channelId &&
+    prev.onEdit === next.onEdit &&
+    prev.onDelete === next.onDelete &&
+    prev.onRefreshPendingLink === next.onRefreshPendingLink &&
+    prev.formatDate === next.formatDate &&
+    prev.onOpenNote === next.onOpenNote &&
+    prev.onOpenTask === next.onOpenTask &&
+    prev.onOpenThread === next.onOpenThread &&
+    prev.onError === next.onError &&
+    prev.currentAuthorId === next.currentAuthorId
+  );
+}
+
+export const ChatMessageItem = React.memo(ChatMessageItemBase, chatMessageItemAreEqual);

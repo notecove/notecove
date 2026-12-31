@@ -7,14 +7,16 @@
  *
  * The mutating handlers (post/reply/react) mirror the CLI-server REST routes
  * in cli-server.ts almost exactly, sharing their response shaping and
- * link-stamping logic via chat-message-helpers.ts — the one deliberate
- * difference is author identity: the CLI has no "current renderer user"
- * concept, so its routes resolve authorName/authorHandle from
- * db.getState('username'/'user_handle'); desktop IPC calls originate from a
- * renderer that already knows the local user's profile (the same precedent
- * comment-handlers.ts's handleAddCommentThread/Reply/Reaction follow), so
- * these handlers take authorId/authorName/authorHandle from the caller
- * instead of looking them up server-side.
+ * link-stamping logic via chat-message-helpers.ts. Author identity: authorId
+ * always comes from ctx.profileId (never the caller-supplied value) in both
+ * surfaces, matching the CLI-server route's pattern — a renderer bug or
+ * compromise must not be able to forge messages under another profile's
+ * identity, since channel docs are CRDTs that permanently replicate a forged
+ * author to every peer (gh#131 code review Finding #6). authorName/
+ * authorHandle are still taken from the caller here (the renderer already
+ * knows the local user's display name/handle; the CLI instead resolves them
+ * from db.getState('username'/'user_handle') unless overridden by the
+ * request body) — only authorId is a trust boundary.
  *
  * Not a top-level value import: see cli-server.ts's import comment for why a top-level
  * `import ... from 'electron'` crashes the packaged headless daemon at module load. This module
@@ -24,8 +26,9 @@
  * calls. `ipcMain` is required lazily there.
  */
 import type { IpcMainInvokeEvent } from 'electron';
+import type { ChannelDoc } from '@shared/crdt';
 import type { HandlerContext } from './types';
-import type { EntityId } from '@notecove/shared';
+import type { EntityId, ChannelMetadata, ChannelMessage } from '@notecove/shared';
 import { getShardedPath, generateBase32Id } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import {
@@ -55,6 +58,163 @@ function getChatChannelRepo(ctx: HandlerContext) {
 
 function getChatChannelSyncStateRepo(ctx: HandlerContext) {
   return (ctx.database as SqliteDatabase).getChatChannelSyncStateRepository();
+}
+
+/**
+ * Persists channel metadata to the SQLite cache. Shared by every IPC/CLI-
+ * route pair that upserts a channel's cache row (create, update, soft-
+ * delete, restore) so a field added here can't be missed in one of the
+ * other six call sites that used to copy-paste this literal (gh#131 code
+ * review Finding #10).
+ */
+export async function persistChannelMetadata(
+  repo: ReturnType<typeof getChatChannelRepo>,
+  metadata: ChannelMetadata
+): Promise<void> {
+  await repo.upsertChannel({
+    id: metadata.id,
+    sdId: metadata.sdId,
+    name: metadata.name,
+    participantsJson: JSON.stringify(metadata.participants),
+    pinnedLinkId: metadata.pinnedLinkId,
+    description: metadata.description,
+    deleted: metadata.deleted,
+    purged: metadata.purged,
+    created: metadata.created,
+    modified: metadata.modified,
+  });
+}
+
+/**
+ * Persists a message to the SQLite cache. Shared by every IPC/CLI-route
+ * pair that upserts a message's cache row (post, edit, delete) so a field
+ * added here can't be missed in one of the other five call sites that used
+ * to copy-paste this literal (gh#131 code review Finding #10).
+ */
+export async function persistMessageToCache(
+  repo: ReturnType<typeof getChatChannelRepo>,
+  message: ChannelMessage
+): Promise<void> {
+  await repo.upsertMessage({
+    id: message.id,
+    channelId: message.channelId,
+    authorId: message.authorId,
+    authorName: message.authorName,
+    authorHandle: message.authorHandle,
+    content: message.content,
+    contentJson: message.contentJson ?? null,
+    created: message.created,
+    modified: message.modified,
+    editedAt: message.editedAt ?? null,
+    deleted: message.deleted,
+    deletedAt: message.deletedAt ?? null,
+    embeddedLinksJson: JSON.stringify(message.embeddedLinks),
+  });
+}
+
+/**
+ * Loads a channel's CRDT doc, runs `fn` against it, and durably unloads it
+ * afterward - the identical load/get-doc-or-error/try-finally-unload
+ * sequence every mutating handler in this file previously copy-pasted
+ * (gh#131 code review Finding - Undue Complexity). Always throws "Failed to
+ * load channel document" if the doc can't be obtained after loading; this
+ * matches the exact message every call site constructed inline before this
+ * helper existed, so callers that already catch/convert that error (every
+ * current caller does, either directly or via their own caller) keep their
+ * existing behavior unchanged.
+ */
+async function withChannelDoc<T>(
+  ctx: HandlerContext,
+  channelId: EntityId,
+  sdId: string,
+  fn: (channelDoc: ChannelDoc) => T
+): Promise<T> {
+  const { crdtManager } = ctx;
+  await crdtManager.loadChannel(channelId, sdId);
+  try {
+    const channelDoc = crdtManager.getChannelDoc(channelId);
+    if (!channelDoc) {
+      throw new Error('Failed to load channel document');
+    }
+    return fn(channelDoc);
+  } finally {
+    await crdtManager.unloadChannel(channelId);
+  }
+}
+
+/**
+ * Soft-deletes a channel: loads its CRDT doc, flips the deleted flag,
+ * persists the resulting metadata to the SQLite cache, and broadcasts the
+ * change. Shared by the IPC handler and the CLI-server DELETE route, which
+ * were previously near-byte-identical copies of this sequence - generalizing
+ * permanentlyDeleteChannel's existing shared-helper pattern to soft-delete,
+ * same as restoreChannel below (gh#131 code review Finding #10).
+ *
+ * Throws on any failure (channel not found, doc unreadable); callers map the
+ * thrown message to their own response/HTTP-status conventions, matching how
+ * permanentlyDeleteChannel's callers already do this.
+ */
+export async function softDeleteChannel(
+  ctx: HandlerContext,
+  channelId: EntityId
+): Promise<ChannelMetadata> {
+  const { broadcastToAll } = ctx;
+  const chatChannelRepo = getChatChannelRepo(ctx);
+
+  const channel = await chatChannelRepo.getChannel(channelId);
+  if (!channel) {
+    throw new Error('Channel not found');
+  }
+
+  // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
+  // disk-flush await) must complete before the SQL cache write/broadcast.
+  const metadata = await withChannelDoc(ctx, channelId, channel.sdId, (channelDoc) => {
+    channelDoc.deleteChannel();
+    const m = channelDoc.getMetadata();
+    if (!m) {
+      throw new Error('Failed to read channel document');
+    }
+    return m;
+  });
+
+  await persistChannelMetadata(chatChannelRepo, metadata);
+  broadcastToAll('channel.deleted', { channelId, sdId: channel.sdId });
+
+  return metadata;
+}
+
+/**
+ * Restores a soft-deleted channel. See softDeleteChannel above - same
+ * shared-helper rationale (gh#131 code review Finding #10). A channel that
+ * has already been permanently purged throws an error whose message
+ * mentions "purged"; callers (e.g. the CLI route) inspect that message to
+ * map it to HTTP 422 rather than a generic 500.
+ */
+export async function restoreChannel(
+  ctx: HandlerContext,
+  channelId: EntityId
+): Promise<ChannelMetadata> {
+  const { broadcastToAll } = ctx;
+  const chatChannelRepo = getChatChannelRepo(ctx);
+
+  const channel = await chatChannelRepo.getChannel(channelId);
+  if (!channel) {
+    throw new Error('Channel not found');
+  }
+
+  const metadata = await withChannelDoc(ctx, channelId, channel.sdId, (channelDoc) => {
+    channelDoc.restoreChannel();
+    const m = channelDoc.getMetadata();
+    if (!m) {
+      throw new Error('Failed to read channel document');
+    }
+    return m;
+  });
+
+  await persistChannelMetadata(chatChannelRepo, metadata);
+  broadcastToAll('channel.restored', { channelId, sdId: channel.sdId });
+
+  return metadata;
 }
 
 /**
@@ -129,7 +289,7 @@ function handleCreateChannel(ctx: HandlerContext) {
     name: string,
     participants?: string[]
   ): Promise<{ success: boolean; channelId?: string; channel?: unknown; error?: string }> => {
-    const { crdtManager, broadcastToAll } = ctx;
+    const { broadcastToAll } = ctx;
     const chatChannelRepo = getChatChannelRepo(ctx);
 
     if (!sdId || sdId.trim().length === 0) {
@@ -142,13 +302,12 @@ function handleCreateChannel(ctx: HandlerContext) {
     try {
       const channelId = generateBase32Id();
 
-      await crdtManager.loadChannel(channelId, sdId);
-      try {
-        const channelDoc = crdtManager.getChannelDoc(channelId);
-        if (!channelDoc) {
-          return { success: false, error: 'Failed to load channel document' };
-        }
-
+      // CRDT before SQL (ADR/integration/ipc-protocol.md "CLI Mutation
+      // Tenet"): the CRDT doc is mutated and durably unloaded (which awaits
+      // its disk flush) before the SQL cache row is written or anything is
+      // broadcast, so a crash in between never leaves SQL ahead of the CRDT
+      // source of truth.
+      const metadata = await withChannelDoc(ctx, channelId, sdId, (channelDoc) => {
         channelDoc.initialize({
           id: channelId,
           sdId,
@@ -157,34 +316,22 @@ function handleCreateChannel(ctx: HandlerContext) {
           deleted: false,
         });
 
-        const metadata = channelDoc.getMetadata();
-        if (!metadata) {
-          return { success: false, error: 'Failed to initialize channel document' };
+        const m = channelDoc.getMetadata();
+        if (!m) {
+          throw new Error('Failed to initialize channel document');
         }
+        return m;
+      });
 
-        await chatChannelRepo.upsertChannel({
-          id: metadata.id,
-          sdId: metadata.sdId,
-          name: metadata.name,
-          participantsJson: JSON.stringify(metadata.participants),
-          pinnedLinkId: metadata.pinnedLinkId,
-          description: metadata.description,
-          deleted: metadata.deleted,
-          purged: metadata.purged,
-          created: metadata.created,
-          modified: metadata.modified,
-        });
+      await persistChannelMetadata(chatChannelRepo, metadata);
 
-        broadcastToAll('channel.created', { channelId, sdId });
+      broadcastToAll('channel.created', { channelId, sdId });
 
-        return {
-          success: true,
-          channelId,
-          channel: toChannelResponse(metadata),
-        };
-      } finally {
-        await crdtManager.unloadChannel(channelId);
-      }
+      return {
+        success: true,
+        channelId,
+        channel: toChannelResponse(metadata),
+      };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -230,14 +377,19 @@ function handleGetChannelReadState(ctx: HandlerContext) {
 function handleMarkChannelRead(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, channelId: EntityId): Promise<void> => {
     const db = ctx.database as SqliteDatabase;
-    const messages = await db.getChatChannelRepository().getMessagesForChannel(channelId);
-    if (messages.length === 0) return;
-    const latest = messages.reduce((a, b) => (b.created > a.created ? b : a));
+    const chatChannelRepo = db.getChatChannelRepository();
+    const [latest, channel] = await Promise.all([
+      chatChannelRepo.getLatestMessageForChannel(channelId),
+      chatChannelRepo.getChannel(channelId),
+    ]);
+    if (!latest || !channel) return;
     await db.getChatChannelReadStateRepository().markRead(channelId, latest.created, latest.id);
     // Local-only (not cross-device - see the table's schema comment), but
     // other windows of this same running app also show this channel's
-    // unread dot and must drop it too.
-    ctx.broadcastToAll('chatChannel:readStateChanged', channelId);
+    // unread dot and must drop it too. sdId included so renderer-side
+    // listeners can filter to their own SD (gh#131 code review Finding -
+    // Performance: unscoped live-update listeners).
+    ctx.broadcastToAll('chatChannel:readStateChanged', channelId, channel.sdId);
   };
 }
 
@@ -285,14 +437,20 @@ function handleGetThreads(ctx: HandlerContext) {
 function handleMarkThreadRead(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, messageId: EntityId): Promise<void> => {
     const db = ctx.database as SqliteDatabase;
-    const replies = await db.getChatChannelRepository().getRepliesForMessage(messageId);
+    const chatChannelRepo = db.getChatChannelRepository();
+    const replies = await chatChannelRepo.getRepliesForMessage(messageId);
     if (replies.length === 0) return;
     const latest = replies.reduce((a, b) => (b.created > a.created ? b : a));
     await db.getChatThreadReadStateRepository().markRead(messageId, latest.created, latest.id);
     // Local-only (not cross-device - see the table's schema comment), but
     // other windows of this same running app also show this thread's
-    // unread dot in the Threads list and must drop it too.
-    ctx.broadcastToAll('chatChannel:threadReadStateChanged', messageId);
+    // unread dot in the Threads list and must drop it too. sdId included
+    // (looked up via the root message's channel) so renderer-side listeners
+    // can filter to their own SD (gh#131 code review Finding - Performance:
+    // unscoped live-update listeners).
+    const rootMessage = await chatChannelRepo.getMessage(messageId);
+    const channel = rootMessage ? await chatChannelRepo.getChannel(rootMessage.channelId) : null;
+    ctx.broadcastToAll('chatChannel:threadReadStateChanged', messageId, channel?.sdId ?? null);
   };
 }
 
@@ -320,18 +478,15 @@ function handleGetMessages(ctx: HandlerContext) {
     }
     const limit = options?.limit ?? DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT;
 
-    const allMessages = await chatChannelRepo.getMessagesForChannel(channelId);
-    const sorted = [...allMessages].sort(
-      (a, b) => a.created - b.created || a.id.localeCompare(b.id)
-    );
-    const cursor = sinceCursor;
-    const filtered = cursor
-      ? sorted.filter(
-          (m) => m.created > cursor.created || (m.created === cursor.created && m.id > cursor.id)
-        )
-      : sorted;
-    const page = filtered.slice(0, limit);
-    const hasMore = filtered.length > limit;
+    // Fetch one extra row to learn hasMore without a second COUNT query, with
+    // the cursor filter and LIMIT pushed into SQL (gh#131 code review
+    // Finding #8) rather than fetching the whole channel history per call.
+    const fetched = await chatChannelRepo.getMessagesForChannel(channelId, {
+      after: sinceCursor ?? undefined,
+      limit: limit + 1,
+    });
+    const hasMore = fetched.length > limit;
+    const page = hasMore ? fetched.slice(0, limit) : fetched;
     const lastInPage = page[page.length - 1];
     const nextCursor = hasMore && lastInPage ? encodeChannelMessageCursor(lastInPage) : null;
 
@@ -369,6 +524,13 @@ function handlePostMessage(ctx: HandlerContext) {
     if (!input.content || input.content.trim().length === 0) {
       return { success: false, error: 'Message content is required' };
     }
+    // Trust ctx.profileId for authorId, not the caller-supplied value (gh#131
+    // code review Finding #6): a renderer bug or compromise could otherwise
+    // forge messages under another profile's identity, and since channel
+    // docs are CRDTs that sync to every peer, a forged author would be
+    // permanently replicated - matching the CLI-server route's existing
+    // correct pattern of using ctx.profileId here.
+    const authorId = ctx.profileId;
     const parsedContent = parseChatMessageInput(input.content, input.format);
     if (!parsedContent.ok) {
       return { success: false, error: parsedContent.error };
@@ -392,65 +554,59 @@ function handlePostMessage(ctx: HandlerContext) {
         scannedLinks
       );
 
-      await crdtManager.loadChannel(channelId, channel.sdId);
-      try {
-        const channelDoc = crdtManager.getChannelDoc(channelId);
-        if (!channelDoc) {
-          return { success: false, error: 'Failed to load channel document' };
-        }
-
-        const now = Date.now();
-        const messageId = channelDoc.addMessage({
-          channelId,
-          authorId: input.authorId,
-          authorName: input.authorName,
-          authorHandle: input.authorHandle,
-          content: '',
-          contentJson: parsedContent.contentJson,
-          created: now,
-          modified: now,
-          embeddedLinks,
-        });
-
-        const createdMessage = channelDoc.getMessage(messageId);
-        if (createdMessage) {
-          await chatChannelRepo.upsertMessage({
-            id: createdMessage.id,
-            channelId: createdMessage.channelId,
-            authorId: createdMessage.authorId,
-            authorName: createdMessage.authorName,
-            authorHandle: createdMessage.authorHandle,
-            content: createdMessage.content,
-            contentJson: createdMessage.contentJson ?? null,
-            created: createdMessage.created,
-            modified: createdMessage.modified,
-            editedAt: createdMessage.editedAt ?? null,
-            deleted: createdMessage.deleted,
-            deletedAt: createdMessage.deletedAt ?? null,
-            embeddedLinksJson: JSON.stringify(createdMessage.embeddedLinks),
+      // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
+      // disk-flush await) must complete before the SQL cache write/broadcast.
+      const { messageId, createdMessage } = await withChannelDoc(
+        ctx,
+        channelId,
+        channel.sdId,
+        (channelDoc) => {
+          const now = Date.now();
+          const newMessageId = channelDoc.addMessage({
+            channelId,
+            authorId,
+            authorName: input.authorName,
+            authorHandle: input.authorHandle,
+            content: '',
+            contentJson: parsedContent.contentJson,
+            created: now,
+            modified: now,
+            embeddedLinks,
           });
-          if (createdMessage.embeddedLinks.length > 0) {
-            // The composing instance already has full local data for anything
-            // it just linked - never gate "Catching up" on the sender's own
-            // message (gh#131). Receiver-side gating still applies normally
-            // the first time each *other* instance resolves this message,
-            // since their delivery cache has no entry for it yet.
-            await db.getChatMessageDeliveryCacheRepository().markDelivered(messageId, now);
-          }
+
+          return { messageId: newMessageId, createdMessage: channelDoc.getMessage(newMessageId) };
         }
-
-        ctx.broadcastToAll('chatChannel:messageAdded', channelId, messageId);
-
-        return {
-          success: true,
-          messageId,
-          message: createdMessage
-            ? await toMessageResponse(createdMessage, db, channel.sdId, [], [])
-            : null,
-        };
-      } finally {
-        await crdtManager.unloadChannel(channelId);
+      );
+      if (!messageId) {
+        return { success: false, error: 'Failed to add message' };
       }
+
+      if (createdMessage) {
+        await persistMessageToCache(chatChannelRepo, createdMessage);
+        if (createdMessage.embeddedLinks.length > 0) {
+          // The composing instance already has full local data for anything
+          // it just linked - never gate "Catching up" on the sender's own
+          // message (gh#131). Receiver-side gating still applies normally
+          // the first time each *other* instance resolves this message,
+          // since their delivery cache has no entry for it yet.
+          await db
+            .getChatMessageDeliveryCacheRepository()
+            .markDelivered(messageId, createdMessage.created);
+        }
+      }
+
+      // sdId included so renderer-side listeners can filter to their own SD
+      // instead of reloading on every message posted anywhere (gh#131 code
+      // review Finding - Performance: unscoped live-update listeners).
+      ctx.broadcastToAll('chatChannel:messageAdded', channelId, messageId, channel.sdId);
+
+      return {
+        success: true,
+        messageId,
+        message: createdMessage
+          ? await toMessageResponse(createdMessage, db, channel.sdId, [], [])
+          : null,
+      };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -464,12 +620,14 @@ function handleAddReply(ctx: HandlerContext) {
     messageId: EntityId,
     input: ChatAuthorInput & { content: string; format?: string }
   ): Promise<{ success: boolean; replyId?: string; reply?: unknown; error?: string }> => {
-    const { crdtManager } = ctx;
     const chatChannelRepo = getChatChannelRepo(ctx);
 
     if (!input.content || input.content.trim().length === 0) {
       return { success: false, error: 'Reply content is required' };
     }
+    // Trust ctx.profileId for authorId, not the caller-supplied value (gh#131
+    // code review Finding #6) - see handlePostMessage's identical comment.
+    const authorId = ctx.profileId;
     const parsedContent = parseChatMessageInput(input.content, input.format);
     if (!parsedContent.ok) {
       return { success: false, error: parsedContent.error };
@@ -486,46 +644,55 @@ function handleAddReply(ctx: HandlerContext) {
         return { success: false, error: 'Message not found' };
       }
 
-      await crdtManager.loadChannel(channelId, channel.sdId);
-      try {
-        const channelDoc = crdtManager.getChannelDoc(channelId);
-        if (!channelDoc) {
-          return { success: false, error: 'Failed to load channel document' };
-        }
-
-        const now = Date.now();
-        const replyId = channelDoc.addReply(messageId, {
-          messageId,
-          authorId: input.authorId,
-          authorName: input.authorName,
-          authorHandle: input.authorHandle,
-          content: '',
-          contentJson: parsedContent.contentJson,
-          created: now,
-          modified: now,
-        });
-
-        const createdReply = channelDoc.getReplies(messageId).find((r) => r.id === replyId);
-        if (createdReply) {
-          await chatChannelRepo.upsertReply({
-            id: createdReply.id,
-            messageId: createdReply.messageId,
-            authorId: createdReply.authorId,
-            authorName: createdReply.authorName,
-            authorHandle: createdReply.authorHandle,
-            content: createdReply.content,
-            contentJson: createdReply.contentJson ?? null,
-            created: createdReply.created,
-            modified: createdReply.modified,
+      // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
+      // disk-flush await) must complete before the SQL cache write/broadcast.
+      const { replyId, createdReply } = await withChannelDoc(
+        ctx,
+        channelId,
+        channel.sdId,
+        (channelDoc) => {
+          const now = Date.now();
+          const newReplyId = channelDoc.addReply(messageId, {
+            messageId,
+            authorId,
+            authorName: input.authorName,
+            authorHandle: input.authorHandle,
+            content: '',
+            contentJson: parsedContent.contentJson,
+            created: now,
+            modified: now,
           });
+
+          return {
+            replyId: newReplyId,
+            createdReply: channelDoc.getReplies(messageId).find((r) => r.id === newReplyId),
+          };
         }
-
-        ctx.broadcastToAll('chatChannel:replyAdded', channelId, messageId, replyId);
-
-        return { success: true, replyId, reply: createdReply ?? null };
-      } finally {
-        await crdtManager.unloadChannel(channelId);
+      );
+      if (!replyId) {
+        return { success: false, error: 'Failed to add reply' };
       }
+
+      if (createdReply) {
+        await chatChannelRepo.upsertReply({
+          id: createdReply.id,
+          messageId: createdReply.messageId,
+          authorId: createdReply.authorId,
+          authorName: createdReply.authorName,
+          authorHandle: createdReply.authorHandle,
+          content: createdReply.content,
+          contentJson: createdReply.contentJson ?? null,
+          created: createdReply.created,
+          modified: createdReply.modified,
+        });
+      }
+
+      // sdId included so renderer-side listeners can filter to their own SD
+      // (gh#131 code review Finding - Performance: unscoped live-update
+      // listeners).
+      ctx.broadcastToAll('chatChannel:replyAdded', channelId, messageId, replyId, channel.sdId);
+
+      return { success: true, replyId, reply: createdReply ?? null };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -539,12 +706,14 @@ function handleAddReaction(ctx: HandlerContext) {
     messageId: EntityId,
     input: { emoji: string; authorId: string; authorName: string }
   ): Promise<{ success: boolean; reactionId?: string; reaction?: unknown; error?: string }> => {
-    const { crdtManager } = ctx;
     const chatChannelRepo = getChatChannelRepo(ctx);
 
     if (!input.emoji || input.emoji.trim().length === 0) {
       return { success: false, error: 'emoji is required' };
     }
+    // Trust ctx.profileId for authorId, not the caller-supplied value (gh#131
+    // code review Finding #6) - see handlePostMessage's identical comment.
+    const authorId = ctx.profileId;
 
     try {
       const channel = await chatChannelRepo.getChannel(channelId);
@@ -557,45 +726,116 @@ function handleAddReaction(ctx: HandlerContext) {
         return { success: false, error: 'Message not found' };
       }
 
-      await crdtManager.loadChannel(channelId, channel.sdId);
-      try {
-        const channelDoc = crdtManager.getChannelDoc(channelId);
-        if (!channelDoc) {
-          return { success: false, error: 'Failed to load channel document' };
-        }
-
-        const reactionId = channelDoc.addReaction(messageId, {
-          targetType: 'message',
-          targetId: messageId,
-          emoji: input.emoji,
-          authorId: input.authorId,
-          authorName: input.authorName,
-          created: Date.now(),
-        });
-
-        const createdReaction = channelDoc.getReactions(messageId).find((r) => r.id === reactionId);
-        if (createdReaction) {
-          await chatChannelRepo.upsertReaction({
-            id: createdReaction.id,
-            targetType: createdReaction.targetType,
-            targetId: createdReaction.targetId,
-            emoji: createdReaction.emoji,
-            authorId: createdReaction.authorId,
-            authorName: createdReaction.authorName,
-            created: createdReaction.created,
+      // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
+      // disk-flush await) must complete before the SQL cache write/broadcast.
+      const { reactionId, createdReaction } = await withChannelDoc(
+        ctx,
+        channelId,
+        channel.sdId,
+        (channelDoc) => {
+          const newReactionId = channelDoc.addReaction(messageId, {
+            targetType: 'message',
+            targetId: messageId,
+            emoji: input.emoji,
+            authorId,
+            authorName: input.authorName,
+            created: Date.now(),
           });
+
+          return {
+            reactionId: newReactionId,
+            createdReaction: channelDoc.getReactions(messageId).find((r) => r.id === newReactionId),
+          };
         }
-
-        ctx.broadcastToAll('chatChannel:reactionAdded', channelId, messageId, reactionId);
-
-        return { success: true, reactionId, reaction: createdReaction ?? null };
-      } finally {
-        await crdtManager.unloadChannel(channelId);
+      );
+      if (!reactionId) {
+        return { success: false, error: 'Failed to add reaction' };
       }
+
+      if (createdReaction) {
+        await chatChannelRepo.upsertReaction({
+          id: createdReaction.id,
+          targetType: createdReaction.targetType,
+          targetId: createdReaction.targetId,
+          emoji: createdReaction.emoji,
+          authorId: createdReaction.authorId,
+          authorName: createdReaction.authorName,
+          created: createdReaction.created,
+        });
+      }
+
+      ctx.broadcastToAll('chatChannel:reactionAdded', channelId, messageId, reactionId);
+
+      return { success: true, reactionId, reaction: createdReaction ?? null };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   };
+}
+
+/**
+ * Shared skeleton for the edit/delete message IPC handlers: channel lookup,
+ * message lookup + ownership check, CRDT load/mutate/unload, SQL-cache
+ * persist, replies/reactions fetch, broadcast, and response shaping. Edit
+ * and delete previously duplicated this entire skeleton, differing only in
+ * the mutate call, the broadcast event name, and the action word in the
+ * authorization-denied error message (gh#131 code review Finding #10).
+ */
+async function mutateOwnMessage(
+  ctx: HandlerContext,
+  channelId: EntityId,
+  messageId: EntityId,
+  action: 'edit' | 'delete',
+  eventName: 'chatChannel:messageEdited' | 'chatChannel:messageDeleted',
+  mutate: (channelDoc: ChannelDoc) => void
+): Promise<{ success: boolean; message?: unknown; error?: string }> {
+  const { database } = ctx;
+  const db = database as SqliteDatabase;
+  const chatChannelRepo = getChatChannelRepo(ctx);
+
+  try {
+    const channel = await chatChannelRepo.getChannel(channelId);
+    if (!channel) {
+      return { success: false, error: 'Channel not found' };
+    }
+
+    const existingMessage = await chatChannelRepo.getMessage(messageId);
+    if (!existingMessage || existingMessage.channelId !== channelId) {
+      return { success: false, error: 'Message not found' };
+    }
+    // Ownership check (gh#131 code review Finding #7): only the author may
+    // edit/delete their own message - the UI otherwise shows the action
+    // unconditionally and a forged/incorrect client could mutate someone
+    // else's message.
+    if (existingMessage.authorId !== ctx.profileId) {
+      return { success: false, error: `Not authorized to ${action} this message` };
+    }
+
+    // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
+    // disk-flush await) must complete before the SQL cache write/broadcast.
+    const updatedMessage = await withChannelDoc(ctx, channelId, channel.sdId, (channelDoc) => {
+      mutate(channelDoc);
+      return channelDoc.getMessage(messageId);
+    });
+
+    if (updatedMessage) {
+      await persistMessageToCache(chatChannelRepo, updatedMessage);
+    }
+
+    const replies = await chatChannelRepo.getRepliesForMessage(messageId);
+    const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
+
+    ctx.broadcastToAll(eventName, channelId, messageId);
+
+    return {
+      success: true,
+      message: updatedMessage
+        ? await toMessageResponse(updatedMessage, db, channel.sdId, replies, reactions)
+        : null,
+    };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 function handleEditMessage(ctx: HandlerContext) {
@@ -605,10 +845,6 @@ function handleEditMessage(ctx: HandlerContext) {
     messageId: EntityId,
     input: { content: string; format?: string }
   ): Promise<{ success: boolean; message?: unknown; error?: string }> => {
-    const { database, crdtManager } = ctx;
-    const db = database as SqliteDatabase;
-    const chatChannelRepo = getChatChannelRepo(ctx);
-
     if (!input.content || input.content.trim().length === 0) {
       return { success: false, error: 'Message content is required' };
     }
@@ -617,65 +853,19 @@ function handleEditMessage(ctx: HandlerContext) {
       return { success: false, error: parsedContent.error };
     }
 
-    try {
-      const channel = await chatChannelRepo.getChannel(channelId);
-      if (!channel) {
-        return { success: false, error: 'Channel not found' };
-      }
-
-      const existingMessage = await chatChannelRepo.getMessage(messageId);
-      if (!existingMessage || existingMessage.channelId !== channelId) {
-        return { success: false, error: 'Message not found' };
-      }
-
-      await crdtManager.loadChannel(channelId, channel.sdId);
-      try {
-        const channelDoc = crdtManager.getChannelDoc(channelId);
-        if (!channelDoc) {
-          return { success: false, error: 'Failed to load channel document' };
-        }
-
+    return mutateOwnMessage(
+      ctx,
+      channelId,
+      messageId,
+      'edit',
+      'chatChannel:messageEdited',
+      (channelDoc) => {
         channelDoc.editMessage(messageId, {
           content: '',
           contentJson: parsedContent.contentJson,
         });
-
-        const updatedMessage = channelDoc.getMessage(messageId);
-        if (updatedMessage) {
-          await chatChannelRepo.upsertMessage({
-            id: updatedMessage.id,
-            channelId: updatedMessage.channelId,
-            authorId: updatedMessage.authorId,
-            authorName: updatedMessage.authorName,
-            authorHandle: updatedMessage.authorHandle,
-            content: updatedMessage.content,
-            contentJson: updatedMessage.contentJson ?? null,
-            created: updatedMessage.created,
-            modified: updatedMessage.modified,
-            editedAt: updatedMessage.editedAt ?? null,
-            deleted: updatedMessage.deleted,
-            deletedAt: updatedMessage.deletedAt ?? null,
-            embeddedLinksJson: JSON.stringify(updatedMessage.embeddedLinks),
-          });
-        }
-
-        const replies = await chatChannelRepo.getRepliesForMessage(messageId);
-        const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
-
-        ctx.broadcastToAll('chatChannel:messageEdited', channelId, messageId);
-
-        return {
-          success: true,
-          message: updatedMessage
-            ? await toMessageResponse(updatedMessage, db, channel.sdId, replies, reactions)
-            : null,
-        };
-      } finally {
-        await crdtManager.unloadChannel(channelId);
       }
-    } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
-    }
+    );
   };
 }
 
@@ -685,66 +875,16 @@ function handleDeleteMessage(ctx: HandlerContext) {
     channelId: EntityId,
     messageId: EntityId
   ): Promise<{ success: boolean; message?: unknown; error?: string }> => {
-    const { database, crdtManager } = ctx;
-    const db = database as SqliteDatabase;
-    const chatChannelRepo = getChatChannelRepo(ctx);
-
-    try {
-      const channel = await chatChannelRepo.getChannel(channelId);
-      if (!channel) {
-        return { success: false, error: 'Channel not found' };
-      }
-
-      const existingMessage = await chatChannelRepo.getMessage(messageId);
-      if (!existingMessage || existingMessage.channelId !== channelId) {
-        return { success: false, error: 'Message not found' };
-      }
-
-      await crdtManager.loadChannel(channelId, channel.sdId);
-      try {
-        const channelDoc = crdtManager.getChannelDoc(channelId);
-        if (!channelDoc) {
-          return { success: false, error: 'Failed to load channel document' };
-        }
-
+    return mutateOwnMessage(
+      ctx,
+      channelId,
+      messageId,
+      'delete',
+      'chatChannel:messageDeleted',
+      (channelDoc) => {
         channelDoc.deleteMessage(messageId);
-
-        const updatedMessage = channelDoc.getMessage(messageId);
-        if (updatedMessage) {
-          await chatChannelRepo.upsertMessage({
-            id: updatedMessage.id,
-            channelId: updatedMessage.channelId,
-            authorId: updatedMessage.authorId,
-            authorName: updatedMessage.authorName,
-            authorHandle: updatedMessage.authorHandle,
-            content: updatedMessage.content,
-            contentJson: updatedMessage.contentJson ?? null,
-            created: updatedMessage.created,
-            modified: updatedMessage.modified,
-            editedAt: updatedMessage.editedAt ?? null,
-            deleted: updatedMessage.deleted,
-            deletedAt: updatedMessage.deletedAt ?? null,
-            embeddedLinksJson: JSON.stringify(updatedMessage.embeddedLinks),
-          });
-        }
-
-        const replies = await chatChannelRepo.getRepliesForMessage(messageId);
-        const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
-
-        ctx.broadcastToAll('chatChannel:messageDeleted', channelId, messageId);
-
-        return {
-          success: true,
-          message: updatedMessage
-            ? await toMessageResponse(updatedMessage, db, channel.sdId, replies, reactions)
-            : null,
-        };
-      } finally {
-        await crdtManager.unloadChannel(channelId);
       }
-    } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
-    }
+    );
   };
 }
 
@@ -766,32 +906,36 @@ function handleRefreshPendingLink(ctx: HandlerContext) {
     const db = database as SqliteDatabase;
     const chatChannelRepo = getChatChannelRepo(ctx);
 
-    const channel = await chatChannelRepo.getChannel(channelId);
-    if (!channel) {
-      return { success: false, error: 'Channel not found' };
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        return { success: false, error: 'Message not found' };
+      }
+
+      await refreshPendingLinkSyncState(crdtManager, link, channel.sdId);
+
+      const embeddedLinks: EmbeddedLink[] = existingMessage.embeddedLinksJson
+        ? JSON.parse(existingMessage.embeddedLinksJson)
+        : [];
+      const replies = await chatChannelRepo.getRepliesForMessage(messageId);
+      const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
+      const message = await toMessageResponse(
+        { ...existingMessage, embeddedLinks },
+        db,
+        channel.sdId,
+        replies,
+        reactions
+      );
+
+      return { success: true, message };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
-
-    const existingMessage = await chatChannelRepo.getMessage(messageId);
-    if (!existingMessage || existingMessage.channelId !== channelId) {
-      return { success: false, error: 'Message not found' };
-    }
-
-    await refreshPendingLinkSyncState(crdtManager, link, channel.sdId);
-
-    const embeddedLinks: EmbeddedLink[] = existingMessage.embeddedLinksJson
-      ? JSON.parse(existingMessage.embeddedLinksJson)
-      : [];
-    const replies = await chatChannelRepo.getRepliesForMessage(messageId);
-    const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
-    const message = await toMessageResponse(
-      { ...existingMessage, embeddedLinks },
-      db,
-      channel.sdId,
-      replies,
-      reactions
-    );
-
-    return { success: true, message };
   };
 }
 
@@ -804,7 +948,7 @@ function handleUpdateChannel(ctx: HandlerContext) {
     channelId: EntityId,
     updates: { name?: string; description?: string | null }
   ): Promise<{ success: boolean; channel?: unknown; error?: string }> => {
-    const { crdtManager, broadcastToAll } = ctx;
+    const { broadcastToAll } = ctx;
     const chatChannelRepo = getChatChannelRepo(ctx);
 
     try {
@@ -813,41 +957,25 @@ function handleUpdateChannel(ctx: HandlerContext) {
         return { success: false, error: 'Channel not found' };
       }
 
-      await crdtManager.loadChannel(channelId, channel.sdId);
-      try {
-        const channelDoc = crdtManager.getChannelDoc(channelId);
-        if (!channelDoc) {
-          return { success: false, error: 'Failed to load channel document' };
-        }
-
+      // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
+      // disk-flush await) must complete before the SQL cache write/broadcast.
+      const metadata = await withChannelDoc(ctx, channelId, channel.sdId, (channelDoc) => {
         channelDoc.updateMetadata(updates);
-        const metadata = channelDoc.getMetadata();
-        if (!metadata) {
-          return { success: false, error: 'Failed to read channel document' };
+        const m = channelDoc.getMetadata();
+        if (!m) {
+          throw new Error('Failed to read channel document');
         }
+        return m;
+      });
 
-        await chatChannelRepo.upsertChannel({
-          id: metadata.id,
-          sdId: metadata.sdId,
-          name: metadata.name,
-          participantsJson: JSON.stringify(metadata.participants),
-          pinnedLinkId: metadata.pinnedLinkId,
-          description: metadata.description,
-          deleted: metadata.deleted,
-          purged: metadata.purged,
-          created: metadata.created,
-          modified: metadata.modified,
-        });
+      await persistChannelMetadata(chatChannelRepo, metadata);
 
-        broadcastToAll('channel.updated', { channelId, sdId: channel.sdId });
+      broadcastToAll('channel.updated', { channelId, sdId: channel.sdId });
 
-        return {
-          success: true,
-          channel: toChannelResponse(metadata),
-        };
-      } finally {
-        await crdtManager.unloadChannel(channelId);
-      }
+      return {
+        success: true,
+        channel: toChannelResponse(metadata),
+      };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -856,60 +984,26 @@ function handleUpdateChannel(ctx: HandlerContext) {
 
 /**
  * Soft-delete an active channel (renderer-triggered equivalent of the CLI's
- * DELETE /cli/channels/:channelId route — same deleteChannel()/upsert/
- * broadcast sequence, duplicated rather than shared since the two layers
- * already diverge this way elsewhere in this module, see the header comment).
+ * DELETE /cli/channels/:channelId route). Shares its mutation/persist/
+ * broadcast sequence with the CLI route via softDeleteChannel (gh#131 code
+ * review Finding #10); only the response shape (and the re-fetch-from-cache
+ * that feeds it) stays IPC-specific.
  */
 function handleDeleteChannel(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     channelId: EntityId
   ): Promise<{ success: boolean; channel?: unknown; error?: string }> => {
-    const { crdtManager, broadcastToAll } = ctx;
     const chatChannelRepo = getChatChannelRepo(ctx);
 
     try {
-      const channel = await chatChannelRepo.getChannel(channelId);
-      if (!channel) {
-        return { success: false, error: 'Channel not found' };
-      }
+      await softDeleteChannel(ctx, channelId);
 
-      await crdtManager.loadChannel(channelId, channel.sdId);
-      try {
-        const channelDoc = crdtManager.getChannelDoc(channelId);
-        if (!channelDoc) {
-          return { success: false, error: 'Failed to load channel document' };
-        }
-
-        channelDoc.deleteChannel();
-        const metadata = channelDoc.getMetadata();
-        if (!metadata) {
-          return { success: false, error: 'Failed to read channel document' };
-        }
-
-        await chatChannelRepo.upsertChannel({
-          id: metadata.id,
-          sdId: metadata.sdId,
-          name: metadata.name,
-          participantsJson: JSON.stringify(metadata.participants),
-          pinnedLinkId: metadata.pinnedLinkId,
-          description: metadata.description,
-          deleted: metadata.deleted,
-          purged: metadata.purged,
-          created: metadata.created,
-          modified: metadata.modified,
-        });
-
-        broadcastToAll('channel.deleted', { channelId, sdId: channel.sdId });
-
-        const updatedChannel = await chatChannelRepo.getChannel(channelId);
-        return {
-          success: true,
-          channel: updatedChannel ? channelCacheToResponse(updatedChannel) : undefined,
-        };
-      } finally {
-        await crdtManager.unloadChannel(channelId);
-      }
+      const updatedChannel = await chatChannelRepo.getChannel(channelId);
+      return {
+        success: true,
+        channel: updatedChannel ? channelCacheToResponse(updatedChannel) : undefined,
+      };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -918,58 +1012,25 @@ function handleDeleteChannel(ctx: HandlerContext) {
 
 /**
  * Restore a soft-deleted channel (renderer-triggered equivalent of the CLI's
- * POST /cli/channels/:channelId/restore route).
+ * POST /cli/channels/:channelId/restore route). Shares its mutation/
+ * persist/broadcast sequence with the CLI route via restoreChannel (gh#131
+ * code review Finding #10).
  */
 function handleRestoreChannel(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     channelId: EntityId
   ): Promise<{ success: boolean; channel?: unknown; error?: string }> => {
-    const { crdtManager, broadcastToAll } = ctx;
     const chatChannelRepo = getChatChannelRepo(ctx);
 
     try {
-      const channel = await chatChannelRepo.getChannel(channelId);
-      if (!channel) {
-        return { success: false, error: 'Channel not found' };
-      }
+      await restoreChannel(ctx, channelId);
 
-      await crdtManager.loadChannel(channelId, channel.sdId);
-      try {
-        const channelDoc = crdtManager.getChannelDoc(channelId);
-        if (!channelDoc) {
-          return { success: false, error: 'Failed to load channel document' };
-        }
-
-        channelDoc.restoreChannel();
-        const metadata = channelDoc.getMetadata();
-        if (!metadata) {
-          return { success: false, error: 'Failed to read channel document' };
-        }
-
-        await chatChannelRepo.upsertChannel({
-          id: metadata.id,
-          sdId: metadata.sdId,
-          name: metadata.name,
-          participantsJson: JSON.stringify(metadata.participants),
-          pinnedLinkId: metadata.pinnedLinkId,
-          description: metadata.description,
-          deleted: metadata.deleted,
-          purged: metadata.purged,
-          created: metadata.created,
-          modified: metadata.modified,
-        });
-
-        broadcastToAll('channel.restored', { channelId, sdId: channel.sdId });
-
-        const updatedChannel = await chatChannelRepo.getChannel(channelId);
-        return {
-          success: true,
-          channel: updatedChannel ? channelCacheToResponse(updatedChannel) : undefined,
-        };
-      } finally {
-        await crdtManager.unloadChannel(channelId);
-      }
+      const updatedChannel = await chatChannelRepo.getChannel(channelId);
+      return {
+        success: true,
+        channel: updatedChannel ? channelCacheToResponse(updatedChannel) : undefined,
+      };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }

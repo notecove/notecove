@@ -20,7 +20,7 @@ import { FolderStorageManager, type FolderSyncStateDb } from './folder-storage-m
 import { ProjectsStorage, type ProjectsSyncStateDb } from './projects-storage.js';
 import { SmartFolderStorage, type SmartFolderSyncStateDb } from './smart-folder-storage.js';
 import { ReferenceStorageManager, type ReferenceSyncStateDb } from './reference-storage-manager.js';
-import { ChannelStorageManager } from './channel-storage-manager.js';
+import { ChannelStorageManager, type ChatChannelSyncStateDb } from './channel-storage-manager.js';
 import { LogSync } from './log-sync.js';
 import { SnapshotReader } from './snapshot-reader.js';
 import { SnapshotWriter, type SnapshotWriteOptions } from './snapshot-writer.js';
@@ -50,7 +50,8 @@ export interface AppendLogManagerDb
     FolderSyncStateDb,
     ProjectsSyncStateDb,
     SmartFolderSyncStateDb,
-    ReferenceSyncStateDb {}
+    ReferenceSyncStateDb,
+    ChatChannelSyncStateDb {}
 
 export class AppendLogManager {
   private readonly fs: FileSystemAdapter;
@@ -362,6 +363,7 @@ export class AppendLogManager {
     if (!manager) {
       manager = new ChannelStorageManager(
         this.fs,
+        this.db,
         this.profileId,
         this.instanceId,
         this.compressionOptions
@@ -643,8 +645,8 @@ export class AppendLogManager {
   /**
    * Save a periodic disk snapshot for a chat channel and clean up old snapshots
    * per the exponential-decay retention policy.
-   * Unlike saveNoteSnapshot/saveTaskSnapshot, this writes a real `.snapshot.zst`
-   * file rather than a DB row - chatChannel has no SQLite cache table yet.
+   * This is the cross-device (filesystem) snapshot tier - see saveChannelDbSnapshot
+   * for the local-only SQLite cache tier.
    * @param vectorClock Optional vector clock to use. If not provided, uses internal tracking.
    */
   async saveChannelSnapshot(
@@ -827,7 +829,24 @@ export class AppendLogManager {
     }
 
     // Full load from files (no cache exists)
-    return manager.loadReference(sdId, referenceId, paths);
+    const result = await manager.loadReference(sdId, referenceId, paths);
+
+    // Save DB snapshot so the next cold load hits the cache path instead of replaying logs again.
+    // Fire-and-forget: don't block the caller, failures are non-fatal (next load just repeats work).
+    const encodedState = Y.encodeStateAsUpdate(result.doc);
+    void manager
+      .saveDbSnapshot(sdId, referenceId, encodedState, result.vectorClock)
+      .then(() =>
+        console.log(`[AppendLogManager] Saved post-load DB snapshot for reference ${referenceId}`)
+      )
+      .catch((err: unknown) =>
+        console.error(
+          `[AppendLogManager] Failed to save post-load DB snapshot for reference ${referenceId}:`,
+          err
+        )
+      );
+
+    return result;
   }
 
   /**
@@ -873,15 +892,57 @@ export class AppendLogManager {
 
   /**
    * Load a channel from storage.
-   * Full load from log + snapshot files — no DB cache yet (chatChannel's
-   * sync-state cache table lands in a later task).
+   * First tries DB cache, then falls back to full load from files.
    * Uses sharded paths: {SD}/channels/{first}/{second}/{channelId}/
    */
   async loadChannel(sdId: string, channelId: string): Promise<LoadResult> {
     const manager = this.getChannelManager(sdId);
     const paths = this.getChannelPaths(sdId, channelId);
+    const key = `${sdId}:${channelId}`;
 
-    return manager.loadChannel(sdId, channelId, paths);
+    // Try cache first
+    const cached = await manager.loadChannelFromCache(sdId, channelId, paths);
+    if (cached) {
+      this.channelVectorClocks.set(key, cached.vectorClock);
+      return cached;
+    }
+
+    // Full load from files (no cache exists)
+    const result = await manager.loadChannel(sdId, channelId, paths);
+    this.channelVectorClocks.set(key, result.vectorClock);
+
+    // Save DB snapshot so the next cold load hits the cache path instead of replaying logs again.
+    // Fire-and-forget: don't block the caller, failures are non-fatal (next load just repeats work).
+    const encodedState = Y.encodeStateAsUpdate(result.doc);
+    void manager
+      .saveDbSnapshot(sdId, channelId, encodedState, result.vectorClock)
+      .then(() =>
+        console.log(`[AppendLogManager] Saved post-load DB snapshot for channel ${channelId}`)
+      )
+      .catch((err: unknown) =>
+        console.error(
+          `[AppendLogManager] Failed to save post-load DB snapshot for channel ${channelId}:`,
+          err
+        )
+      );
+
+    return result;
+  }
+
+  /**
+   * Save document state to the database cache (for fast loading).
+   * This is the local-only SQLite cache tier - see saveChannelSnapshot for the
+   * cross-device filesystem snapshot tier.
+   */
+  async saveChannelDbSnapshot(
+    sdId: string,
+    channelId: string,
+    encodedState: Uint8Array,
+    vectorClock: VectorClock
+  ): Promise<void> {
+    const manager = this.getChannelManager(sdId);
+    await manager.saveDbSnapshot(sdId, channelId, encodedState, vectorClock);
+    this.channelVectorClocks.set(`${sdId}:${channelId}`, vectorClock);
   }
 
   /**

@@ -60,6 +60,8 @@ const mockSyncDb: AppendLogManagerDb = {
   upsertSmartFolderSyncState: async () => {},
   getReferenceSyncState: async () => null,
   upsertReferenceSyncState: async () => {},
+  getChatChannelSyncState: async () => null,
+  upsertChatChannelSyncState: async () => {},
 };
 
 describe('Task history CLI server routes', () => {

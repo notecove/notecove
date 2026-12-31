@@ -44,10 +44,10 @@ Object.defineProperty(window, 'electronAPI', {
       getMessages: mockGetMessages,
       getReadState: mockGetReadState,
       markChannelRead: mockMarkChannelRead,
-      postMessage: jest.fn().mockResolvedValue(undefined),
-      addReply: jest.fn().mockResolvedValue(undefined),
-      editMessage: jest.fn().mockResolvedValue(undefined),
-      deleteMessage: jest.fn().mockResolvedValue(undefined),
+      postMessage: jest.fn().mockResolvedValue({ success: true }),
+      addReply: jest.fn().mockResolvedValue({ success: true }),
+      editMessage: jest.fn().mockResolvedValue({ success: true }),
+      deleteMessage: jest.fn().mockResolvedValue({ success: true }),
       refreshPendingLink: jest.fn().mockResolvedValue({ success: true }),
       onMessageAdded: mockOnMessageAdded,
       onReplyAdded: noop,
@@ -223,5 +223,87 @@ describe('useChatMessages', () => {
     });
     expect(mockGetReadState).not.toHaveBeenCalled();
     expect(mockMarkChannelRead).not.toHaveBeenCalled();
+  });
+
+  // Code review (gh#131, Finding #5): the IPC mutation handlers can resolve
+  // with { success: false, error } instead of rejecting (e.g. validation
+  // failure, not-found, ownership check) - the hook must treat that the same
+  // as a thrown error, not silently swallow it and reload as if nothing
+  // happened.
+  describe('mutation result checking (gh#131 code review Finding #5)', () => {
+    it('postMessage throws when the IPC handler reports success: false', async () => {
+      (window.electronAPI.chatChannel.postMessage as jest.Mock).mockResolvedValueOnce({
+        success: false,
+        error: 'Channel not found',
+      });
+      const { result } = renderHook(() => useChatMessages('channel-1'));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await expect(
+        act(async () => {
+          await result.current.postMessage('hello');
+        })
+      ).rejects.toThrow('Channel not found');
+    });
+
+    it('addReply throws when the IPC handler reports success: false', async () => {
+      (window.electronAPI.chatChannel.addReply as jest.Mock).mockResolvedValueOnce({
+        success: false,
+        error: 'Message not found',
+      });
+      const { result } = renderHook(() => useChatMessages('channel-1'));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await expect(
+        act(async () => {
+          await result.current.addReply('message-1', 'a reply');
+        })
+      ).rejects.toThrow('Message not found');
+    });
+
+    it('editMessage throws when the IPC handler reports success: false', async () => {
+      (window.electronAPI.chatChannel.editMessage as jest.Mock).mockResolvedValueOnce({
+        success: false,
+        error: 'Not authorized to edit this message',
+      });
+      const { result } = renderHook(() => useChatMessages('channel-1'));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await expect(
+        act(async () => {
+          await result.current.editMessage('message-1', 'edited');
+        })
+      ).rejects.toThrow('Not authorized to edit this message');
+    });
+
+    it('deleteMessage throws when the IPC handler reports success: false', async () => {
+      (window.electronAPI.chatChannel.deleteMessage as jest.Mock).mockResolvedValueOnce({
+        success: false,
+        error: 'Not authorized to delete this message',
+      });
+      const { result } = renderHook(() => useChatMessages('channel-1'));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await expect(
+        act(async () => {
+          await result.current.deleteMessage('message-1');
+        })
+      ).rejects.toThrow('Not authorized to delete this message');
+    });
+
+    it('refreshPendingLink throws when the IPC handler reports success: false', async () => {
+      (window.electronAPI.chatChannel.refreshPendingLink as jest.Mock).mockResolvedValueOnce({
+        success: false,
+        error: 'Link not found',
+      });
+      const { result } = renderHook(() => useChatMessages('channel-1'));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await expect(
+        act(async () => {
+          await result.current.refreshPendingLink('message-1', { itemType: 'note', itemId: 'n1' });
+        })
+      ).rejects.toThrow('Link not found');
+    });
   });
 });

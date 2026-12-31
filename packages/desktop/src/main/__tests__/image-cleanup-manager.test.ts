@@ -18,6 +18,7 @@ import {
   type Database,
   type NoteSyncStateDb,
   type TaskSyncStateDb,
+  type ChatChannelSyncStateDb,
 } from '@notecove/shared';
 import { createMockDatabaseAsReal } from './test-utils';
 import { NodeFileSystemAdapter } from '../storage/node-fs-adapter';
@@ -35,6 +36,11 @@ const dummyNoteSyncStateDb: NoteSyncStateDb = {
 const dummyTaskSyncStateDb: TaskSyncStateDb = {
   getTaskSyncState: async () => null,
   upsertTaskSyncState: async () => {},
+};
+
+const dummyChannelSyncStateDb: ChatChannelSyncStateDb = {
+  getChatChannelSyncState: async () => null,
+  upsertChatChannelSyncState: async () => {},
 };
 
 /** Writes a note's content to disk using the real sharded append-log storage format. */
@@ -112,7 +118,12 @@ async function writeChannelToSharded(
     logs: fsAdapter.joinPath(channelRoot, 'logs'),
     snapshots: fsAdapter.joinPath(channelRoot, 'snapshots'),
   };
-  const manager = new ChannelStorageManager(fsAdapter, 'test-profile', 'test-instance');
+  const manager = new ChannelStorageManager(
+    fsAdapter,
+    dummyChannelSyncStateDb,
+    'test-profile',
+    'test-instance'
+  );
   await manager.saveUpdate(sdId, channelId, paths, Y.encodeStateAsUpdate(channelDoc.doc));
 }
 

@@ -32,6 +32,8 @@ const mockDb: AppendLogManagerDb = {
   upsertSmartFolderSyncState: async () => {},
   getReferenceSyncState: async () => null,
   upsertReferenceSyncState: async () => {},
+  getChatChannelSyncState: async () => null,
+  upsertChatChannelSyncState: async () => {},
 };
 
 describe('Folder Endpoints Integration (Phase 9.3)', () => {

@@ -22,6 +22,8 @@ describe('channel delete command', () => {
     name: 'general',
     participants: ['alice'],
     pinnedLinkId: null,
+
+    description: null,
     deleted: true,
     created: 1000,
     modified: 2000,

@@ -38,6 +38,24 @@ export class ReferenceSyncStateRepository {
     };
   }
 
+  async getReferenceSyncStatesBySd(sdId: string): Promise<ReferenceSyncState[]> {
+    const rows = await this.adapter.all<{
+      reference_id: string;
+      sd_id: string;
+      vector_clock: string;
+      document_state: Buffer;
+      updated_at: number;
+    }>('SELECT * FROM reference_sync_state WHERE sd_id = ?', [sdId]);
+
+    return rows.map((row) => ({
+      referenceId: row.reference_id,
+      sdId: row.sd_id,
+      vectorClock: row.vector_clock,
+      documentState: new Uint8Array(row.document_state),
+      updatedAt: row.updated_at,
+    }));
+  }
+
   async deleteReferenceSyncState(referenceId: string, sdId: string): Promise<void> {
     await this.adapter.exec(
       'DELETE FROM reference_sync_state WHERE reference_id = ? AND sd_id = ?',

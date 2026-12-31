@@ -305,12 +305,57 @@ describe('ChatChannelRepository', () => {
       expect(result).toEqual(makeMessage());
     });
 
-    it('getMessagesForChannel orders by created ascending', async () => {
+    it('getMessagesForChannel orders by created, id ascending with no bound by default', async () => {
       await repo.getMessagesForChannel('channel-1');
 
-      expect(adapter.all).toHaveBeenCalledWith(expect.stringContaining('ORDER BY created ASC'), [
+      expect(adapter.all).toHaveBeenCalledWith(
+        expect.stringContaining('ORDER BY created ASC, id ASC'),
+        ['channel-1']
+      );
+      const [sql] = adapter.all.mock.calls[0] as [string];
+      expect(sql).not.toContain('LIMIT');
+    });
+
+    it('getMessagesForChannel pushes limit into SQL (gh#131 code review Finding #8)', async () => {
+      await repo.getMessagesForChannel('channel-1', { limit: 20 });
+
+      expect(adapter.all).toHaveBeenCalledWith(expect.stringContaining('LIMIT ?'), [
         'channel-1',
+        20,
       ]);
+    });
+
+    it('getMessagesForChannel pushes an after-cursor keyset filter into SQL (gh#131 code review Finding #8)', async () => {
+      await repo.getMessagesForChannel('channel-1', { after: { created: 5000, id: 'msg-5' } });
+
+      expect(adapter.all).toHaveBeenCalledWith(
+        expect.stringMatching(/created > \? OR \(created = \? AND id > \?\)/),
+        ['channel-1', 5000, 5000, 'msg-5']
+      );
+    });
+
+    it('getMessagesForChannel combines the after-cursor and limit into one query', async () => {
+      await repo.getMessagesForChannel('channel-1', {
+        after: { created: 5000, id: 'msg-5' },
+        limit: 20,
+      });
+
+      expect(adapter.all).toHaveBeenCalledWith(expect.stringContaining('LIMIT ?'), [
+        'channel-1',
+        5000,
+        5000,
+        'msg-5',
+        20,
+      ]);
+    });
+
+    it('getLatestMessageForChannel queries only the single most recent row (gh#131 code review Finding #8)', async () => {
+      await repo.getLatestMessageForChannel('channel-1');
+
+      expect(adapter.get).toHaveBeenCalledWith(
+        expect.stringContaining('ORDER BY created DESC, id DESC LIMIT 1'),
+        ['channel-1']
+      );
     });
 
     it('deleteMessage deletes by id', async () => {
@@ -423,6 +468,29 @@ describe('ChatChannelRepository', () => {
         ['message-1']
       );
     });
+
+    it('getAllRepliesForChannel joins through chat_messages to fetch every reply in one query (gh#131 code review Finding - Performance)', async () => {
+      adapter.all.mockResolvedValueOnce([
+        {
+          id: 'reply-1',
+          message_id: 'message-1',
+          author_id: 'user-2',
+          author_name: 'Bob',
+          author_handle: '@bob',
+          content: 'hi back',
+          content_json: null,
+          created: 1000,
+          modified: 1000,
+        },
+      ]);
+
+      const result = await repo.getAllRepliesForChannel('channel-1');
+
+      expect(adapter.all).toHaveBeenCalledWith(expect.stringContaining('JOIN chat_messages'), [
+        'channel-1',
+      ]);
+      expect(result).toEqual([makeReply()]);
+    });
   });
 
   describe('Reaction operations', () => {
@@ -463,6 +531,28 @@ describe('ChatChannelRepository', () => {
       expect(adapter.exec).toHaveBeenCalledWith('DELETE FROM chat_message_reactions WHERE id = ?', [
         'reaction-1',
       ]);
+    });
+
+    it("getAllReactionsForChannel fetches every reaction on the channel's messages and replies in one query (gh#131 code review Finding - Performance)", async () => {
+      adapter.all.mockResolvedValueOnce([
+        {
+          id: 'reaction-1',
+          target_type: 'message',
+          target_id: 'message-1',
+          emoji: '👍',
+          author_id: 'user-2',
+          author_name: 'Bob',
+          created: 1000,
+        },
+      ]);
+
+      const result = await repo.getAllReactionsForChannel('channel-1');
+
+      expect(adapter.all).toHaveBeenCalledWith(expect.stringContaining("target_type = 'message'"), [
+        'channel-1',
+        'channel-1',
+      ]);
+      expect(result).toEqual([makeReaction()]);
     });
 
     it('deleteReactionsForTarget deletes by target type and id', async () => {

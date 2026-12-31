@@ -80,6 +80,8 @@ export const ChatThreadsList: React.FC<ChatThreadsListProps> = ({
             {thread.unread && (
               <Box
                 data-testid={`chat-thread-unread-dot-${thread.message.id}`}
+                role="img"
+                aria-label="Unread messages"
                 sx={{
                   width: 8,
                   height: 8,

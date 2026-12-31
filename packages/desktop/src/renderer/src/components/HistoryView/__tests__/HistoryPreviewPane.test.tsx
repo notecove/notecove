@@ -77,6 +77,27 @@ describe('HistoryPreviewPane — timestamp formatting', () => {
   });
 });
 
+describe('HistoryPreviewPane — accessibility', () => {
+  it('gives the timeline scrubber an aria-label (gh#131 code review Finding - Accessibility)', async () => {
+    const state = makeEmptyYjsState();
+    mockGetFullStateAt.mockResolvedValue(state);
+    const session = makeSession();
+
+    render(
+      <HistoryPreviewPane
+        session={session}
+        noteId="test-note"
+        onRestore={jest.fn()}
+        onDuplicate={jest.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('slider', { name: 'History timeline position' })).toBeInTheDocument();
+    });
+  });
+});
+
 describe('HistoryPreviewPane — flash elimination', () => {
   it('does not show loading spinner during scrubber-driven content updates', async () => {
     const state = makeEmptyYjsState();

@@ -145,13 +145,16 @@ export function useChatMessages(channelId: string | null | undefined) {
     async (contentJson: string) => {
       if (!channelId || !userProfile || !contentJson) return;
       try {
-        await window.electronAPI.chatChannel.postMessage(channelId, {
+        const result = await window.electronAPI.chatChannel.postMessage(channelId, {
           authorId: userProfile.profileId,
           authorName: userProfile.username || 'Anonymous',
           authorHandle: userProfile.handle || '@anonymous',
           content: contentJson,
           format: 'prosemirror',
         });
+        if (!result.success) {
+          throw new Error(result.error ?? 'Failed to post message');
+        }
         void load();
       } catch (err) {
         console.error('[useChatMessages] Failed to post message:', err);
@@ -165,13 +168,16 @@ export function useChatMessages(channelId: string | null | undefined) {
     async (messageId: string, contentJson: string) => {
       if (!channelId || !userProfile || !contentJson) return;
       try {
-        await window.electronAPI.chatChannel.addReply(channelId, messageId, {
+        const result = await window.electronAPI.chatChannel.addReply(channelId, messageId, {
           authorId: userProfile.profileId,
           authorName: userProfile.username || 'Anonymous',
           authorHandle: userProfile.handle || '@anonymous',
           content: contentJson,
           format: 'prosemirror',
         });
+        if (!result.success) {
+          throw new Error(result.error ?? 'Failed to add reply');
+        }
         void load();
       } catch (err) {
         console.error('[useChatMessages] Failed to add reply:', err);
@@ -185,10 +191,13 @@ export function useChatMessages(channelId: string | null | undefined) {
     async (messageId: string, contentJson: string) => {
       if (!channelId || !contentJson) return;
       try {
-        await window.electronAPI.chatChannel.editMessage(channelId, messageId, {
+        const result = await window.electronAPI.chatChannel.editMessage(channelId, messageId, {
           content: contentJson,
           format: 'prosemirror',
         });
+        if (!result.success) {
+          throw new Error(result.error ?? 'Failed to edit message');
+        }
         void load();
       } catch (err) {
         console.error('[useChatMessages] Failed to edit message:', err);
@@ -202,7 +211,10 @@ export function useChatMessages(channelId: string | null | undefined) {
     async (messageId: string) => {
       if (!channelId) return;
       try {
-        await window.electronAPI.chatChannel.deleteMessage(channelId, messageId);
+        const result = await window.electronAPI.chatChannel.deleteMessage(channelId, messageId);
+        if (!result.success) {
+          throw new Error(result.error ?? 'Failed to delete message');
+        }
         void load();
       } catch (err) {
         console.error('[useChatMessages] Failed to delete message:', err);
@@ -216,7 +228,14 @@ export function useChatMessages(channelId: string | null | undefined) {
     async (messageId: string, link: Pick<ChatMessagePendingLink, 'itemType' | 'itemId'>) => {
       if (!channelId) return;
       try {
-        await window.electronAPI.chatChannel.refreshPendingLink(channelId, messageId, link);
+        const result = await window.electronAPI.chatChannel.refreshPendingLink(
+          channelId,
+          messageId,
+          link
+        );
+        if (!result.success) {
+          throw new Error(result.error ?? 'Failed to refresh pending link');
+        }
         void load();
       } catch (err) {
         console.error('[useChatMessages] Failed to refresh pending link:', err);

@@ -6,6 +6,7 @@
  *
  * Format: itemtype|itemid|sequenceno
  * - itemtype: 'note' | 'task' | 'folder' | 'project' | 'virtual-folder' | 'media-note' | 'media-task'
+ *   | 'media-channel' | 'reference' | 'chat-channel'
  * - itemid: EntityId for notes/tasks, '0' for singletons (folder/project/virtual-folder), '{itemid}' for media
  * - sequenceno: Sequence number for this item type
  *

@@ -5,63 +5,43 @@
  * subscribes to live updates, exposing an updateChannel mutation (gh#131
  * bug fix: channel name/description belong in the channel view's header,
  * replacing the per-channel history button's old header space). Modeled on
- * useChatMessages.ts's channel-scoped load/reload pattern.
+ * useChatMessages.ts's channel-scoped load/reload pattern. Built on
+ * useLiveResource (gh#131 code review Finding #10).
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback } from 'react';
 import type { ChatChannelResponse } from '../types/electron';
+import { useLiveResource } from './useLiveResource';
 
 export function useChatChannel(channelId: string | null | undefined) {
-  const [channel, setChannel] = useState<ChatChannelResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const {
+    data: channel,
+    setData: setChannel,
+    loading,
+    error,
+    reload: load,
+  } = useLiveResource<ChatChannelResponse | null>(
+    null,
+    !!channelId,
+    () => window.electronAPI.chatChannel.get(channelId!),
+    (reload) => {
+      const cleanupUpdated = window.electronAPI.chatChannel.onUpdated((changedChannelId) => {
+        if (changedChannelId === channelId) reload();
+      });
+      // A channel renamed/edited on another device only reaches here through
+      // ActivitySync's cross-instance reload, which broadcasts
+      // chatChannel.updated - not channel.updated (that's a local-IPC-only
+      // signal from this instance's own update handler).
+      const cleanupSyncUpdated = window.electronAPI.chatChannel.onSyncUpdated(
+        (changedChannelId) => {
+          if (changedChannelId === channelId) reload();
+        }
+      );
 
-  const load = useCallback(async () => {
-    if (!channelId) {
-      setChannel(null);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await window.electronAPI.chatChannel.get(channelId);
-      setChannel(data);
-    } catch (err) {
-      console.error('[useChatChannel] Failed to load channel:', err);
-      setError(err instanceof Error ? err : new Error('Failed to load channel'));
-    } finally {
-      setLoading(false);
-    }
-  }, [channelId]);
-
-  useEffect(() => {
-    let isActive = true;
-
-    const reload = (): void => {
-      if (isActive) void load();
-    };
-
-    void load();
-
-    const cleanupUpdated = window.electronAPI.chatChannel.onUpdated((changedChannelId) => {
-      if (changedChannelId === channelId) reload();
-    });
-    // A channel renamed/edited on another device only reaches here through
-    // ActivitySync's cross-instance reload, which broadcasts
-    // chatChannel.updated - not channel.updated (that's a local-IPC-only
-    // signal from this instance's own update handler).
-    const cleanupSyncUpdated = window.electronAPI.chatChannel.onSyncUpdated((changedChannelId) => {
-      if (changedChannelId === channelId) reload();
-    });
-
-    return () => {
-      isActive = false;
-      cleanupUpdated();
-      cleanupSyncUpdated();
-    };
-  }, [channelId, load]);
+      return [cleanupUpdated, cleanupSyncUpdated];
+    },
+    [channelId]
+  );
 
   const updateChannel = useCallback(
     async (updates: { name?: string; description?: string | null }) => {
@@ -79,7 +59,7 @@ export function useChatChannel(channelId: string | null | undefined) {
         throw err;
       }
     },
-    [channelId]
+    [channelId, setChannel]
   );
 
   return {

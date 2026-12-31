@@ -767,6 +767,54 @@ export class SDWatcherManager {
           }
         }
 
+        // References (per-item CRDTs, like notes/tasks)
+        // The concrete desktop Database has getReferenceSyncStateRepository()
+        // but the shared Database interface doesn't expose it
+        /* eslint-disable @typescript-eslint/no-explicit-any */
+        const referenceStates =
+          typeof dbAny.getReferenceSyncStateRepository === 'function'
+            ? ((await dbAny.getReferenceSyncStateRepository().getReferenceSyncStatesBySd(sdId)) as {
+                referenceId: string;
+                vectorClock: string;
+              }[])
+            : [];
+        /* eslint-enable @typescript-eslint/no-explicit-any */
+        for (const state of referenceStates) {
+          if (state.vectorClock) {
+            try {
+              const vc = JSON.parse(state.vectorClock) as Record<string, number>;
+              vectorClocks.set(state.referenceId, new Map(Object.entries(vc)));
+            } catch {
+              // Skip malformed vector clocks
+            }
+          }
+        }
+
+        // Chat channels (per-item CRDTs, like notes/tasks)
+        // The concrete desktop Database has getChatChannelSyncStateRepository()
+        // but the shared Database interface doesn't expose it
+        /* eslint-disable @typescript-eslint/no-explicit-any */
+        const chatChannelStates =
+          typeof dbAny.getChatChannelSyncStateRepository === 'function'
+            ? ((await dbAny
+                .getChatChannelSyncStateRepository()
+                .getChatChannelSyncStatesBySd(sdId)) as {
+                channelId: string;
+                vectorClock: string;
+              }[])
+            : [];
+        /* eslint-enable @typescript-eslint/no-explicit-any */
+        for (const state of chatChannelStates) {
+          if (state.vectorClock) {
+            try {
+              const vc = JSON.parse(state.vectorClock) as Record<string, number>;
+              vectorClocks.set(state.channelId, new Map(Object.entries(vc)));
+            } catch {
+              // Skip malformed vector clocks
+            }
+          }
+        }
+
         return vectorClocks;
       },
       getDeletedItemIds: async () => {

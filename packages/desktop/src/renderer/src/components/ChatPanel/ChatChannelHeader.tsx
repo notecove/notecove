@@ -144,6 +144,15 @@ export function ChatChannelHeader({
           onClick={() => {
             setIsNameEditing(true);
           }}
+          role="button"
+          tabIndex={0}
+          aria-label={`Edit channel name, currently ${localName || channel.name}`}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setIsNameEditing(true);
+            }
+          }}
           sx={{
             fontWeight: 600,
             cursor: 'text',
@@ -186,6 +195,19 @@ export function ChatChannelHeader({
           color="text.secondary"
           onClick={() => {
             setIsDescriptionEditing(true);
+          }}
+          role="button"
+          tabIndex={0}
+          aria-label={
+            channel.description
+              ? `Edit channel description, currently ${channel.description}`
+              : 'Add a channel description'
+          }
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setIsDescriptionEditing(true);
+            }
           }}
           sx={{ cursor: 'text', minHeight: '1.25rem', '&:hover': { opacity: 0.8 } }}
         >
