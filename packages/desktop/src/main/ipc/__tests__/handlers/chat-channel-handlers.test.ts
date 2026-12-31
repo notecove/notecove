@@ -106,14 +106,23 @@ describe('permanentlyDeleteChannel', () => {
     expect(chatChannelRepo.deleteChannel).toHaveBeenCalledWith('channel-1');
   });
 
-  it('purges a loaded channel doc and unloads it from memory', async () => {
+  it("purges a loaded channel doc for local consistency, without releasing anyone else's reference to it", async () => {
+    // Regression test (gh#131 code review Finding - Concurrency:
+    // "permanentlyDeleteChannel calls unloadChannel with no owning
+    // loadChannel"). getChannelDoc() does not itself acquire a ref-count -
+    // it only peeks at whatever is already loaded - so this function must
+    // not call unloadChannel() here: it never balanced that with its own
+    // loadChannel(), and doing so would silently steal a ref-count
+    // decrement from whichever other consumer (e.g. an open window)
+    // actually loaded the doc, potentially destroying their doc out from
+    // under them while they still believe they hold a reference to it.
     const purgeChannel = jest.fn();
     const { ctx, unloadChannel } = createMockContext({ channelDoc: { purgeChannel } });
 
     await permanentlyDeleteChannel(ctx as never, 'channel-1' as never);
 
     expect(purgeChannel).toHaveBeenCalled();
-    expect(unloadChannel).toHaveBeenCalledWith('channel-1');
+    expect(unloadChannel).not.toHaveBeenCalled();
   });
 
   it('does not throw when the channel doc is not currently loaded', async () => {
@@ -122,7 +131,45 @@ describe('permanentlyDeleteChannel', () => {
     await expect(
       permanentlyDeleteChannel(ctx as never, 'channel-1' as never)
     ).resolves.not.toThrow();
-    expect(unloadChannel).toHaveBeenCalledWith('channel-1');
+    expect(unloadChannel).not.toHaveBeenCalled();
+  });
+
+  it("never decrements another consumer's real channel-doc ref-count (gh#131 code review Finding - Concurrency)", async () => {
+    // Same regression as above, but against a minimal fake CrdtManager with
+    // real ref-counting semantics (rather than bare jest.fn() mocks), to
+    // prove behaviorally that an already-loaded channel survives a
+    // permanent-delete of a *different*, already-soft-deleted channel doc
+    // sharing the same fake manager, and that the owning consumer's own
+    // reference to its channel is left completely untouched.
+    let refCount = 0;
+    let destroyed = false;
+    const purgeChannel = jest.fn();
+    const fakeDoc = { purgeChannel };
+    const fakeCrdtManager = {
+      loadChannel: jest.fn(async (_channelId: string, _sdId: string) => {
+        refCount++;
+        return fakeDoc;
+      }),
+      unloadChannel: jest.fn(async () => {
+        refCount--;
+        if (refCount <= 0) destroyed = true;
+      }),
+      getChannelDoc: jest.fn(() => (refCount > 0 ? fakeDoc : undefined)),
+    };
+
+    const { ctx } = createMockContext({ channelDoc: undefined });
+    (ctx as unknown as { crdtManager: unknown }).crdtManager = fakeCrdtManager;
+
+    // Simulate another consumer (e.g. a window with the channel open)
+    // already holding a real reference before the permanent delete runs.
+    await fakeCrdtManager.loadChannel('channel-1', 'sd-1');
+    expect(refCount).toBe(1);
+
+    await permanentlyDeleteChannel(ctx as never, 'channel-1' as never);
+
+    expect(purgeChannel).toHaveBeenCalled();
+    expect(refCount).toBe(1);
+    expect(destroyed).toBe(false);
   });
 
   it('records the deletion in the deletion log before touching the database', async () => {

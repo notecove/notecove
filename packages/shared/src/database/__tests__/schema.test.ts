@@ -25,6 +25,7 @@ import {
   type OEmbedFetchCache,
 } from '../schema.js';
 import type { EntityId } from '../../types.js';
+import { SYNCABLE_ENTITY_TYPES } from '../../types/entity-registry.js';
 
 describe('Database Schema', () => {
   describe('SCHEMA_VERSION', () => {
@@ -599,6 +600,32 @@ describe('Database Schema', () => {
       const deserialized = deserializeWindowStates(serialized);
 
       expect(deserialized).toEqual(original);
+    });
+  });
+
+  describe('pendingItemSync item_type CHECK constraint', () => {
+    it('allows every type in SYNCABLE_ENTITY_TYPES', () => {
+      // Regression test (gh#131 code review Finding - Code Smells / Change
+      // Resistance, Critical): the CHECK constraint string wasn't updated
+      // when chat-channel was added (migration v58), causing every
+      // chat-channel pending-sync insert to fail until a follow-up
+      // migration (v59) rebuilt the table. Asserting the constraint stays
+      // in lockstep with SYNCABLE_ENTITY_TYPES - the single source of truth
+      // for item types - prevents that regression from recurring silently
+      // for the next entity type added.
+      for (const entry of SYNCABLE_ENTITY_TYPES) {
+        expect(SCHEMA_SQL.pendingItemSync).toContain(`'${entry.type}'`);
+      }
+    });
+
+    it('does not allow any type beyond SYNCABLE_ENTITY_TYPES', () => {
+      const checkMatch = SCHEMA_SQL.pendingItemSync.match(/CHECK \(item_type IN\s*\(([^)]+)\)\)/);
+      expect(checkMatch).not.toBeNull();
+      const allowedTypes = checkMatch![1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''));
+
+      expect(new Set(allowedTypes)).toEqual(
+        new Set(SYNCABLE_ENTITY_TYPES.map((entry) => entry.type))
+      );
     });
   });
 });

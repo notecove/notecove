@@ -1183,7 +1183,7 @@ export function createActivitySyncCallbacks(
               await crdtManager.unloadChannel(itemId);
             }
           }
-          safeBroadcast('chatChannel.updated', { sdId: sdIdFromSync, channelId: itemId });
+          safeBroadcast('chatChannel:syncUpdated', { sdId: sdIdFromSync, channelId: itemId });
         } catch (error) {
           console.error(`[ActivitySync] Error reloading chat channel ${itemId}:`, error);
           // Don't rethrow - log and continue

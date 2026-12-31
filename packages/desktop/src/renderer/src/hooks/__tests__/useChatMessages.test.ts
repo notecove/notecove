@@ -134,7 +134,7 @@ describe('useChatMessages', () => {
     });
   });
 
-  it('reloads messages when a chatChannel.updated sync event fires for the open channel', async () => {
+  it('reloads messages when a chatChannel:syncUpdated sync event fires for the open channel', async () => {
     mockGetMessages.mockResolvedValueOnce({ messages: [] });
     const { result } = renderHook(() => useChatMessages('channel-1'));
 
@@ -143,7 +143,7 @@ describe('useChatMessages', () => {
     });
     expect(result.current.messages).toEqual([]);
 
-    // chatChannel.updated is what actually fires when a message is reloaded
+    // chatChannel:syncUpdated is what actually fires when a message is reloaded
     // via cross-instance sync (ActivitySync's chatChannel reload branch) -
     // the onMessageAdded/etc. listeners only fire for this instance's own
     // postMessage calls, so a message posted on another device would
@@ -160,7 +160,7 @@ describe('useChatMessages', () => {
     expect(result.current.messages[0]?.id).toBe('message-2');
   });
 
-  it('ignores a chatChannel.updated sync event for a different channel', async () => {
+  it('ignores a chatChannel:syncUpdated sync event for a different channel', async () => {
     const { result } = renderHook(() => useChatMessages('channel-1'));
     await waitFor(() => {
       expect(result.current.loading).toBe(false);

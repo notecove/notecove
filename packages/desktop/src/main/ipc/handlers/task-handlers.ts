@@ -27,6 +27,7 @@ import type { NoteDoc } from '@shared/crdt';
 import { SyncDirectoryStructure, generateBase32Id } from '@notecove/shared';
 import { getSdFileSystem } from '../../storage/sd-file-system.js';
 import { copySdDir, writeSdTextFile } from '../../storage/sd-copy.js';
+import { resolveLiveDocForEdit } from './stale-doc-guard.js';
 import * as Y from 'yjs';
 import type {
   TaskCache,
@@ -605,7 +606,7 @@ function handleResolveSlugPrefix(ctx: HandlerContext) {
   };
 }
 
-function handleUpdateTask(ctx: HandlerContext) {
+export function handleUpdateTask(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     taskId: EntityId,
@@ -626,9 +627,22 @@ function handleUpdateTask(ctx: HandlerContext) {
     console.log(`[Task] Loading CRDT for task ${taskId.substring(0, 8)}...`);
     await crdtManager.loadNote(taskId, existingTask.sdId, true);
 
-    const noteDoc = crdtManager.getNoteDoc(taskId);
+    let noteDoc = crdtManager.getNoteDoc(taskId);
     const doc = crdtManager.getDocument(taskId);
     if (!noteDoc || !doc) {
+      ctx.logger.error(`[Task] Failed to get NoteDoc for ${taskId.substring(0, 8)}`);
+      throw new Error(`Failed to load task CRDT: ${taskId}`);
+    }
+
+    // updateMetadata() below overwrites existing metadata fields, so a stale
+    // live doc must be merged before proceeding (gh#92; gh#131 code review
+    // Finding - Concurrency, applied project-wide).
+    const resolved = await resolveLiveDocForEdit(ctx, taskId, existingTask.sdId, 'task', doc);
+    if (!resolved.ok) {
+      throw new Error(resolved.message);
+    }
+    noteDoc = crdtManager.getNoteDoc(taskId);
+    if (!noteDoc) {
       ctx.logger.error(`[Task] Failed to get NoteDoc for ${taskId.substring(0, 8)}`);
       throw new Error(`Failed to load task CRDT: ${taskId}`);
     }
@@ -1275,8 +1289,17 @@ export async function permanentlyDeleteTask(
       `[permanentlyDeleteTask] Retrieved vector clock for task ${taskId}: ${JSON.stringify(vectorClock)}`
     );
 
-    await crdtManager.unloadNote(taskId);
-    logMsg(`[permanentlyDeleteTask] Unloaded task ${taskId} from memory`);
+    // Deliberately not calling crdtManager.unloadNote() here: it never
+    // balanced that with its own loadNote() (getVectorClock() above is a
+    // read-only peek that does not acquire a ref-count), so doing so would
+    // silently steal a ref-count decrement from whichever other consumer
+    // (e.g. an open editor window) actually loaded the note, potentially
+    // destroying their doc out from under them while they still believe
+    // they hold a reference to it (gh#131 code review Finding - Concurrency,
+    // same bug as permanentlyDeleteChannel, fixed project-wide here). The
+    // note's files are about to be deleted from disk below regardless, and
+    // unlike channels, notes have no in-doc "purged" flag to flip for local
+    // consistency, so there is nothing else to do here.
 
     // Record deletion in deletion log
     if (getDeletionLogger) {

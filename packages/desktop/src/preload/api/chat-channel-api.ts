@@ -377,9 +377,9 @@ export const chatChannelApi = {
     ): void => {
       callback(data.channelId, data.sdId);
     };
-    ipcRenderer.on('channel.created', listener);
+    ipcRenderer.on('chatChannel:created', listener);
     return () => {
-      ipcRenderer.removeListener('channel.created', listener);
+      ipcRenderer.removeListener('chatChannel:created', listener);
     };
   },
   onDeleted: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
@@ -389,9 +389,9 @@ export const chatChannelApi = {
     ): void => {
       callback(data.channelId, data.sdId);
     };
-    ipcRenderer.on('channel.deleted', listener);
+    ipcRenderer.on('chatChannel:deleted', listener);
     return () => {
-      ipcRenderer.removeListener('channel.deleted', listener);
+      ipcRenderer.removeListener('chatChannel:deleted', listener);
     };
   },
   onRestored: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
@@ -401,9 +401,9 @@ export const chatChannelApi = {
     ): void => {
       callback(data.channelId, data.sdId);
     };
-    ipcRenderer.on('channel.restored', listener);
+    ipcRenderer.on('chatChannel:restored', listener);
     return () => {
-      ipcRenderer.removeListener('channel.restored', listener);
+      ipcRenderer.removeListener('chatChannel:restored', listener);
     };
   },
   onUpdated: (callback: (channelId: EntityId, sdId: string) => void): (() => void) => {
@@ -413,9 +413,9 @@ export const chatChannelApi = {
     ): void => {
       callback(data.channelId, data.sdId);
     };
-    ipcRenderer.on('channel.updated', listener);
+    ipcRenderer.on('chatChannel:updated', listener);
     return () => {
-      ipcRenderer.removeListener('channel.updated', listener);
+      ipcRenderer.removeListener('chatChannel:updated', listener);
     };
   },
   onMessageAdded: (
@@ -557,9 +557,9 @@ export const chatChannelApi = {
     ): void => {
       callback(data.channelId, data.sdId);
     };
-    ipcRenderer.on('chatChannel.updated', listener);
+    ipcRenderer.on('chatChannel:syncUpdated', listener);
     return () => {
-      ipcRenderer.removeListener('chatChannel.updated', listener);
+      ipcRenderer.removeListener('chatChannel:syncUpdated', listener);
     };
   },
 };

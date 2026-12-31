@@ -15,6 +15,8 @@ import {
   cacheToReply,
 } from '../../database/comment-cache-mapping';
 import { notifyTaskCommentCountChanged } from '../../utils/task-comment-count-notify';
+import { resolveLiveDocForEdit } from './stale-doc-guard.js';
+import { getDocumentInfo } from './history-handlers.js';
 
 /**
  * Register all comment-related IPC handlers
@@ -107,7 +109,7 @@ function handleAddCommentThread(ctx: HandlerContext) {
   };
 }
 
-function handleUpdateCommentThread(ctx: HandlerContext) {
+export function handleUpdateCommentThread(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     noteId: string,
@@ -119,7 +121,25 @@ function handleUpdateCommentThread(ctx: HandlerContext) {
     const { crdtManager, database, broadcastToAll } = ctx;
 
     try {
-      const noteDoc = crdtManager.getNoteDoc(noteId);
+      let noteDoc = crdtManager.getNoteDoc(noteId);
+      if (!noteDoc) {
+        return { success: false, error: 'Note not loaded' };
+      }
+
+      // Overwrites existing content, so a stale live doc must be merged
+      // before proceeding (gh#92; gh#131 code review Finding - Concurrency).
+      const docInfo = await getDocumentInfo(database, noteId);
+      const resolved = await resolveLiveDocForEdit(
+        ctx,
+        noteId,
+        docInfo.sdId,
+        docInfo.isTask ? 'task' : 'note',
+        noteDoc.doc
+      );
+      if (!resolved.ok) {
+        return { success: false, error: resolved.message };
+      }
+      noteDoc = crdtManager.getNoteDoc(noteId);
       if (!noteDoc) {
         return { success: false, error: 'Note not loaded' };
       }
@@ -233,7 +253,7 @@ function handleAddCommentReply(ctx: HandlerContext) {
   };
 }
 
-function handleUpdateCommentReply(ctx: HandlerContext) {
+export function handleUpdateCommentReply(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     noteId: string,
@@ -244,7 +264,25 @@ function handleUpdateCommentReply(ctx: HandlerContext) {
     const { crdtManager, database, broadcastToAll } = ctx;
 
     try {
-      const noteDoc = crdtManager.getNoteDoc(noteId);
+      let noteDoc = crdtManager.getNoteDoc(noteId);
+      if (!noteDoc) {
+        return { success: false, error: 'Note not loaded' };
+      }
+
+      // Overwrites existing content, so a stale live doc must be merged
+      // before proceeding (gh#92; gh#131 code review Finding - Concurrency).
+      const docInfo = await getDocumentInfo(database, noteId);
+      const resolved = await resolveLiveDocForEdit(
+        ctx,
+        noteId,
+        docInfo.sdId,
+        docInfo.isTask ? 'task' : 'note',
+        noteDoc.doc
+      );
+      if (!resolved.ok) {
+        return { success: false, error: resolved.message };
+      }
+      noteDoc = crdtManager.getNoteDoc(noteId);
       if (!noteDoc) {
         return { success: false, error: 'Note not loaded' };
       }

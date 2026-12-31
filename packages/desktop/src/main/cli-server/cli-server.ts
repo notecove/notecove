@@ -178,7 +178,7 @@ import { EventLogRepository, type EventLogFilter } from '../database/event-log-r
 import { TrustedPeersRepository } from '../database/trusted-peers-repository.js';
 import { TimelineBuilder as MomentumTimelineBuilder } from '../temporal/timeline-builder.js';
 import { WingDetector } from '../temporal/wing-detector.js';
-import { liveDocMissesDiskState } from './live-doc-freshness.js';
+import { resolveLiveDocForEdit as sharedResolveLiveDocForEdit } from '../ipc/handlers/stale-doc-guard.js';
 import { isHeadlessDaemon, isHeadlessTestRun } from '../headless';
 import { withVectorClock } from '../events/emit-local-event.js';
 import { dispatchTaskNotifications } from '../services/notification-dispatch.js';
@@ -633,52 +633,6 @@ function computeChannelHistoryDiff(docA: Y.Doc, docB: Y.Doc, channelId: string):
   return { textA, textB, markdownA, markdownB, hunks };
 }
 
-/**
- * True when the live doc is missing updates that are already in the item's log
- * files. Read-modify-write handlers must refuse to run against such a doc.
- * If the logs cannot be read or compared, we cannot prove freshness — fail
- * closed (report stale) rather than risk the silent-overwrite class of bug
- * issue #12 exists to prevent (gh#92). The caller (resolveLiveDocForEdit) then
- * attempts a reload-and-merge and only refuses the edit outright if that also
- * fails, so a transient read error here costs a retry, not silent data loss.
- */
-async function isLiveDocStale(
-  itemId: string,
-  sdId: string,
-  itemKind: 'note' | 'task' | 'channel',
-  liveDoc: Y.Doc
-): Promise<boolean> {
-  if (!handlerContext) return true;
-  try {
-    const diskDoc = await handlerContext.storageManager.readDiskState(sdId, itemId, itemKind);
-    try {
-      return liveDocMissesDiskState(liveDoc, diskDoc);
-    } finally {
-      diskDoc.destroy();
-    }
-  } catch (err) {
-    console.warn(`[CLI Server] Could not check ${itemId} for staleness against disk:`, err);
-    return true;
-  }
-}
-
-/**
- * Known-transient fs/sync error signatures (mirrors CrdtManager.loadNoteWithRetry's
- * classification) — distinguishes "disk was mid-write, try again later" from an
- * error that more likely indicates genuine log corruption, so the console log for
- * reloadNote() failures in resolveLiveDocForEdit points the operator the right way.
- */
-function isTransientReloadError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
-  return (
-    message.includes('Truncated record') ||
-    message.includes('Truncated header') ||
-    message.includes('incomplete') ||
-    message.includes('still being written') ||
-    message.includes('ENOENT')
-  );
-}
-
 /** The 409 body/status used when a live doc is behind the log files on disk and the merge itself failed. */
 function staleDocRefusal(kind: 'note' | 'task' | 'channel', itemId: string): ResolveLiveDocResult {
   return {
@@ -703,15 +657,12 @@ type ResolveLiveDocResult =
   | { ok: false; status: number; body: { error: string; context: string } };
 
 /**
- * Resolves the live doc to use for a read-modify-write edit (gh#92). If the
- * doc is stale (missing updates already on disk), merges fresh disk state
- * into it via CrdtManager.reloadNote() — reusing the same CRDT-merge
- * machinery reloadNote uses for cross-instance sync (Y.applyUpdate is
- * commutative/idempotent, so this is lossless regardless of which side was
- * ahead) — and returns the post-merge doc instead of refusing the edit.
- * Only falls back to the 409 refusal if the merge itself fails or the doc
- * can't be re-fetched afterward, since proceeding against a doc we couldn't
- * prove fresh risks the exact silent-overwrite issue #12 exists to prevent.
+ * Resolves the live doc to use for a read-modify-write edit (gh#92). Thin
+ * CLI-specific adapter over the shared resolveLiveDocForEdit (extracted to
+ * ipc/handlers/stale-doc-guard.ts so desktop IPC mutation handlers can use
+ * the identical protection, gh#131 code review Finding - Concurrency,
+ * applied project-wide) that translates its generic ok/message result into
+ * this route layer's {status,body} reply convention.
  */
 async function resolveLiveDocForEdit(
   itemId: string,
@@ -719,40 +670,16 @@ async function resolveLiveDocForEdit(
   itemKind: 'note' | 'task' | 'channel',
   doc: Y.Doc
 ): Promise<ResolveLiveDocResult> {
-  if (!(await isLiveDocStale(itemId, sdId, itemKind, doc))) {
-    return { ok: true, doc };
-  }
   if (!handlerContext) {
     return staleDocRefusal(itemKind, itemId);
   }
-  try {
-    if (itemKind === 'channel') {
-      await handlerContext.crdtManager.reloadChannel(itemId, sdId);
-    } else {
-      await handlerContext.crdtManager.reloadNote(itemId);
-    }
-  } catch (err) {
-    if (isTransientReloadError(err)) {
-      console.warn(
-        `[CLI Server] Failed to merge stale doc for ${itemId} from disk due to a transient error (will refuse this edit; a later retry should succeed):`,
-        err
-      );
-    } else {
-      console.error(
-        `[CLI Server] Failed to merge stale doc for ${itemId} from disk; this does not look transient — run crdt-health to check for log corruption:`,
-        err
-      );
-    }
+  const resolved = await sharedResolveLiveDocForEdit(handlerContext, itemId, sdId, itemKind, doc, {
+    isStillLive: () => handlerContext !== null,
+  });
+  if (!resolved.ok) {
     return staleDocRefusal(itemKind, itemId);
   }
-  const mergedDoc =
-    itemKind === 'channel'
-      ? handlerContext.crdtManager.getChannelDoc(itemId)?.doc
-      : handlerContext.crdtManager.getDocument(itemId);
-  if (!mergedDoc) {
-    return staleDocRefusal(itemKind, itemId);
-  }
-  return { ok: true, doc: mergedDoc };
+  return resolved;
 }
 
 /**
@@ -9807,7 +9734,7 @@ export async function createCLIServer(options: CLIServerOptions): Promise<Fastif
 
       await persistChannelMetadata(chatChannelRepo, metadata);
 
-      broadcastToAll('channel.created', { channelId, sdId });
+      broadcastToAll('chatChannel:created', { channelId, sdId });
 
       return {
         success: true,

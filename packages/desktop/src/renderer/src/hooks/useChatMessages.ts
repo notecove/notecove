@@ -122,7 +122,7 @@ export function useChatMessages(channelId: string | null | undefined) {
     });
     // A message posted on another device only ever reaches here through
     // ActivitySync's cross-instance reload, which broadcasts
-    // chatChannel.updated - not chatChannel:messageAdded (that's a
+    // chatChannel:syncUpdated - not chatChannel:messageAdded (that's a
     // local-IPC-only signal from this instance's own postMessage handler).
     // Without this, a message synced in from another instance never
     // appears in an already-open channel until it's reopened.

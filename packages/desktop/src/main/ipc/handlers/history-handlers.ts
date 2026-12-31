@@ -8,6 +8,7 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import * as Y from 'yjs';
 import * as path from 'path';
 import type { HandlerContext } from './types';
+import { resolveLiveDocForEdit } from './stale-doc-guard.js';
 import {
   type ActivitySession,
   type HistoryUpdate,
@@ -32,7 +33,7 @@ function getItemLogsDir(sdPath: string, itemId: string, isTask: boolean): string
   return path.join(sdPath, shardedPath.replace(/\/$/, ''), 'logs');
 }
 
-interface DocumentInfo {
+export interface DocumentInfo {
   sdId: string;
   isTask: boolean;
   title: string;
@@ -44,7 +45,7 @@ interface DocumentInfo {
  * storage), so database.getNote(taskId) would return a row and misidentify tasks as notes.
  * Task CRDT lives in tasks/ dir (isTask=true); note CRDT lives in notes/ dir (isTask=false).
  */
-async function getDocumentInfo(
+export async function getDocumentInfo(
   database: HandlerContext['database'],
   id: string
 ): Promise<DocumentInfo> {
@@ -738,7 +739,7 @@ function collectClonedChildren(node: Y.XmlFragment | Y.XmlElement): (Y.XmlText |
  * fires automatically, writing the change to disk and broadcasting it to the
  * renderer — no manual applyUpdate call needed on the renderer side.
  */
-function handleRestoreAt(ctx: HandlerContext) {
+export function handleRestoreAt(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     noteId: string,
@@ -769,10 +770,24 @@ function handleRestoreAt(ctx: HandlerContext) {
 
     // Ensure the live doc is loaded before we access it
     await crdtManager.loadNote(noteId, docInfo.sdId, docInfo.isTask);
-    const currentDoc = crdtManager.getDocument(noteId);
-    if (!currentDoc) {
+    const loadedDoc = crdtManager.getDocument(noteId);
+    if (!loadedDoc) {
       throw new Error(`Failed to load live doc for document: ${noteId}`);
     }
+    // Restoring replaces the whole 'content' fragment, so a stale live doc
+    // (missing updates already on disk) would discard that content for good
+    // (gh#92; gh#131 code review Finding - Concurrency, applied project-wide).
+    const resolved = await resolveLiveDocForEdit(
+      ctx,
+      noteId,
+      docInfo.sdId,
+      docInfo.isTask ? 'task' : 'note',
+      loadedDoc
+    );
+    if (!resolved.ok) {
+      throw new Error(resolved.message);
+    }
+    const currentDoc = resolved.doc;
 
     // Clone historical content children into the live doc via a transaction.
     // The transaction fires doc.on('update'), which CRDTManager picks up to

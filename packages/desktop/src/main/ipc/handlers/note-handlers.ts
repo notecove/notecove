@@ -709,8 +709,16 @@ async function permanentlyDeleteNote(
       `[permanentlyDeleteNote] Retrieved vector clock for note ${noteId}: ${JSON.stringify(vectorClock)}`
     );
 
-    await crdtManager.unloadNote(noteId);
-    logMsg(`[permanentlyDeleteNote] Unloaded note ${noteId} from memory`);
+    // Deliberately not calling crdtManager.unloadNote() here: it never
+    // balanced that with its own loadNote() (getVectorClock() above is a
+    // read-only peek that does not acquire a ref-count), so doing so would
+    // silently steal a ref-count decrement from whichever other consumer
+    // (e.g. an open editor window) actually loaded the note, potentially
+    // destroying their doc out from under them while they still believe
+    // they hold a reference to it (gh#131 code review Finding - Concurrency,
+    // same bug as permanentlyDeleteChannel/permanentlyDeleteTask, fixed
+    // project-wide here). The note's files are about to be deleted from
+    // disk below regardless.
 
     // Check if this is a task (Phase 4: separate task storage)
     const taskRepo = (

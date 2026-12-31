@@ -28,6 +28,7 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import type { ChannelDoc } from '@shared/crdt';
 import type { HandlerContext } from './types';
+import { resolveLiveDocForEdit } from './stale-doc-guard.js';
 import type { EntityId, ChannelMetadata, ChannelMessage } from '@notecove/shared';
 import { getShardedPath, generateBase32Id } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
@@ -127,14 +128,36 @@ async function withChannelDoc<T>(
   ctx: HandlerContext,
   channelId: EntityId,
   sdId: string,
-  fn: (channelDoc: ChannelDoc) => T
+  fn: (channelDoc: ChannelDoc) => T,
+  options?: {
+    /**
+     * Set for handlers that overwrite existing content (edit message,
+     * update channel metadata) rather than only adding/removing by ID (post,
+     * reply, react, delete) - a stale live doc there would silently discard
+     * content already on disk (gh#92; gh#131 code review Finding -
+     * Concurrency, applied project-wide). Omitted call sites are additive or
+     * delete-by-ID and can't lose content this way, so they skip the extra
+     * disk read.
+     */
+    guardStaleness?: boolean;
+  }
 ): Promise<T> {
   const { crdtManager } = ctx;
   await crdtManager.loadChannel(channelId, sdId);
   try {
-    const channelDoc = crdtManager.getChannelDoc(channelId);
+    let channelDoc = crdtManager.getChannelDoc(channelId);
     if (!channelDoc) {
       throw new Error('Failed to load channel document');
+    }
+    if (options?.guardStaleness) {
+      const resolved = await resolveLiveDocForEdit(ctx, channelId, sdId, 'channel', channelDoc.doc);
+      if (!resolved.ok) {
+        throw new Error(resolved.message);
+      }
+      channelDoc = crdtManager.getChannelDoc(channelId);
+      if (!channelDoc) {
+        throw new Error('Failed to load channel document');
+      }
     }
     return fn(channelDoc);
   } finally {
@@ -178,7 +201,7 @@ export async function softDeleteChannel(
   });
 
   await persistChannelMetadata(chatChannelRepo, metadata);
-  broadcastToAll('channel.deleted', { channelId, sdId: channel.sdId });
+  broadcastToAll('chatChannel:deleted', { channelId, sdId: channel.sdId });
 
   return metadata;
 }
@@ -212,7 +235,7 @@ export async function restoreChannel(
   });
 
   await persistChannelMetadata(chatChannelRepo, metadata);
-  broadcastToAll('channel.restored', { channelId, sdId: channel.sdId });
+  broadcastToAll('chatChannel:restored', { channelId, sdId: channel.sdId });
 
   return metadata;
 }
@@ -325,7 +348,7 @@ function handleCreateChannel(ctx: HandlerContext) {
 
       await persistChannelMetadata(chatChannelRepo, metadata);
 
-      broadcastToAll('channel.created', { channelId, sdId });
+      broadcastToAll('chatChannel:created', { channelId, sdId });
 
       return {
         success: true,
@@ -813,10 +836,16 @@ async function mutateOwnMessage(
 
     // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
     // disk-flush await) must complete before the SQL cache write/broadcast.
-    const updatedMessage = await withChannelDoc(ctx, channelId, channel.sdId, (channelDoc) => {
-      mutate(channelDoc);
-      return channelDoc.getMessage(messageId);
-    });
+    const updatedMessage = await withChannelDoc(
+      ctx,
+      channelId,
+      channel.sdId,
+      (channelDoc) => {
+        mutate(channelDoc);
+        return channelDoc.getMessage(messageId);
+      },
+      { guardStaleness: action === 'edit' }
+    );
 
     if (updatedMessage) {
       await persistMessageToCache(chatChannelRepo, updatedMessage);
@@ -838,7 +867,7 @@ async function mutateOwnMessage(
   }
 }
 
-function handleEditMessage(ctx: HandlerContext) {
+export function handleEditMessage(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     channelId: EntityId,
@@ -942,7 +971,7 @@ function handleRefreshPendingLink(ctx: HandlerContext) {
 /**
  * Update a channel's editable metadata (name and/or description).
  */
-function handleUpdateChannel(ctx: HandlerContext) {
+export function handleUpdateChannel(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     channelId: EntityId,
@@ -959,18 +988,24 @@ function handleUpdateChannel(ctx: HandlerContext) {
 
       // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
       // disk-flush await) must complete before the SQL cache write/broadcast.
-      const metadata = await withChannelDoc(ctx, channelId, channel.sdId, (channelDoc) => {
-        channelDoc.updateMetadata(updates);
-        const m = channelDoc.getMetadata();
-        if (!m) {
-          throw new Error('Failed to read channel document');
-        }
-        return m;
-      });
+      const metadata = await withChannelDoc(
+        ctx,
+        channelId,
+        channel.sdId,
+        (channelDoc) => {
+          channelDoc.updateMetadata(updates);
+          const m = channelDoc.getMetadata();
+          if (!m) {
+            throw new Error('Failed to read channel document');
+          }
+          return m;
+        },
+        { guardStaleness: true }
+      );
 
       await persistChannelMetadata(chatChannelRepo, metadata);
 
-      broadcastToAll('channel.updated', { channelId, sdId: channel.sdId });
+      broadcastToAll('chatChannel:updated', { channelId, sdId: channel.sdId });
 
       return {
         success: true,
@@ -1088,12 +1123,19 @@ export async function permanentlyDeleteChannel(
   // Best-effort: if the channel doc happens to be loaded, flip its purged flag
   // for local consistency. This is not the cross-instance propagation mechanism
   // (the deletion log below is) — it's moot once the files are gone, so there's
-  // no need to load the doc just to purge it.
+  // no need to load the doc just to purge it. Crucially, getChannelDoc() does
+  // not itself acquire a ref-count — it only peeks at whatever another
+  // consumer already loaded — so this function must NOT call
+  // crdtManager.unloadChannel() here: it never balanced that with its own
+  // loadChannel(), and doing so would silently steal a ref-count decrement
+  // from whichever other consumer (e.g. an open window) actually loaded the
+  // doc, potentially destroying their doc out from under them while they
+  // still believe they hold a reference to it (gh#131 code review Finding -
+  // Concurrency).
   const channelDoc = crdtManager.getChannelDoc(channelId);
   if (channelDoc) {
     channelDoc.purgeChannel();
   }
-  await crdtManager.unloadChannel(channelId);
 
   // Record deletion in deletion log before touching files/DB, same ordering as
   // permanentlyDeleteTask. Channels have no per-instance vector-clock tracking

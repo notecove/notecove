@@ -78,7 +78,7 @@ describe('useChatChannel', () => {
     expect(result.current.channel).toBeNull();
   });
 
-  it('reloads when a local channel.updated event fires for this channel', async () => {
+  it('reloads when a local chatChannel:updated event fires for this channel', async () => {
     mockGet.mockResolvedValueOnce(createMockChannel({ name: 'general' }));
     const { result } = renderHook(() => useChatChannel('channel-1'));
     await waitFor(() => {
@@ -95,7 +95,7 @@ describe('useChatChannel', () => {
     });
   });
 
-  it('ignores a channel.updated event for a different channel', async () => {
+  it('ignores a chatChannel:updated event for a different channel', async () => {
     mockGet.mockResolvedValue(createMockChannel({ name: 'general' }));
     const { result } = renderHook(() => useChatChannel('channel-1'));
     await waitFor(() => {

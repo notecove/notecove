@@ -141,7 +141,7 @@ describe('Chat Channel IPC Handlers', () => {
   });
 
   describe('chatChannel:create', () => {
-    it('creates a channel, caches it, and broadcasts channel.created', async () => {
+    it('creates a channel, caches it, and broadcasts chatChannel:created', async () => {
       const repo = mocks.database.getChatChannelRepository();
       mockChannelDoc.getMetadata!.mockReturnValue({
         id: 'mock-uuid-1',
@@ -178,7 +178,7 @@ describe('Chat Channel IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.channel).toMatchObject({ sdId: 'sd-1', name: 'project-updates' });
       expect(broadcastCalls).toContainEqual([
-        'channel.created',
+        'chatChannel:created',
         { channelId: result.channelId, sdId: 'sd-1' },
       ]);
       // CRDT-before-SQL (ADR/integration/ipc-protocol.md "CLI Mutation Tenet:
@@ -1239,7 +1239,7 @@ describe('Chat Channel IPC Handlers', () => {
   });
 
   describe('chatChannel:delete', () => {
-    it('soft-deletes the channel, upserts the cache, and broadcasts channel.deleted', async () => {
+    it('soft-deletes the channel, upserts the cache, and broadcasts chatChannel:deleted', async () => {
       const repo = mocks.database.getChatChannelRepository();
       repo.getChannel.mockResolvedValue({
         id: 'channel-1',
@@ -1278,7 +1278,7 @@ describe('Chat Channel IPC Handlers', () => {
       expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
       expect(result.success).toBe(true);
       expect(broadcastCalls).toContainEqual([
-        'channel.deleted',
+        'chatChannel:deleted',
         { channelId: 'channel-1', sdId: 'sd-1' },
       ]);
       // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
@@ -1303,7 +1303,7 @@ describe('Chat Channel IPC Handlers', () => {
   });
 
   describe('chatChannel:update', () => {
-    it('updates the channel name/description, upserts the cache, and broadcasts channel.updated', async () => {
+    it('updates the channel name/description, upserts the cache, and broadcasts chatChannel:updated', async () => {
       const repo = mocks.database.getChatChannelRepository();
       repo.getChannel.mockResolvedValue({
         id: 'channel-1',
@@ -1353,7 +1353,7 @@ describe('Chat Channel IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.channel).toMatchObject({ name: 'Renamed', description: 'Where we talk' });
       expect(broadcastCalls).toContainEqual([
-        'channel.updated',
+        'chatChannel:updated',
         { channelId: 'channel-1', sdId: 'sd-1' },
       ]);
       // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
@@ -1379,7 +1379,7 @@ describe('Chat Channel IPC Handlers', () => {
   });
 
   describe('chatChannel:restore', () => {
-    it('restores the channel, upserts the cache, and broadcasts channel.restored', async () => {
+    it('restores the channel, upserts the cache, and broadcasts chatChannel:restored', async () => {
       const repo = mocks.database.getChatChannelRepository();
       repo.getChannel.mockResolvedValue({
         id: 'channel-1',
@@ -1417,7 +1417,7 @@ describe('Chat Channel IPC Handlers', () => {
       expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
       expect(result.success).toBe(true);
       expect(broadcastCalls).toContainEqual([
-        'channel.restored',
+        'chatChannel:restored',
         { channelId: 'channel-1', sdId: 'sd-1' },
       ]);
       // CRDT-before-SQL (ADR/integration/ipc-protocol.md).

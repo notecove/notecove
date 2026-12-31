@@ -54,18 +54,19 @@ export function useChatChannels(sdId: string | null | undefined) {
       });
       // A channel created or changed on another device only ever reaches here
       // through ActivitySync's cross-instance reload, which broadcasts
-      // chatChannel.updated - not channel.created/deleted/restored (those are
-      // local-IPC-only signals). Without this, a channel synced in from
-      // another instance never appears in the list until a manual reload.
+      // chatChannel:syncUpdated - not chatChannel:created/deleted/restored
+      // (those are local-IPC-only signals). Without this, a channel synced in
+      // from another instance never appears in the list until a manual reload.
       const cleanupSyncUpdated = window.electronAPI.chatChannel.onSyncUpdated(
         (_channelId, updatedSdId) => {
           if (updatedSdId === sdId) reload();
         }
       );
       // A rename/description edit through this instance's own chatChannel:update
-      // handler broadcasts channel.updated (not chatChannel.updated, which is
-      // sync-only) — without this, renaming a channel wouldn't refresh its
-      // name in this list until something else happened to trigger a reload.
+      // handler broadcasts chatChannel:updated (not chatChannel:syncUpdated,
+      // which is sync-only) — without this, renaming a channel wouldn't
+      // refresh its name in this list until something else happened to
+      // trigger a reload.
       const cleanupUpdated = window.electronAPI.chatChannel.onUpdated((_channelId, updatedSdId) => {
         if (updatedSdId === sdId) reload();
       });

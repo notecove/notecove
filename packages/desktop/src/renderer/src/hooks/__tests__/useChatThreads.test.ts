@@ -205,7 +205,7 @@ describe('useChatThreads', () => {
     expect(mockGetThreads).not.toHaveBeenCalled();
   });
 
-  it('reloads threads when a chatChannel.updated sync event fires for the active SD', async () => {
+  it('reloads threads when a chatChannel:syncUpdated sync event fires for the active SD', async () => {
     mockGetThreads.mockResolvedValueOnce([]);
     const { result } = renderHook(() => useChatThreads('sd-1', 'user-1'));
     await waitFor(() => {
@@ -222,7 +222,7 @@ describe('useChatThreads', () => {
     });
   });
 
-  it('ignores a chatChannel.updated sync event for a different SD', async () => {
+  it('ignores a chatChannel:syncUpdated sync event for a different SD', async () => {
     const { result } = renderHook(() => useChatThreads('sd-1', 'user-1'));
     await waitFor(() => {
       expect(result.current.loading).toBe(false);

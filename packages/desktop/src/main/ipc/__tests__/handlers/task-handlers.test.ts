@@ -901,4 +901,47 @@ describe('permanentlyDeleteTask page width cleanup', () => {
 
     expect(deleteState).toHaveBeenCalledWith('pageWidth:task-9');
   });
+
+  it("never decrements another consumer's real note-doc ref-count (gh#131 code review Finding - Concurrency, applied project-wide)", async () => {
+    // Same regression as permanentlyDeleteChannel's fix: permanentlyDeleteTask
+    // never calls loadNote() of its own, so it must not call unloadNote()
+    // either - doing so would steal a ref-count decrement from whichever
+    // other consumer (e.g. an open editor window) actually loaded the note,
+    // potentially destroying their doc out from under them.
+    let refCount = 0;
+    let destroyed = false;
+    const fakeCrdtManager = {
+      getVectorClock: jest.fn().mockReturnValue({}),
+      loadNote: jest.fn(async () => {
+        refCount++;
+      }),
+      unloadNote: jest.fn(async () => {
+        refCount--;
+        if (refCount <= 0) destroyed = true;
+      }),
+    };
+    const ctx = {
+      crdtManager: fakeCrdtManager,
+      database: {
+        getTaskRepository: () => ({
+          getTask: jest.fn().mockResolvedValue({ id: 'task-10', sdId: 'sd-1', deleted: true }),
+          hardDeleteTask: jest.fn().mockResolvedValue(undefined),
+        }),
+        getStorageDir: jest.fn().mockResolvedValue(null),
+        deleteState: jest.fn().mockResolvedValue(undefined),
+      },
+      getDeletionLogger: undefined,
+      broadcastToAll: jest.fn(),
+    };
+
+    // Simulate another consumer (e.g. a window with the note open) already
+    // holding a real reference before the permanent delete runs.
+    await fakeCrdtManager.loadNote();
+    expect(refCount).toBe(1);
+
+    await permanentlyDeleteTask(ctx as never, 'task-10' as never);
+
+    expect(refCount).toBe(1);
+    expect(destroyed).toBe(false);
+  });
 });

@@ -72,6 +72,7 @@ export interface MockChannelDoc {
   deleteChannel?: jest.Mock;
   restoreChannel?: jest.Mock;
   getMetadata?: jest.Mock;
+  doc?: Y.Doc;
 }
 
 export interface MockCRDTManager {
@@ -81,6 +82,8 @@ export interface MockCRDTManager {
   loadChannel: jest.Mock;
   unloadChannel: jest.Mock;
   getChannelDoc: jest.Mock;
+  reloadChannel: jest.Mock;
+  reloadNote: jest.Mock;
   applyUpdate: jest.Mock;
   waitForPendingUpdates: jest.Mock;
   loadFolderTree: jest.Mock;
@@ -239,6 +242,7 @@ export interface MockAppendLogManager {
   loadTask: jest.Mock;
   getSDPath: jest.Mock;
   getInstanceId: jest.Mock;
+  readDiskState: jest.Mock;
 }
 
 export interface MockDiagnosticsManager {
@@ -309,7 +313,12 @@ export function createMockNoteDoc(overrides?: Partial<MockNoteDoc>): MockNoteDoc
     updateMetadata: jest.fn(),
     initializeNote: jest.fn(),
     hasMetadata: jest.fn().mockReturnValue(true), // Default to true (metadata exists)
-    doc: {},
+    // A real (empty) Y.Doc, not a plain mock, so the stale-doc guard (gh#92;
+    // resolveLiveDocForEdit) can run real Yjs snapshot comparisons against
+    // it. Paired with readDiskState's empty-disk default, this always
+    // resolves as "fresh" and no-ops for tests that don't care about
+    // staleness.
+    doc: new Y.Doc(),
     content: mockContent,
     ...overrides,
   };
@@ -335,6 +344,12 @@ export function createMockChannelDoc(overrides?: Partial<MockChannelDoc>): MockC
     deleteChannel: jest.fn(),
     restoreChannel: jest.fn(),
     getMetadata: jest.fn().mockReturnValue({ participants: [] }),
+    // A real (empty) Y.Doc, not a plain mock, so the stale-doc guard
+    // (gh#92; resolveLiveDocForEdit) can run real Yjs snapshot comparisons
+    // against it. Paired with readDiskState's empty-disk default, this
+    // always resolves as "fresh" and no-ops for tests that don't care
+    // about staleness.
+    doc: new Y.Doc(),
     ...overrides,
   };
 }
@@ -368,6 +383,8 @@ export function createMockCRDTManager(mockFolderTree?: MockFolderTreeDoc): MockC
     loadChannel: jest.fn().mockImplementation(() => Promise.resolve(new Y.Doc())),
     unloadChannel: jest.fn().mockResolvedValue(undefined),
     getChannelDoc: jest.fn().mockReturnValue(undefined),
+    reloadChannel: jest.fn().mockResolvedValue(undefined),
+    reloadNote: jest.fn().mockResolvedValue(undefined),
     applyUpdate: jest.fn(),
     waitForPendingUpdates: jest.fn().mockResolvedValue(undefined),
     loadFolderTree: jest.fn().mockResolvedValue(folderTree),
@@ -708,6 +725,12 @@ export function createMockAppendLogManager(): MockAppendLogManager {
     loadTask: jest.fn(),
     getSDPath: jest.fn().mockReturnValue('/mock/sd/path'),
     getInstanceId: jest.fn().mockReturnValue('mock-instance-id'),
+    // Defaults to an empty disk doc, so the stale-doc guard (gh#92;
+    // resolveLiveDocForEdit) always finds the live doc "fresh" (nothing on
+    // disk that the live doc lacks) and no-ops, matching pre-guard handler
+    // test expectations. Tests that specifically exercise staleness override
+    // this.
+    readDiskState: jest.fn().mockImplementation(() => Promise.resolve(new Y.Doc())),
   };
 }
 

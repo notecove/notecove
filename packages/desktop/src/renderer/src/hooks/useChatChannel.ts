@@ -30,8 +30,8 @@ export function useChatChannel(channelId: string | null | undefined) {
       });
       // A channel renamed/edited on another device only reaches here through
       // ActivitySync's cross-instance reload, which broadcasts
-      // chatChannel.updated - not channel.updated (that's a local-IPC-only
-      // signal from this instance's own update handler).
+      // chatChannel:syncUpdated - not chatChannel:updated (that's a
+      // local-IPC-only signal from this instance's own update handler).
       const cleanupSyncUpdated = window.electronAPI.chatChannel.onSyncUpdated(
         (changedChannelId) => {
           if (changedChannelId === channelId) reload();

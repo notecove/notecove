@@ -335,6 +335,7 @@ describe('Comment Handlers', () => {
 
   describe('comment:updateThread', () => {
     it('updates thread, syncs to DB, and broadcasts', async () => {
+      mocks.database.getNote.mockResolvedValue({ id: 'note-1', sdId: 'sd-1', title: 'Test' });
       const updatedData = {
         id: 'thread-1',
         noteId: 'note-1',
@@ -464,6 +465,7 @@ describe('Comment Handlers', () => {
 
   describe('comment:updateReply', () => {
     it('updates reply, syncs to DB, and broadcasts', async () => {
+      mocks.database.getNote.mockResolvedValue({ id: 'note-1', sdId: 'sd-1', title: 'Test' });
       mockNoteDoc.getReplies!.mockReturnValue([
         {
           id: 'reply-1',

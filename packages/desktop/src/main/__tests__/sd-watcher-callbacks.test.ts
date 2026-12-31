@@ -759,7 +759,7 @@ describe('createActivitySyncCallbacks', () => {
         expect.objectContaining({ id: 'msg-1', channelId })
       );
       expect(crdtManager.unloadChannel).toHaveBeenCalledWith(channelId);
-      expect(safeBroadcast).toHaveBeenCalledWith('chatChannel.updated', {
+      expect(safeBroadcast).toHaveBeenCalledWith('chatChannel:syncUpdated', {
         sdId,
         channelId,
       });
@@ -786,7 +786,7 @@ describe('createActivitySyncCallbacks', () => {
       expect(chatChannelRepo.upsertChannel).toHaveBeenCalledWith(
         expect.objectContaining({ id: channelDoc.getMetadata().id })
       );
-      expect(safeBroadcast).toHaveBeenCalledWith('chatChannel.updated', {
+      expect(safeBroadcast).toHaveBeenCalledWith('chatChannel:syncUpdated', {
         sdId,
         channelId,
       });
@@ -803,7 +803,7 @@ describe('createActivitySyncCallbacks', () => {
 
       expect(chatChannelRepo.upsertChannel).not.toHaveBeenCalled();
       expect(crdtManager.unloadChannel).toHaveBeenCalledWith(channelId);
-      expect(safeBroadcast).toHaveBeenCalledWith('chatChannel.updated', {
+      expect(safeBroadcast).toHaveBeenCalledWith('chatChannel:syncUpdated', {
         sdId,
         channelId,
       });

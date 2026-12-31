@@ -359,8 +359,53 @@ describe('Note Core Handlers', () => {
 
       await invokeHandler('note:permanentDelete', mockEvent, noteId);
 
-      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith(noteId);
+      // Regression (gh#131 code review Finding - Concurrency, applied
+      // project-wide): permanentlyDeleteNote never calls loadNote() of its
+      // own (getVectorClock() below is a read-only peek), so it must not
+      // call unloadNote() either - see the dedicated ref-count test below.
+      expect(mocks.crdtManager.unloadNote).not.toHaveBeenCalled();
       expect(mocks.database.deleteNote).toHaveBeenCalledWith(noteId);
+    });
+
+    it("never decrements another consumer's real note-doc ref-count (gh#131 code review Finding - Concurrency, applied project-wide)", async () => {
+      const mockEvent = {} as any;
+      const noteId = 'note-123';
+      const sdId = 'test-sd';
+
+      const mockNote = {
+        id: noteId,
+        title: 'Test Note',
+        sdId,
+        folderId: null,
+        deleted: true,
+        pinned: false,
+        contentPreview: '',
+        contentText: '',
+        created: Date.now(),
+        modified: Date.now(),
+      };
+
+      let refCount = 0;
+      let destroyed = false;
+      mocks.database.getNote.mockResolvedValue(mockNote);
+      mocks.crdtManager.loadNote.mockImplementation(async () => {
+        refCount++;
+        return {} as any;
+      });
+      mocks.crdtManager.unloadNote.mockImplementation(async () => {
+        refCount--;
+        if (refCount <= 0) destroyed = true;
+      });
+
+      // Simulate another consumer (e.g. an open editor window) already
+      // holding a real reference before the permanent delete runs.
+      await mocks.crdtManager.loadNote(noteId, sdId);
+      expect(refCount).toBe(1);
+
+      await invokeHandler('note:permanentDelete', mockEvent, noteId);
+
+      expect(refCount).toBe(1);
+      expect(destroyed).toBe(false);
     });
 
     it('should record deletion with vector clock (Phase 4)', async () => {
@@ -406,7 +451,9 @@ describe('Note Core Handlers', () => {
         { 'instance-1': 5, 'instance-2': 3 } // Simple format (just sequence numbers)
       );
 
-      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith(noteId);
+      // See the dedicated ref-count regression test above: unloadNote is
+      // never called here, since no owning loadNote() was called either.
+      expect(mocks.crdtManager.unloadNote).not.toHaveBeenCalled();
     });
 
     it('should use task item type when deleting a task (Phase 4)', async () => {
@@ -668,8 +715,9 @@ describe('Note Core Handlers', () => {
 
       expect(result).toBe(2);
       expect(mocks.database.getDeletedNotes).toHaveBeenCalledWith(sdId);
-      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith('note-1');
-      expect(mocks.crdtManager.unloadNote).toHaveBeenCalledWith('note-2');
+      // permanentlyDeleteNote never calls unloadNote (gh#131 code review
+      // Finding - Concurrency; see the dedicated ref-count regression test).
+      expect(mocks.crdtManager.unloadNote).not.toHaveBeenCalled();
       expect(mocks.database.deleteNote).toHaveBeenCalledWith('note-1');
       expect(mocks.database.deleteNote).toHaveBeenCalledWith('note-2');
     });

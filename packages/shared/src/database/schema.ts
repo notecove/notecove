@@ -5,6 +5,20 @@
  */
 
 import type { EntityId } from '../types.js';
+import { SYNCABLE_ENTITY_TYPES } from '../types/entity-registry.js';
+
+/**
+ * Comma-separated, single-quoted list of allowed item_type values for the
+ * pending_item_sync.item_type CHECK constraint, generated from
+ * SYNCABLE_ENTITY_TYPES (the single source of truth for item types) so a
+ * newly added entity type can never again be missed here the way
+ * chat-channel was in migration v58 - which broke every chat-channel
+ * pending-sync insert until a follow-up migration (v59) rebuilt the table
+ * (gh#131 code review Finding - Code Smells / Change Resistance, Critical).
+ */
+const PENDING_ITEM_SYNC_ALLOWED_TYPES = SYNCABLE_ENTITY_TYPES.map(
+  (entry) => `'${entry.type}'`
+).join(',');
 
 /**
  * Note cache entry
@@ -1844,7 +1858,7 @@ export const SCHEMA_SQL = {
       item_id             TEXT NOT NULL,
       item_type           TEXT NOT NULL
                             CHECK (item_type IN
-                              ('note','task','folder','project','virtual-folder','reference','chat-channel')),
+                              (${PENDING_ITEM_SYNC_ALLOWED_TYPES})),
       source_instance_id  TEXT NOT NULL,
       expected_sequence   INTEGER NOT NULL,
       expected_profile_seq TEXT NOT NULL DEFAULT '',

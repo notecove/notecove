@@ -120,7 +120,7 @@ describe('useChatChannels', () => {
     mockGetUnreadChannelIds.mockResolvedValue([]);
   });
 
-  it('reloads the channel list when a channel.created event fires for the active SD', async () => {
+  it('reloads the channel list when a chatChannel:created event fires for the active SD', async () => {
     mockList.mockResolvedValueOnce([]);
     const { result } = renderHook(() => useChatChannels('sd-1'));
 
@@ -141,7 +141,7 @@ describe('useChatChannels', () => {
     expect(result.current.channels[0]?.id).toBe('channel-new');
   });
 
-  it('ignores a channel.created event for a different SD', async () => {
+  it('ignores a chatChannel:created event for a different SD', async () => {
     mockList.mockResolvedValue([]);
     const { result } = renderHook(() => useChatChannels('sd-1'));
 
@@ -171,7 +171,7 @@ describe('useChatChannels', () => {
     expect(result.current.deletedChannels[0]?.id).toBe('channel-deleted');
   });
 
-  it('reloads both lists when a channel.deleted event fires for the active SD', async () => {
+  it('reloads both lists when a chatChannel:deleted event fires for the active SD', async () => {
     const { result } = renderHook(() => useChatChannels('sd-1'));
     await waitFor(() => {
       expect(result.current.loading).toBe(false);
@@ -190,7 +190,7 @@ describe('useChatChannels', () => {
     expect(mockListDeleted).toHaveBeenCalled();
   });
 
-  it('reloads both lists when a channel.restored event fires for the active SD', async () => {
+  it('reloads both lists when a chatChannel:restored event fires for the active SD', async () => {
     const { result } = renderHook(() => useChatChannels('sd-1'));
     await waitFor(() => {
       expect(result.current.loading).toBe(false);
@@ -209,7 +209,7 @@ describe('useChatChannels', () => {
     expect(mockListDeleted).toHaveBeenCalled();
   });
 
-  it('reloads the channel list when a chatChannel.updated sync event fires for the active SD', async () => {
+  it('reloads the channel list when a chatChannel:syncUpdated sync event fires for the active SD', async () => {
     mockList.mockResolvedValueOnce([]);
     const { result } = renderHook(() => useChatChannels('sd-1'));
 
@@ -218,8 +218,8 @@ describe('useChatChannels', () => {
     });
     expect(result.current.channels).toEqual([]);
 
-    // Unlike channel.created (fired only by this instance's own IPC
-    // handlers), chatChannel.updated is what actually fires when a channel
+    // Unlike chatChannel:created (fired only by this instance's own IPC
+    // handlers), chatChannel:syncUpdated is what actually fires when a channel
     // is reloaded via cross-instance sync - a channel synced in from
     // another device must also refresh the list.
     mockList.mockResolvedValueOnce([createMockChannel({ id: 'channel-synced', name: 'general' })]);
@@ -234,7 +234,7 @@ describe('useChatChannels', () => {
     expect(result.current.channels[0]?.id).toBe('channel-synced');
   });
 
-  it('ignores a chatChannel.updated sync event for a different SD', async () => {
+  it('ignores a chatChannel:syncUpdated sync event for a different SD', async () => {
     mockList.mockResolvedValue([]);
     const { result } = renderHook(() => useChatChannels('sd-1'));
 
@@ -251,7 +251,7 @@ describe('useChatChannels', () => {
     expect(mockList).not.toHaveBeenCalled();
   });
 
-  it('reloads the channel list when a local channel.updated event fires for the active SD (gh#131 bug fix: renaming a channel must refresh the sidebar list)', async () => {
+  it('reloads the channel list when a local chatChannel:updated event fires for the active SD (gh#131 bug fix: renaming a channel must refresh the sidebar list)', async () => {
     mockList.mockResolvedValueOnce([createMockChannel({ id: 'channel-1', name: 'general' })]);
     const { result } = renderHook(() => useChatChannels('sd-1'));
 
@@ -271,7 +271,7 @@ describe('useChatChannels', () => {
     });
   });
 
-  it('ignores a local channel.updated event for a different SD', async () => {
+  it('ignores a local chatChannel:updated event for a different SD', async () => {
     mockList.mockResolvedValue([]);
     const { result } = renderHook(() => useChatChannels('sd-1'));
 
