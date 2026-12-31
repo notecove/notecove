@@ -9,11 +9,14 @@
 import { renderHook } from '@testing-library/react';
 import { act } from 'react';
 import type { Editor } from '@tiptap/react';
-import { useEditorImages } from '../useEditorImages';
+import { useEditorImages, savePastedImage } from '../useEditorImages';
 
 const mockGetActive = jest.fn();
 const mockPickAndSaveForNote = jest.fn();
 const mockPickAndSaveForTask = jest.fn();
+const mockSaveForNote = jest.fn();
+const mockSaveForTask = jest.fn();
+const mockImageSave = jest.fn();
 const mockGetPathForFile = jest.fn();
 const mockAddFile = jest.fn();
 
@@ -24,7 +27,10 @@ beforeAll(() => {
       media: {
         pickAndSaveForNote: mockPickAndSaveForNote,
         pickAndSaveForTask: mockPickAndSaveForTask,
+        saveForNote: mockSaveForNote,
+        saveForTask: mockSaveForTask,
       },
+      image: { save: mockImageSave },
       getPathForFile: mockGetPathForFile,
       attachment: { addFile: mockAddFile },
     },
@@ -203,6 +209,39 @@ describe('useEditorImages itemType routing (Finding #9a)', () => {
     dom.remove();
   });
 
+  it('saves a dropped image via savePastedImage, routed to task storage', async () => {
+    const dom = document.createElement('div');
+    document.body.appendChild(dom);
+    const editor = createMockEditorWithSchema(dom);
+    mockGetActive.mockResolvedValue('sd-1');
+    mockSaveForTask.mockResolvedValue({ mediaRef: 'tasks_task-1_0' });
+
+    const ref = { current: dom.parentElement as HTMLDivElement };
+    renderHook(() => useEditorImages(editor, ref, 'task-1', 'task'));
+
+    const file = new File([new Uint8Array([1, 2, 3])], 'screenshot.png', { type: 'image/png' });
+    await act(async () => {
+      dispatchDrop(dom, [file]);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // The drop handler shares its routing logic with savePastedImage (used
+    // by paste), so a dropped image with an itemId goes through saveForTask,
+    // never the legacy image.save path.
+    expect(mockSaveForTask).toHaveBeenCalledWith(
+      'sd-1',
+      'task-1',
+      expect.any(Uint8Array),
+      'image/png',
+      'screenshot.png'
+    );
+    expect(mockImageSave).not.toHaveBeenCalled();
+    expect(editor.view.dispatch).toHaveBeenCalled();
+    dom.remove();
+  });
+
   it('reports an error for a dropped non-image file when the item has no id yet', async () => {
     const dom = document.createElement('div');
     document.body.appendChild(dom);
@@ -227,5 +266,41 @@ describe('useEditorImages itemType routing (Finding #9a)', () => {
     expect(mockAddFile).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith(expect.stringMatching(/not been saved/i));
     dom.remove();
+  });
+});
+
+describe('savePastedImage (gh#121 — pasted images must route like drag-and-drop)', () => {
+  it('saves to co-located media storage and returns its mediaRef when itemId is set', async () => {
+    mockSaveForTask.mockResolvedValue({ mediaRef: 'tasks_task-1_0' });
+    const data = new Uint8Array([1, 2, 3]);
+
+    const result = await savePastedImage('sd-1', 'task-1', 'task', data, 'image/png', 'pasted.png');
+
+    expect(mockSaveForTask).toHaveBeenCalledWith('sd-1', 'task-1', data, 'image/png', 'pasted.png');
+    expect(mockImageSave).not.toHaveBeenCalled();
+    expect(result).toEqual({ imageId: 'tasks_task-1_0' });
+  });
+
+  it('saves to co-located media storage for notes too, not just tasks', async () => {
+    mockSaveForNote.mockResolvedValue({ mediaRef: 'notes_note-1_0' });
+    const data = new Uint8Array([7, 8, 9]);
+
+    const result = await savePastedImage('sd-1', 'note-1', 'note', data, 'image/png', 'pasted.png');
+
+    expect(mockSaveForNote).toHaveBeenCalledWith('sd-1', 'note-1', data, 'image/png', 'pasted.png');
+    expect(mockImageSave).not.toHaveBeenCalled();
+    expect(result).toEqual({ imageId: 'notes_note-1_0' });
+  });
+
+  it('falls back to legacy image storage when itemId is null', async () => {
+    mockImageSave.mockResolvedValue({ imageId: 'abc123hash', filename: 'abc123hash.png' });
+    const data = new Uint8Array([4, 5, 6]);
+
+    const result = await savePastedImage('sd-1', null, 'note', data, 'image/png', 'pasted.png');
+
+    expect(mockImageSave).toHaveBeenCalledWith('sd-1', data, 'image/png');
+    expect(mockSaveForNote).not.toHaveBeenCalled();
+    expect(mockSaveForTask).not.toHaveBeenCalled();
+    expect(result).toEqual({ imageId: 'abc123hash' });
   });
 });

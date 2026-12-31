@@ -47,13 +47,20 @@ export function getImageMimeType(file: File): string | null {
 }
 
 /**
+ * Whether an editor item is a note or a task — determines which IPC
+ * namespace (`media.saveForNote` vs. `media.saveForTask`, etc.) a save
+ * routes to.
+ */
+export type ItemType = 'note' | 'task';
+
+/**
  * Save media to the note's or task's own ordinal-based attachment storage,
  * routing to whichever IPC method matches itemType.
  */
 export function saveMediaForItem(
   sdId: string,
   itemId: string,
-  itemType: 'note' | 'task',
+  itemType: ItemType,
   data: Uint8Array,
   mimeType: string,
   originalFilename: string
@@ -64,10 +71,34 @@ export function saveMediaForItem(
 }
 
 /**
+ * Save an editor image (from paste or drop), routing to the co-located
+ * ordinal-based attachment storage when an itemId is available (so the
+ * CLI's attachment endpoints, which only read that storage, can find it),
+ * falling back to legacy hash-based storage otherwise (gh#121). The legacy
+ * fallback has no per-item directory to store a filename alongside, so
+ * `originalFilename` is only honored when itemId is present.
+ */
+export async function savePastedImage(
+  sdId: string,
+  itemId: string | null,
+  itemType: ItemType,
+  data: Uint8Array,
+  mimeType: string,
+  originalFilename: string
+): Promise<{ imageId: string }> {
+  if (itemId) {
+    const result = await saveMediaForItem(sdId, itemId, itemType, data, mimeType, originalFilename);
+    return { imageId: result.mediaRef };
+  }
+  const result = await window.electronAPI.image.save(sdId, data, mimeType);
+  return { imageId: result.imageId };
+}
+
+/**
  * Open the file picker and save selected images to the note's or task's own
  * ordinal-based attachment storage, routing to whichever IPC method matches itemType.
  */
-export function pickAndSaveMediaForItem(sdId: string, itemId: string, itemType: 'note' | 'task') {
+export function pickAndSaveMediaForItem(sdId: string, itemId: string, itemType: ItemType) {
   return itemType === 'task'
     ? window.electronAPI.media.pickAndSaveForTask(sdId, itemId)
     : window.electronAPI.media.pickAndSaveForNote(sdId, itemId);
@@ -93,7 +124,7 @@ export function useEditorImages(
   editor: Editor | null,
   editorContainerRef: RefObject<HTMLDivElement | null>,
   itemId?: string | null,
-  itemType: 'note' | 'task' = 'note',
+  itemType: ItemType = 'note',
   onError?: (message: string) => void
 ): void {
   // DOM-level drop handler for image files
@@ -232,28 +263,18 @@ export function useEditorImages(
             mimeType
           );
 
-          // Save the image via IPC
-          // Use ordinal-based media API if itemId is available (Phase 12), otherwise legacy
-          let imageId: string;
-          if (itemId) {
-            // New ordinal-based media storage, routed to note or task storage
-            // to match where the editor's content actually lives.
-            const result = await saveMediaForItem(
-              sdId,
-              itemId,
-              itemType,
-              data,
-              mimeType,
-              file.name
-            );
-            imageId = result.mediaRef; // e.g., "notes_abc123_0" or "tasks_abc123_0"
-            console.log('[useEditorImages] Dropped image saved with mediaRef:', imageId);
-          } else {
-            // Legacy hash-based storage
-            const result = await window.electronAPI.image.save(sdId, data, mimeType);
-            imageId = result.imageId;
-            console.log('[useEditorImages] Dropped image saved with legacy ID:', imageId);
-          }
+          // Save the image via IPC, routing to co-located or legacy storage
+          // depending on itemId availability (shared with the paste handler
+          // in TipTapEditor.tsx, so the two insertion paths can't diverge).
+          const { imageId } = await savePastedImage(
+            sdId,
+            itemId ?? null,
+            itemType,
+            data,
+            mimeType,
+            file.name
+          );
+          console.log('[useEditorImages] Dropped image saved with ID:', imageId);
 
           // The editor may have unmounted while this save was in flight.
           if (editor.isDestroyed) return;

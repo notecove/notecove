@@ -58,7 +58,7 @@ import { getTipTapEditorStyles } from './tipTapEditorStyles';
 import { getEditorExtensions, type EditorExtensionCallbacks } from './getEditorExtensions';
 import { useNoteSync, type UseNoteSyncRefs, type UseNoteSyncState } from './useNoteSync';
 import { useEditorStateRestoration } from './useEditorStateRestoration';
-import { useEditorImages } from './useEditorImages';
+import { useEditorImages, savePastedImage, type ItemType } from './useEditorImages';
 import { useEditorComments, type CommentCallbacks } from './useEditorComments';
 import { useEditorContextMenu } from './useEditorContextMenu';
 import { useEditorLinkPopovers } from './useEditorLinkPopovers';
@@ -179,7 +179,7 @@ interface TipTapEditorProps {
   /** When true, enables the CitekeyDecoration extension (BibTeX entitlement required) */
   showCitekeyDecoration?: boolean;
   /** Whether the editor is being used for a note or a task (affects attachment IPC calls) */
-  itemType?: 'note' | 'task';
+  itemType?: ItemType;
   /** Callback when the attachments panel button is clicked in the toolbar */
   onAttachmentsPanelClick?: () => void;
 }
@@ -659,9 +659,30 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
 
                 console.log('[TipTapEditor] Saving image, size:', data.length, 'type:', mimeType);
 
-                // Save the image via IPC (returns {imageId, filename})
-                const result = await window.electronAPI.image.save(sdId, data, mimeType);
+                // Route to the item's own co-located attachment storage when
+                // available (so the CLI's attachment endpoints can find it),
+                // falling back to legacy hash-based storage otherwise (gh#121).
+                const result = await savePastedImage(
+                  sdId,
+                  noteIdRef.current,
+                  itemType,
+                  data,
+                  mimeType,
+                  blob.name || 'pasted-image.png'
+                );
                 console.log('[TipTapEditor] Image saved with ID:', result.imageId);
+
+                // The view may have been destroyed while the save was in
+                // flight (e.g. the user navigated to a different note/task,
+                // which force-remounts the editor). Bail out rather than
+                // dispatch into a dead view — the attachment is still saved
+                // on disk, just not inserted into any document.
+                if (view.isDestroyed) {
+                  console.warn(
+                    '[TipTapEditor] Editor view destroyed before pasted image could be inserted'
+                  );
+                  return;
+                }
 
                 // Insert the image node at current cursor position
                 const { state } = view;
@@ -843,7 +864,12 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
     // onDOIDetected is intentionally excluded — it's read via onDOIDetectedRef
     // so this object's reference stays stable even when the parent passes a
     // new callback instance on every render (see onDOIDetectedRef above).
-    [spellcheckEnabled]
+    // itemType IS included (unlike noteId, which is read via noteIdRef): both
+    // callers force a full remount on item-identity change (key={noteId}/
+    // key={task.id}), so itemType can't change for a mounted instance today,
+    // but capturing it directly here (rather than via a ref) means this
+    // memo must be recreated if that ever stops being true.
+    [spellcheckEnabled, itemType]
   );
 
   // Track content changes for title extraction and heading updates.
