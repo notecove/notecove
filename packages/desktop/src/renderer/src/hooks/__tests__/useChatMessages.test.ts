@@ -8,6 +8,8 @@ import type { ChatMessageResponse } from '../../types/electron';
 
 let onSyncUpdatedCallback: ((channelId: string, sdId: string) => void) | null = null;
 let onMessageAddedCallback: ((channelId: string, messageId: string) => void) | null = null;
+let onReactionRemovedCallback:
+  ((channelId: string, messageId: string, reactionId: string) => void) | null = null;
 const mockGetMessages = jest.fn();
 const mockGetReadState = jest.fn();
 const mockMarkChannelRead = jest.fn();
@@ -21,6 +23,12 @@ const mockOnMessageAdded = jest.fn().mockImplementation((cb) => {
   onMessageAddedCallback = cb;
   return () => {
     onMessageAddedCallback = null;
+  };
+});
+const mockOnReactionRemoved = jest.fn().mockImplementation((cb) => {
+  onReactionRemovedCallback = cb;
+  return () => {
+    onReactionRemovedCallback = null;
   };
 });
 const noop = jest.fn().mockImplementation(() => () => {
@@ -52,6 +60,7 @@ Object.defineProperty(window, 'electronAPI', {
       onMessageAdded: mockOnMessageAdded,
       onReplyAdded: noop,
       onReactionAdded: noop,
+      onReactionRemoved: mockOnReactionRemoved,
       onMessageEdited: noop,
       onMessageDeleted: noop,
       onSyncUpdated: mockOnSyncUpdated,
@@ -158,6 +167,42 @@ describe('useChatMessages', () => {
       expect(result.current.messages).toHaveLength(1);
     });
     expect(result.current.messages[0]?.id).toBe('message-2');
+  });
+
+  it('reloads messages when a chatChannel:reactionRemoved event fires for the open channel (gh#131 follow-up: onReactionRemoved was never subscribed)', async () => {
+    mockGetMessages.mockResolvedValueOnce({ messages: [] });
+    const { result } = renderHook(() => useChatMessages('channel-1'));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.messages).toEqual([]);
+
+    mockGetMessages.mockResolvedValueOnce({ messages: [createMockMessage({ id: 'message-2' })] });
+
+    act(() => {
+      onReactionRemovedCallback?.('channel-1', 'message-1', 'reaction-1');
+    });
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(1);
+    });
+    expect(result.current.messages[0]?.id).toBe('message-2');
+  });
+
+  it('ignores a chatChannel:reactionRemoved event for a different channel', async () => {
+    const { result } = renderHook(() => useChatMessages('channel-1'));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockGetMessages.mockClear();
+
+    act(() => {
+      onReactionRemovedCallback?.('channel-other', 'message-1', 'reaction-1');
+    });
+
+    expect(mockGetMessages).not.toHaveBeenCalled();
   });
 
   it('ignores a chatChannel:syncUpdated sync event for a different channel', async () => {

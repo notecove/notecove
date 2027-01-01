@@ -8,15 +8,78 @@
  */
 
 import React, { useRef, useState } from 'react';
-import { Box, IconButton, Typography, Button } from '@mui/material';
+import { Box, IconButton, Typography, Button, Popover } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
+import AddReactionOutlinedIcon from '@mui/icons-material/AddReactionOutlined';
 import {
   CommentEditor,
   type CommentDraft,
   type CommentEditorHandle,
 } from '../CommentPanel/CommentEditor';
 import { RichCommentContent } from '../CommentPanel/RichCommentContent';
+import { ChatReactionDisplay } from './ChatReactionDisplay';
+import { ChatReactionPicker } from './ChatReactionPicker';
 import type { ChatMessageResponse } from '../../types/electron';
+
+interface ReactionTargetRowProps {
+  channelId: string;
+  messageId: string;
+  reactions: ChatMessageResponse['reactions'];
+  targetType: 'message' | 'reply';
+  targetId: string;
+  reactButtonTestId: string;
+}
+
+// Shared by the thread's root message and each reply: a reaction-display row
+// plus an "Add reaction" trigger opening a popover with the quick-reaction
+// picker (gh#131 follow-up: reaction data/IPC/CRDT support existed, but no
+// chat UI ever rendered or added reactions).
+const ReactionTargetRow: React.FC<ReactionTargetRowProps> = ({
+  channelId,
+  messageId,
+  reactions,
+  targetType,
+  targetId,
+  reactButtonTestId,
+}) => {
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+      <ChatReactionDisplay
+        channelId={channelId}
+        messageId={messageId}
+        reactions={reactions}
+        targetType={targetType}
+        targetId={targetId}
+      />
+      <IconButton
+        data-testid={reactButtonTestId}
+        size="small"
+        aria-label="Add reaction"
+        onClick={(e) => setAnchorEl(e.currentTarget)}
+      >
+        <AddReactionOutlinedIcon fontSize="small" />
+      </IconButton>
+      <Popover
+        open={!!anchorEl}
+        anchorEl={anchorEl}
+        onClose={() => setAnchorEl(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      >
+        <Box sx={{ p: 0.5 }}>
+          <ChatReactionPicker
+            channelId={channelId}
+            messageId={messageId}
+            targetType={targetType}
+            targetId={targetId}
+            onReactionAdded={() => setAnchorEl(null)}
+          />
+        </Box>
+      </Popover>
+    </Box>
+  );
+};
 
 interface ChatThreadPanelProps {
   message: ChatMessageResponse;
@@ -102,6 +165,14 @@ export const ChatThreadPanel: React.FC<ChatThreadPanelProps> = ({
             itemId={channelId}
             itemType="channel"
           />
+          <ReactionTargetRow
+            channelId={channelId}
+            messageId={message.id}
+            reactions={message.reactions}
+            targetType="message"
+            targetId={message.id}
+            reactButtonTestId="chat-thread-message-react-button"
+          />
         </Box>
         {message.replies.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
@@ -123,6 +194,14 @@ export const ChatThreadPanel: React.FC<ChatThreadPanelProps> = ({
                 contentJson={reply.contentJson}
                 itemId={channelId}
                 itemType="channel"
+              />
+              <ReactionTargetRow
+                channelId={channelId}
+                messageId={message.id}
+                reactions={message.reactions}
+                targetType="reply"
+                targetId={reply.id}
+                reactButtonTestId="chat-thread-reply-react-button"
               />
             </Box>
           ))

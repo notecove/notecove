@@ -114,6 +114,13 @@ export function useChatMessages(channelId: string | null | undefined) {
         if (changedChannelId === channelId) reload();
       }
     );
+    // Without this, a reaction removed (especially from another window/
+    // device) never reloaded an already-open channel (gh#131 follow-up).
+    const cleanupReactionRemoved = window.electronAPI.chatChannel.onReactionRemoved(
+      (changedChannelId) => {
+        if (changedChannelId === channelId) reload();
+      }
+    );
     const cleanupEdited = window.electronAPI.chatChannel.onMessageEdited((changedChannelId) => {
       if (changedChannelId === channelId) reload();
     });
@@ -135,6 +142,7 @@ export function useChatMessages(channelId: string | null | undefined) {
       cleanupAdded();
       cleanupReplyAdded();
       cleanupReactionAdded();
+      cleanupReactionRemoved();
       cleanupEdited();
       cleanupDeleted();
       cleanupSyncUpdated();

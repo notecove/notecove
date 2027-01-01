@@ -87,6 +87,14 @@ beforeEach(() => {
   mockGetChannel.mockResolvedValue(makeChannel());
   mockUpdateChannel.mockResolvedValue({ success: true, channel: makeChannel() });
   (window as unknown as { electronAPI: unknown }).electronAPI = {
+    user: {
+      getCurrentProfile: jest.fn().mockResolvedValue({
+        profileId: 'alice',
+        username: 'Alice',
+        handle: '@alice',
+      }),
+      onProfileChanged: jest.fn().mockImplementation(() => () => {}),
+    },
     chatChannelHistory: {
       getSessions: jest.fn().mockResolvedValue([]),
     },
@@ -96,6 +104,8 @@ beforeEach(() => {
       onUpdated: jest.fn().mockImplementation(() => () => {}),
       onSyncUpdated: jest.fn().mockImplementation(() => () => {}),
       markThreadRead: jest.fn().mockResolvedValue(undefined),
+      addReaction: jest.fn().mockResolvedValue({ success: true }),
+      removeReaction: jest.fn().mockResolvedValue({ success: true }),
     },
   };
 });

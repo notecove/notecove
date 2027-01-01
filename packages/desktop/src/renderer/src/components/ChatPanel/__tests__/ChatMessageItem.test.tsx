@@ -6,6 +6,18 @@ jest.mock('../../CommentPanel/CommentEditor', () =>
   jest.requireActual('../../CommentPanel/__tests__/mockCommentEditor')
 );
 
+jest.mock('../ChatReactionDisplay', () => ({
+  ChatReactionDisplay: ({ targetId }: { targetId: string }) => (
+    <div data-testid="chat-reaction-display">{`reactions:${targetId}`}</div>
+  ),
+}));
+
+jest.mock('../ChatReactionPicker', () => ({
+  ChatReactionPicker: ({ targetId }: { targetId: string }) => (
+    <div data-testid="chat-reaction-picker">{`picker:${targetId}`}</div>
+  ),
+}));
+
 import { ChatMessageItem, chatMessageItemAreEqual } from '../ChatMessageItem';
 
 function makeMessage(overrides: Partial<ChatMessageResponse> = {}): ChatMessageResponse {
@@ -351,6 +363,52 @@ describe('ChatMessageItem', () => {
     });
   });
 
+  describe('reactions (gh#131 follow-up: reaction UI was missing entirely from chat)', () => {
+    it('renders ChatReactionDisplay for the message when not deleted', () => {
+      render(
+        <ChatMessageItem
+          message={makeMessage({ id: 'msg1' })}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+        />
+      );
+      expect(screen.getByTestId('chat-reaction-display')).toHaveTextContent('reactions:msg1');
+    });
+
+    it('does not render ChatReactionDisplay when the message is deleted', () => {
+      render(
+        <ChatMessageItem
+          message={makeMessage({ deleted: true, content: '' })}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+        />
+      );
+      expect(screen.queryByTestId('chat-reaction-display')).not.toBeInTheDocument();
+    });
+
+    it('opens the reaction picker when the "Add reaction" button is clicked', async () => {
+      render(
+        <ChatMessageItem
+          message={makeMessage({ id: 'msg1' })}
+          channelId="channel1"
+          onEdit={jest.fn()}
+          onDelete={jest.fn()}
+          onRefreshPendingLink={jest.fn()}
+          formatDate={formatDate}
+        />
+      );
+      expect(screen.queryByTestId('chat-reaction-picker')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('chat-message-react-button'));
+      expect(await screen.findByTestId('chat-reaction-picker')).toHaveTextContent('picker:msg1');
+    });
+  });
+
   describe('thread participants/count row (gh#131: start/open a thread from a message)', () => {
     it('does not render a thread row when there are no replies', () => {
       render(
@@ -481,6 +539,27 @@ describe('ChatMessageItem', () => {
               contentJson: null,
               created: 1,
               modified: 1,
+            },
+          ],
+        }),
+      };
+      expect(chatMessageItemAreEqual(prev, next)).toBe(false);
+    });
+
+    it('detects a reaction added behind a new message object', () => {
+      const prev = makeProps();
+      const next = {
+        ...prev,
+        message: makeMessage({
+          reactions: [
+            {
+              id: 'r1',
+              targetType: 'message' as const,
+              targetId: 'msg1',
+              emoji: '👍',
+              authorId: 'bob',
+              authorName: 'Bob',
+              created: 1,
             },
           ],
         }),

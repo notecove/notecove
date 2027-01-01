@@ -28,6 +28,7 @@ import {
   ListItemText,
   Avatar,
   AvatarGroup,
+  Popover,
 } from '@mui/material';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import EditIcon from '@mui/icons-material/Edit';
@@ -36,11 +37,15 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ForumIcon from '@mui/icons-material/Forum';
 import SyncProblemIcon from '@mui/icons-material/SyncProblem';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import AddReactionOutlinedIcon from '@mui/icons-material/AddReactionOutlined';
 import { CommentEditor, type CommentDraft } from '../CommentPanel/CommentEditor';
 import { RichCommentContent } from '../CommentPanel/RichCommentContent';
+import { ChatReactionDisplay } from './ChatReactionDisplay';
+import { ChatReactionPicker } from './ChatReactionPicker';
 import type {
   ChatMessageResponse,
   ChatMessagePendingLink,
+  ChatMessageReactionResponse,
   ChatMessageReplyResponse,
 } from '../../types/electron';
 
@@ -90,6 +95,7 @@ const ChatMessageItemBase: React.FC<ChatMessageItemProps> = ({
   const [catchingUpDetailsOpen, setCatchingUpDetailsOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
+  const [reactionPickerAnchorEl, setReactionPickerAnchorEl] = useState<HTMLElement | null>(null);
   // Dedupe thread participants by author, preserving the order each first
   // replied in - feeds the "circles with initials" summary row (gh#131).
   const uniqueReplyAuthors = Array.from(
@@ -255,6 +261,30 @@ const ChatMessageItemBase: React.FC<ChatMessageItemProps> = ({
           />
           <Box sx={{ display: 'flex', ml: 'auto' }}>
             <IconButton
+              data-testid="chat-message-react-button"
+              size="small"
+              aria-label="Add reaction"
+              onClick={(e) => setReactionPickerAnchorEl(e.currentTarget)}
+            >
+              <AddReactionOutlinedIcon fontSize="small" />
+            </IconButton>
+            <Popover
+              open={!!reactionPickerAnchorEl}
+              anchorEl={reactionPickerAnchorEl}
+              onClose={() => setReactionPickerAnchorEl(null)}
+              anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            >
+              <Box sx={{ p: 0.5 }}>
+                <ChatReactionPicker
+                  channelId={channelId}
+                  messageId={message.id}
+                  targetType="message"
+                  targetId={message.id}
+                  onReactionAdded={() => setReactionPickerAnchorEl(null)}
+                />
+              </Box>
+            </Popover>
+            <IconButton
               data-testid="chat-message-more-button"
               size="small"
               aria-label="Message actions"
@@ -313,6 +343,16 @@ const ChatMessageItemBase: React.FC<ChatMessageItemProps> = ({
             </Menu>
           </Box>
         </Box>
+      )}
+
+      {!message.deleted && !isEditing && (
+        <ChatReactionDisplay
+          channelId={channelId}
+          messageId={message.id}
+          reactions={message.reactions}
+          targetType="message"
+          targetId={message.id}
+        />
       )}
 
       {!message.deleted && !isEditing && message.replies.length > 0 && (
@@ -380,6 +420,18 @@ function pendingAreEqual(prev: ChatMessagePendingLink[], next: ChatMessagePendin
   });
 }
 
+function reactionsAreEqual(
+  prev: ChatMessageReactionResponse[],
+  next: ChatMessageReactionResponse[]
+): boolean {
+  if (prev === next) return true;
+  if (prev.length !== next.length) return false;
+  return prev.every((p, i) => {
+    const n = next[i];
+    return n !== undefined && p.id === n.id && p.emoji === n.emoji;
+  });
+}
+
 function repliesAreEqual(
   prev: ChatMessageReplyResponse[],
   next: ChatMessageReplyResponse[]
@@ -421,7 +473,8 @@ export function chatMessageItemAreEqual(
       p.content !== n.content ||
       p.contentJson !== n.contentJson ||
       !pendingAreEqual(p.pending, n.pending) ||
-      !repliesAreEqual(p.replies, n.replies)
+      !repliesAreEqual(p.replies, n.replies) ||
+      !reactionsAreEqual(p.reactions, n.reactions)
     ) {
       return false;
     }

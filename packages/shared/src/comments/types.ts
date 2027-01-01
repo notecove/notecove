@@ -174,12 +174,18 @@ export function generateCommentId(): EntityId {
 /**
  * Aggregate reactions by emoji for display.
  *
+ * Accepts any reaction-shaped records exposing emoji/authorId/authorName -
+ * not just CommentReaction - since the grouping logic only reads those three
+ * fields. This lets chat message/reply reactions (ChatMessageReactionResponse,
+ * whose targetType is 'message' | 'reply' rather than 'thread' | 'reply')
+ * reuse the same aggregation without an adapter or a duplicate copy of it.
+ *
  * @param reactions - Array of reactions to aggregate
  * @param currentUserId - Current user's profile ID (for highlighting own reactions)
  * @returns Array of aggregated reactions sorted by count
  */
 export function aggregateReactions(
-  reactions: CommentReaction[],
+  reactions: Array<Pick<CommentReaction, 'emoji' | 'authorId' | 'authorName'>>,
   currentUserId: string
 ): AggregatedReaction[] {
   const byEmoji = new Map<string, Map<string, string>>();
