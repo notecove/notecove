@@ -19,6 +19,7 @@
 
 import type { FileSystemAdapter } from './types.js';
 import { serializeVectorClock, type VectorClock } from '../utils/vector-clock.js';
+import type { ActivityItemType } from './activity-sync.js';
 
 /**
  * Item types recorded in the deletion log.
@@ -26,8 +27,13 @@ import { serializeVectorClock, type VectorClock } from '../utils/vector-clock.js
  * Only non-singleton items are logged here. Singleton items (folder, project,
  * virtual-folder) encode deletions inside their CRDT documents and propagate
  * via the activity log — they do NOT write deletion log entries.
+ *
+ * Expressed as a subset of ActivityItemType, the activity log's single
+ * source of truth for item types, rather than a third independent literal
+ * union (gh#131 code review Finding - Code Smells / Change Resistance,
+ * High), so this list can't silently drift from the activity log's.
  */
-export type ItemType = 'note' | 'task' | 'reference' | 'chat-channel';
+export type ItemType = Extract<ActivityItemType, 'note' | 'task' | 'reference' | 'chat-channel'>;
 
 export class DeletionLogger {
   private deletionLogPath: string;

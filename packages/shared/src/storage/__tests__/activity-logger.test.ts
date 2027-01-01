@@ -2,7 +2,8 @@
  * Activity Logger Tests
  */
 
-import { ActivityLogger, compactActivityLogContent } from '../activity-logger.js';
+import { ActivityLogger, compactActivityLogContent, KNOWN_ITEM_TYPES } from '../activity-logger.js';
+import { ACTIVITY_ITEM_TYPES } from '../activity-sync.js';
 import { FileSystemAdapter } from '../types.js';
 
 describe('ActivityLogger', () => {
@@ -1170,5 +1171,16 @@ describe('ActivityLogger', () => {
       expect(unpersisted[0]!.itemId).toBe('note-5');
       expect(unpersisted[unpersisted.length - 1]!.itemId).toBe('note-104');
     });
+  });
+});
+
+describe('KNOWN_ITEM_TYPES', () => {
+  // Regression guard for gh#131 code review Finding - Code Smells / Change
+  // Resistance, High: KNOWN_ITEM_TYPES used to be a second hand-maintained
+  // copy of the same item-type list as activity-sync.ts's ActivityItemType,
+  // and could silently drift from it. It's now derived from
+  // ACTIVITY_ITEM_TYPES, so this just reconfirms that hasn't regressed.
+  it('contains exactly the activity-sync ACTIVITY_ITEM_TYPES values', () => {
+    expect([...KNOWN_ITEM_TYPES].sort()).toEqual([...ACTIVITY_ITEM_TYPES].sort());
   });
 });

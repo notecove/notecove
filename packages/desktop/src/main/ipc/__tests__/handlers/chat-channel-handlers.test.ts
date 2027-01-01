@@ -55,6 +55,7 @@ describe('permanentlyDeleteChannel', () => {
       },
       database: {
         getChatChannelRepository: () => chatChannelRepo,
+        getChatMessageReactionRepository: () => chatChannelRepo,
         getChatChannelSyncStateRepository: () => chatChannelSyncStateRepo,
         getStorageDir: jest
           .fn()
@@ -274,6 +275,7 @@ describe('runChannelAutoCleanup', () => {
       },
       database: {
         getChatChannelRepository: () => chatChannelRepo,
+        getChatMessageReactionRepository: () => chatChannelRepo,
         getChatChannelSyncStateRepository: () => chatChannelSyncStateRepo,
         getStorageDir: jest.fn().mockResolvedValue(null),
       },
@@ -312,6 +314,7 @@ describe('runChannelAutoCleanup', () => {
       },
       database: {
         getChatChannelRepository: () => chatChannelRepo,
+        getChatMessageReactionRepository: () => chatChannelRepo,
         getChatChannelSyncStateRepository: () => chatChannelSyncStateRepo,
         getStorageDir: jest.fn().mockResolvedValue(null),
       },

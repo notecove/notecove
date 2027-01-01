@@ -26,19 +26,28 @@ const STALE_SEQUENCE_GAP_THRESHOLD = 50;
 export const DEFAULT_FAST_PATH_MAX_DELAY_MS = 60000; // 60 seconds
 
 /**
- * Item types supported in activity sync
+ * Item types supported in activity sync. Single source of truth for this
+ * set - also re-exported as activity-logger.ts's ItemType and used to build
+ * deletion-logger.ts's narrower ItemType, so the three can't independently
+ * drift out of sync with each other again (gh#131 code review Finding -
+ * Code Smells / Change Resistance, High: this union and the knownItemTypes
+ * array below it were previously two hand-maintained copies of the same
+ * list in this file alone, before even considering the other two files).
  */
-export type ActivityItemType =
-  | 'note'
-  | 'task'
-  | 'folder'
-  | 'project'
-  | 'virtual-folder'
-  | 'media-note'
-  | 'media-task'
-  | 'media-channel'
-  | 'reference'
-  | 'chat-channel';
+export const ACTIVITY_ITEM_TYPES = [
+  'note',
+  'task',
+  'folder',
+  'project',
+  'virtual-folder',
+  'media-note',
+  'media-task',
+  'media-channel',
+  'reference',
+  'chat-channel',
+] as const;
+
+export type ActivityItemType = (typeof ACTIVITY_ITEM_TYPES)[number];
 
 export interface ActivitySyncCallbacks {
   /**
@@ -276,19 +285,7 @@ export function parseActivityLine(line: string): ParsedActivityLine | null {
   if (!firstPart) return null;
 
   // Detect format by checking if first part is a known itemType
-  const knownItemTypes = [
-    'note',
-    'task',
-    'folder',
-    'project',
-    'virtual-folder',
-    'media-note',
-    'media-task',
-    'media-channel',
-    'reference',
-    'chat-channel',
-  ];
-  const isNewestFormat = knownItemTypes.includes(firstPart);
+  const isNewestFormat = (ACTIVITY_ITEM_TYPES as readonly string[]).includes(firstPart);
 
   if (isNewestFormat) {
     // Newest format: itemtype|itemid|sequence (or itemtype|itemid|attachmentId for media)

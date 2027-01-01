@@ -16,21 +16,16 @@
  */
 
 import type { FileSystemAdapter } from './types.js';
+import { ACTIVITY_ITEM_TYPES, type ActivityItemType } from './activity-sync.js';
 
 /**
- * Item types that can be tracked in activity log
+ * Item types that can be tracked in activity log. Re-exports
+ * activity-sync.ts's ActivityItemType rather than re-declaring the same
+ * union (gh#131 code review Finding - Code Smells / Change Resistance,
+ * High: this type and the KNOWN_ITEM_TYPES Set below it were previously two
+ * hand-maintained copies of the same list in this file alone).
  */
-export type ItemType =
-  | 'note'
-  | 'task'
-  | 'folder'
-  | 'project'
-  | 'virtual-folder'
-  | 'media-note'
-  | 'media-task'
-  | 'media-channel'
-  | 'reference'
-  | 'chat-channel';
+export type ItemType = ActivityItemType;
 
 /** A dropped-entry record, as persisted to the sidecar file (see getDroppedLogPath()). */
 export interface DroppedActivityRecord {
@@ -90,20 +85,10 @@ interface ActivityLoggerOptions {
 }
 
 /**
- * Known item types for format detection during compaction
+ * Known item types for format detection during compaction, derived from
+ * ACTIVITY_ITEM_TYPES (see the ItemType comment above).
  */
-const KNOWN_ITEM_TYPES = new Set([
-  'note',
-  'task',
-  'folder',
-  'project',
-  'virtual-folder',
-  'media-note',
-  'media-task',
-  'media-channel',
-  'reference',
-  'chat-channel',
-]);
+export const KNOWN_ITEM_TYPES: ReadonlySet<string> = new Set<string>(ACTIVITY_ITEM_TYPES);
 
 /**
  * Compact activity log content using smart deduplication algorithm.

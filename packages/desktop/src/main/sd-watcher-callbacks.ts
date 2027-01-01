@@ -118,6 +118,9 @@ async function syncChatChannelToDb(
   if (!metadata) return;
 
   const chatChannelRepo = (database as SqliteDatabase).getChatChannelRepository();
+  const chatMessageRepo = (database as SqliteDatabase).getChatMessageRepository();
+  const chatReplyRepo = (database as SqliteDatabase).getChatMessageReplyRepository();
+  const chatReactionRepo = (database as SqliteDatabase).getChatMessageReactionRepository();
 
   await chatChannelRepo.upsertChannel({
     id: metadata.id,
@@ -142,17 +145,17 @@ async function syncChatChannelToDb(
   // - Performance). The three lookups below are each a single query, not an
   // N+1 per message, via getAllRepliesForChannel/getAllReactionsForChannel.
   const [cachedMessages, cachedReplies, cachedReactions] = await Promise.all([
-    chatChannelRepo.getMessagesForChannel(metadata.id),
-    chatChannelRepo.getAllRepliesForChannel(metadata.id),
-    chatChannelRepo.getAllReactionsForChannel(metadata.id),
+    chatMessageRepo.getMessagesForChannel(metadata.id),
+    chatReplyRepo.getAllRepliesForChannel(metadata.id),
+    chatReactionRepo.getAllReactionsForChannel(metadata.id),
   ]);
   const cachedMessageModified = new Map(cachedMessages.map((m) => [m.id, m.modified]));
   const cachedReplyModified = new Map(cachedReplies.map((r) => [r.id, r.modified]));
   const cachedReactionIds = new Set(cachedReactions.map((r) => r.id));
 
-  const pendingMessages: Parameters<typeof chatChannelRepo.upsertMessage>[0][] = [];
-  const pendingReplies: Parameters<typeof chatChannelRepo.upsertReply>[0][] = [];
-  const pendingReactions: Parameters<typeof chatChannelRepo.upsertReaction>[0][] = [];
+  const pendingMessages: Parameters<typeof chatMessageRepo.upsertMessage>[0][] = [];
+  const pendingReplies: Parameters<typeof chatReplyRepo.upsertReply>[0][] = [];
+  const pendingReactions: Parameters<typeof chatReactionRepo.upsertReaction>[0][] = [];
 
   for (const message of channelDoc.getMessages()) {
     if ((cachedMessageModified.get(message.id) ?? -Infinity) < message.modified) {
@@ -217,13 +220,13 @@ async function syncChatChannelToDb(
   // SQLite commit/fsync per row.
   await database.transaction(async () => {
     for (const message of pendingMessages) {
-      await chatChannelRepo.upsertMessage(message);
+      await chatMessageRepo.upsertMessage(message);
     }
     for (const reply of pendingReplies) {
-      await chatChannelRepo.upsertReply(reply);
+      await chatReplyRepo.upsertReply(reply);
     }
     for (const reaction of pendingReactions) {
-      await chatChannelRepo.upsertReaction(reaction);
+      await chatReactionRepo.upsertReaction(reaction);
     }
   });
 }
@@ -772,6 +775,14 @@ export function createActivitySyncCallbacks(
       // skip matches that only happened because we were offline.
       const notificationOrigin: 'sync' | 'catchup' = isInitialSync ? 'catchup' : 'sync';
       // Handle different item types
+      //
+      // gh#131 code review Finding - Code Smells / Change Resistance, High:
+      // a Record<ActivityItemType, ReloadHandler> dispatch map was
+      // considered instead of this else-if chain. Deferred: this is the
+      // sync-critical reload path, each branch's body is substantial (not a
+      // one-liner), and extracting ~15+ branches into named handlers here
+      // and in the two other itemType chains below is a real-regression-
+      // risk refactor for a readability win, not a correctness fix.
       if (itemType === 'note') {
         // Delegate to the shared reloadNote implementation
         await reloadNoteImpl(itemId, sdIdFromSync);
@@ -1294,6 +1305,9 @@ export function createDeletionSyncCallbacks(
     processRemoteDeletion: async (itemType: string, itemId: string) => {
       console.log(`[DeletionSync] Processing remote deletion for ${itemType} ${itemId}`);
 
+      // Dispatch-map refactor considered and deferred here too (same
+      // rationale as the reload-dispatch chain above: gh#131 code review
+      // Finding - Code Smells / Change Resistance, High).
       if (itemType === 'note') {
         // Check if note exists in database
         const existingNote = await database.getNote(itemId);
@@ -1499,6 +1513,7 @@ export function createDeletionSyncCallbacks(
         // No cross-SD move support for channels (unlike notes/tasks), so there's
         // no "moved" mapping-file check here.
         const chatChannelRepo = (database as SqliteDatabase).getChatChannelRepository();
+        const chatReactionRepo = (database as SqliteDatabase).getChatMessageReactionRepository();
         const existingChannel = await chatChannelRepo.getChannel(itemId);
         if (!existingChannel) {
           console.log(`[DeletionSync] Channel ${itemId} already not in database`);
@@ -1520,7 +1535,7 @@ export function createDeletionSyncCallbacks(
 
         // chat_message_reactions has no FK, must be cleaned up explicitly before
         // deleteChannel() removes the messages/replies the subqueries depend on.
-        await chatChannelRepo.deleteReactionsForChannel(itemId);
+        await chatReactionRepo.deleteReactionsForChannel(itemId);
 
         // Hard-delete from database (cascades to chat_messages, chat_message_replies)
         await chatChannelRepo.deleteChannel(itemId);
@@ -1548,6 +1563,7 @@ export function createDeletionSyncCallbacks(
       }
     },
     checkItemExists: async (itemType: string, itemId: string) => {
+      // Same dispatch-map-considered-and-deferred rationale as above.
       if (itemType === 'note') {
         const note = await database.getNote(itemId);
         return note !== null;

@@ -107,10 +107,12 @@ describe('ChatChannelView', () => {
         channelId="channel1"
         messages={[makeMessage()]}
         loading={false}
-        onPostMessage={jest.fn()}
-        onEditMessage={jest.fn()}
-        onDeleteMessage={jest.fn()}
-        onRefreshPendingLink={jest.fn()}
+        actions={{
+          onPostMessage: jest.fn(),
+          onEditMessage: jest.fn(),
+          onDeleteMessage: jest.fn(),
+          onRefreshPendingLink: jest.fn(),
+        }}
       />
     );
     await screen.findByTestId('chat-channel-header');
@@ -126,10 +128,12 @@ describe('ChatChannelView', () => {
         channelId="channel1"
         messages={[]}
         loading={false}
-        onPostMessage={onPostMessage}
-        onEditMessage={jest.fn()}
-        onDeleteMessage={jest.fn()}
-        onRefreshPendingLink={jest.fn()}
+        actions={{
+          onPostMessage: onPostMessage,
+          onEditMessage: jest.fn(),
+          onDeleteMessage: jest.fn(),
+          onRefreshPendingLink: jest.fn(),
+        }}
       />
     );
 
@@ -154,10 +158,12 @@ describe('ChatChannelView', () => {
         channelId="channel1"
         messages={[]}
         loading={false}
-        onPostMessage={onPostMessage}
-        onEditMessage={jest.fn()}
-        onDeleteMessage={jest.fn()}
-        onRefreshPendingLink={jest.fn()}
+        actions={{
+          onPostMessage: onPostMessage,
+          onEditMessage: jest.fn(),
+          onDeleteMessage: jest.fn(),
+          onRefreshPendingLink: jest.fn(),
+        }}
       />
     );
 
@@ -179,10 +185,12 @@ describe('ChatChannelView', () => {
         channelId="channel1"
         messages={[]}
         loading={false}
-        onPostMessage={jest.fn()}
-        onEditMessage={jest.fn()}
-        onDeleteMessage={jest.fn()}
-        onRefreshPendingLink={jest.fn()}
+        actions={{
+          onPostMessage: jest.fn(),
+          onEditMessage: jest.fn(),
+          onDeleteMessage: jest.fn(),
+          onRefreshPendingLink: jest.fn(),
+        }}
       />
     );
     await screen.findByTestId('chat-channel-header');
@@ -196,14 +204,18 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          canGoBack={true}
-          canGoForward={false}
-          onGoBack={jest.fn()}
-          onGoForward={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
+          panelNav={{
+            canGoBack: true,
+            canGoForward: false,
+            onGoBack: jest.fn(),
+            onGoForward: jest.fn(),
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -219,14 +231,18 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          canGoBack={true}
-          canGoForward={true}
-          onGoBack={onGoBack}
-          onGoForward={onGoForward}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
+          panelNav={{
+            canGoBack: true,
+            canGoForward: true,
+            onGoBack: onGoBack,
+            onGoForward: onGoForward,
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -244,10 +260,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -260,11 +278,15 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          showHistoryPanel={false}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
+          historyPanel={{
+            show: false,
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -277,12 +299,16 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          showHistoryPanel={true}
-          onHistoryPanelClose={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
+          historyPanel={{
+            show: true,
+            onClose: jest.fn(),
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -298,10 +324,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
       expect(await screen.findByTestId('chat-channel-name')).toHaveTextContent('project-updates');
@@ -314,10 +342,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
       expect(await screen.findByTestId('chat-channel-description')).toHaveTextContent(
@@ -332,10 +362,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
       expect(await screen.findByTestId('chat-channel-description')).toHaveTextContent(
@@ -350,10 +382,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
 
@@ -376,10 +410,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
 
@@ -404,10 +440,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
 
@@ -434,10 +472,12 @@ describe('ChatChannelView', () => {
             makeMessage({ id: 'm3', created: 3000, content: 'new2' }),
           ]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
           unreadDividerBoundary={1000}
         />
       );
@@ -466,10 +506,12 @@ describe('ChatChannelView', () => {
             makeMessage({ id: 'm3', created: 3000, content: 'from bob', authorId: 'bob' }),
           ]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
           unreadDividerBoundary={1000}
           currentAuthorId="alice"
         />
@@ -498,10 +540,12 @@ describe('ChatChannelView', () => {
             makeMessage({ id: 'm2', created: 2000, content: 'my own echo', authorId: 'alice' }),
           ]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
           unreadDividerBoundary={1000}
           currentAuthorId="alice"
         />
@@ -516,10 +560,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[makeMessage({ id: 'm1', created: 1000 })]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
           unreadDividerBoundary={null}
         />
       );
@@ -533,10 +579,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[makeMessage({ id: 'm1', created: 1000 })]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
           unreadDividerBoundary={5000}
         />
       );
@@ -555,10 +603,12 @@ describe('ChatChannelView', () => {
             makeMessage({ id: 'm2', created: 2000, content: 'second' }),
           ]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -577,10 +627,12 @@ describe('ChatChannelView', () => {
             makeMessage({ id: 'm2', created: 2000, content: 'new1' }),
           ]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
           unreadDividerBoundary={1000}
         />
       );
@@ -607,10 +659,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[makeMessage({ id: 'm1', created: 1000, content: 'first' })]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -635,10 +689,12 @@ describe('ChatChannelView', () => {
             makeMessage({ id: 'm2', created: 2000, content: 'second' }),
           ]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
 
@@ -659,10 +715,12 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[makeMessage({ id: 'm1', created: 1000, content: 'first' })]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -687,10 +745,12 @@ describe('ChatChannelView', () => {
             makeMessage({ id: 'm2', created: 2000, content: 'second' }),
           ]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+          }}
         />
       );
 
@@ -727,11 +787,13 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[message]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          onAddReply={jest.fn().mockResolvedValue(undefined)}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+            onAddReply: jest.fn().mockResolvedValue(undefined),
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -767,11 +829,13 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[message]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          onAddReply={jest.fn().mockResolvedValue(undefined)}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+            onAddReply: jest.fn().mockResolvedValue(undefined),
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -806,11 +870,13 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[message]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          onAddReply={onAddReply}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+            onAddReply: onAddReply,
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -849,11 +915,13 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[message]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          onAddReply={onAddReply}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+            onAddReply: onAddReply,
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -891,11 +959,13 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[message]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          onAddReply={jest.fn().mockResolvedValue(undefined)}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+            onAddReply: jest.fn().mockResolvedValue(undefined),
+          }}
         />
       );
       await screen.findByTestId('chat-channel-header');
@@ -932,12 +1002,16 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[message]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          onAddReply={jest.fn().mockResolvedValue(undefined)}
-          initialThreadMessageId="msg1"
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+            onAddReply: jest.fn().mockResolvedValue(undefined),
+          }}
+          threadNav={{
+            initialMessageId: 'msg1',
+          }}
         />
       );
 
@@ -953,13 +1027,17 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[message]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          onAddReply={jest.fn().mockResolvedValue(undefined)}
-          initialThreadMessageId="msg1"
-          onThreadOpened={onThreadOpened}
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+            onAddReply: jest.fn().mockResolvedValue(undefined),
+          }}
+          threadNav={{
+            initialMessageId: 'msg1',
+            onOpened: onThreadOpened,
+          }}
         />
       );
 
@@ -975,12 +1053,16 @@ describe('ChatChannelView', () => {
           channelId="channel1"
           messages={[message]}
           loading={false}
-          onPostMessage={jest.fn()}
-          onEditMessage={jest.fn()}
-          onDeleteMessage={jest.fn()}
-          onRefreshPendingLink={jest.fn()}
-          onAddReply={jest.fn().mockResolvedValue(undefined)}
-          initialThreadMessageId="msg1"
+          actions={{
+            onPostMessage: jest.fn(),
+            onEditMessage: jest.fn(),
+            onDeleteMessage: jest.fn(),
+            onRefreshPendingLink: jest.fn(),
+            onAddReply: jest.fn().mockResolvedValue(undefined),
+          }}
+          threadNav={{
+            initialMessageId: 'msg1',
+          }}
         />
       );
 

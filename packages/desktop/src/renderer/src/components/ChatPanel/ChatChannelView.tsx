@@ -22,10 +22,12 @@ import { ChatChannelHeader } from './ChatChannelHeader';
 import { useChatChannel } from '../../hooks/useChatChannel';
 import type { ChatMessageResponse, ChatMessagePendingLink } from '../../types/electron';
 
-interface ChatChannelViewProps {
-  channelId: string;
-  messages: ChatMessageResponse[];
-  loading: boolean;
+// Mutations this view can perform on the channel's messages. Grouped into one
+// object (gh#131 code review Finding - Code Smells/Structural, High: the
+// component's prop list had grown to 20 flat props) since every one of these
+// is required by essentially every caller/test - they're the view's core
+// contract, as opposed to the optional, feature-scoped groups below.
+interface ChatChannelViewActions {
   onPostMessage: (contentJson: string) => Promise<void>;
   onEditMessage: (messageId: string, contentJson: string) => Promise<void>;
   onDeleteMessage: (messageId: string) => Promise<void>;
@@ -35,13 +37,49 @@ interface ChatChannelViewProps {
   ) => Promise<void>;
   // Side-panel thread replies (gh#131: start/open a thread from a message).
   onAddReply?: (messageId: string, contentJson: string) => Promise<void>;
+}
+
+interface ChatChannelViewNavigation {
   onNavigateToNote?: (noteId: string, headingId?: string) => void;
   onTaskClick?: (taskId: string) => void;
-  // Controlled by App.tsx's shared historyPanelOpen state, triggered via
-  // Tools > View History / Cmd+Opt+H (gh#131 bug fix) - there is no
-  // per-channel history button in this view.
-  showHistoryPanel?: boolean;
-  onHistoryPanelClose?: () => void;
+}
+
+// Controlled by App.tsx's shared historyPanelOpen state, triggered via
+// Tools > View History / Cmd+Opt+H (gh#131 bug fix) - there is no
+// per-channel history button in this view.
+interface ChatChannelViewHistoryPanel {
+  show?: boolean;
+  onClose?: () => void;
+}
+
+// Back/forward navigation (gh#131 bug fix: chat panes need the same
+// back/forward parity as note/task panels), forwarded to ChatChannelHeader.
+interface ChatChannelViewPanelNav {
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  onGoBack?: () => void;
+  onGoForward?: () => void;
+}
+
+// Cross-channel thread navigation (gh#131 Threads nav item): App.tsx sets
+// initialMessageId when a thread is selected from the global Threads list, so
+// this specific channel instance opens that message's thread panel. Cleared
+// via onOpened once applied, so re-selecting the same thread later still
+// triggers the effect.
+interface ChatChannelViewThreadNav {
+  initialMessageId?: string | null;
+  onOpened?: () => void;
+}
+
+interface ChatChannelViewProps {
+  channelId: string;
+  messages: ChatMessageResponse[];
+  loading: boolean;
+  actions: ChatChannelViewActions;
+  navigation?: ChatChannelViewNavigation;
+  historyPanel?: ChatChannelViewHistoryPanel;
+  panelNav?: ChatChannelViewPanelNav;
+  threadNav?: ChatChannelViewThreadNav;
   // Slack-style "new messages" divider boundary (gh#131 unread indicators):
   // render the divider above the first message newer than this. null/0
   // means "don't show a divider" (never read before, or nothing unread).
@@ -53,19 +91,6 @@ interface ChatChannelViewProps {
   // items in ChatMessageItem to the message's author (gh#131 code review
   // Finding #7).
   currentAuthorId?: string | null;
-  // Back/forward navigation (gh#131 bug fix: chat panes need the same
-  // back/forward parity as note/task panels), forwarded to ChatChannelHeader.
-  canGoBack?: boolean | undefined;
-  canGoForward?: boolean | undefined;
-  onGoBack?: (() => void) | undefined;
-  onGoForward?: (() => void) | undefined;
-  // Cross-channel thread navigation (gh#131 Threads nav item): App.tsx sets
-  // this when a thread is selected from the global Threads list, so this
-  // specific channel instance opens that message's thread panel. Cleared via
-  // onThreadOpened once applied, so re-selecting the same thread later still
-  // triggers the effect.
-  initialThreadMessageId?: string | null;
-  onThreadOpened?: () => void;
 }
 
 function formatDate(timestamp: number): string {
@@ -76,23 +101,13 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
   channelId,
   messages,
   loading,
-  onPostMessage,
-  onEditMessage,
-  onDeleteMessage,
-  onRefreshPendingLink,
-  onAddReply,
-  onNavigateToNote,
-  onTaskClick,
-  showHistoryPanel = false,
-  onHistoryPanelClose,
+  actions: { onPostMessage, onEditMessage, onDeleteMessage, onRefreshPendingLink, onAddReply },
+  navigation: { onNavigateToNote, onTaskClick } = {},
+  historyPanel: { show: showHistoryPanel = false, onClose: onHistoryPanelClose } = {},
+  panelNav: { canGoBack, canGoForward, onGoBack, onGoForward } = {},
+  threadNav: { initialMessageId: initialThreadMessageId, onOpened: onThreadOpened } = {},
   unreadDividerBoundary,
   currentAuthorId,
-  canGoBack,
-  canGoForward,
-  onGoBack,
-  onGoForward,
-  initialThreadMessageId,
-  onThreadOpened,
 }) => {
   const [draft, setDraft] = useState<CommentDraft | null>(null);
   const editorRef = useRef<CommentEditorHandle>(null);
@@ -264,6 +279,8 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
                     {message.id === dividerMessageId && (
                       <Box
                         data-testid="chat-unread-divider"
+                        role="status"
+                        aria-live="polite"
                         sx={{
                           display: 'flex',
                           alignItems: 'center',

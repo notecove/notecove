@@ -61,6 +61,9 @@ import { SmartFolderRepository } from './smart-folder-repository';
 import { ReferenceRepository } from './reference-repository';
 import { ReferenceSyncStateRepository } from './reference-sync-state-repository';
 import { ChatChannelRepository } from './chat-channel-repository';
+import { ChatMessageRepository } from './chat-message-repository';
+import { ChatMessageReplyRepository } from './chat-message-reply-repository';
+import { ChatMessageReactionRepository } from './chat-message-reaction-repository';
 import { ChatChannelSyncStateRepository } from './chat-channel-sync-state-repository';
 import { ChatMessageDeliveryCacheRepository } from './chat-message-delivery-cache-repository';
 import { ChatChannelReadStateRepository } from './chat-channel-read-state-repository';
@@ -97,6 +100,9 @@ export class SqliteDatabase implements Database {
   private readonly referenceRepo: ReferenceRepository;
   private readonly referenceSyncStateRepo: ReferenceSyncStateRepository;
   private readonly chatChannelRepo: ChatChannelRepository;
+  private readonly chatMessageRepo: ChatMessageRepository;
+  private readonly chatMessageReplyRepo: ChatMessageReplyRepository;
+  private readonly chatMessageReactionRepo: ChatMessageReactionRepository;
   private readonly chatChannelSyncStateRepo: ChatChannelSyncStateRepository;
   private readonly chatMessageDeliveryCacheRepo: ChatMessageDeliveryCacheRepository;
   private readonly chatChannelReadStateRepo: ChatChannelReadStateRepository;
@@ -133,6 +139,9 @@ export class SqliteDatabase implements Database {
     this.referenceRepo = new ReferenceRepository(adapter);
     this.referenceSyncStateRepo = new ReferenceSyncStateRepository(adapter);
     this.chatChannelRepo = new ChatChannelRepository(adapter);
+    this.chatMessageRepo = new ChatMessageRepository(adapter);
+    this.chatMessageReplyRepo = new ChatMessageReplyRepository(adapter);
+    this.chatMessageReactionRepo = new ChatMessageReactionRepository(adapter);
     this.chatChannelSyncStateRepo = new ChatChannelSyncStateRepository(adapter);
     this.chatMessageDeliveryCacheRepo = new ChatMessageDeliveryCacheRepository(adapter);
     this.chatChannelReadStateRepo = new ChatChannelReadStateRepository(adapter);
@@ -977,10 +986,37 @@ export class SqliteDatabase implements Database {
 
   /**
    * Get the chat channel repository for direct access
-   * Used by IPC handlers and chat channel sync for channel/message/reply/reaction cache CRUD
+   * Used by IPC handlers and chat channel sync for channel cache CRUD.
+   * Message/reply/reaction cache CRUD live in their own sibling
+   * repositories (see below) - split out from a single combined
+   * repository per the gh#131 code review's God Class finding.
    */
   getChatChannelRepository(): ChatChannelRepository {
     return this.chatChannelRepo;
+  }
+
+  /**
+   * Get the chat message repository for direct access
+   * Used by IPC handlers and chat channel sync for message cache CRUD
+   */
+  getChatMessageRepository(): ChatMessageRepository {
+    return this.chatMessageRepo;
+  }
+
+  /**
+   * Get the chat message reply repository for direct access
+   * Used by IPC handlers and chat channel sync for reply cache CRUD
+   */
+  getChatMessageReplyRepository(): ChatMessageReplyRepository {
+    return this.chatMessageReplyRepo;
+  }
+
+  /**
+   * Get the chat message reaction repository for direct access
+   * Used by IPC handlers and chat channel sync for reaction cache CRUD
+   */
+  getChatMessageReactionRepository(): ChatMessageReactionRepository {
+    return this.chatMessageReactionRepo;
   }
 
   /**

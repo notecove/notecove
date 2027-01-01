@@ -24,6 +24,23 @@
  * sweep), but `ipcMain` itself is only used inside registerChatChannelHandlers/
  * unregisterChatChannelHandlers below, which are GUI-only IPC wiring that headless mode never
  * calls. `ipcMain` is required lazily there.
+ *
+ * Error-signaling convention (gh#131 code review Finding - API Design, High):
+ * mutation handlers the renderer must show inline validation errors for
+ * (create/post/reply/react/edit/delete/update) return `{success:false,
+ * error}` instead of throwing, because the UI needs to distinguish "the
+ * server rejected this input" from "the IPC call itself failed" without a
+ * try/catch at every call site - this intentionally differs from note-
+ * handlers.ts/task-handlers.ts's throw-and-reject convention, which predates
+ * this per-handler-result pattern. Read-only query handlers (getMessages)
+ * still throw on a missing channel, matching the throw-and-reject
+ * convention for lookups elsewhere, since a query has no "validation error"
+ * concept to report back - it's just not there. markChannelRead/
+ * markThreadRead return void and silently no-op on a missing channel/thread
+ * because they're fire-and-forget, best-effort, local-only state (see their
+ * own comments): there is nothing a caller could usefully do differently
+ * for "not found" vs. "found but nothing to mark yet", so they're not
+ * distinguished.
  */
 import type { IpcMainInvokeEvent } from 'electron';
 import type { ChannelDoc } from '@shared/crdt';
@@ -55,6 +72,18 @@ import {
 
 function getChatChannelRepo(ctx: HandlerContext) {
   return (ctx.database as SqliteDatabase).getChatChannelRepository();
+}
+
+function getChatMessageRepo(ctx: HandlerContext) {
+  return (ctx.database as SqliteDatabase).getChatMessageRepository();
+}
+
+function getChatMessageReplyRepo(ctx: HandlerContext) {
+  return (ctx.database as SqliteDatabase).getChatMessageReplyRepository();
+}
+
+function getChatMessageReactionRepo(ctx: HandlerContext) {
+  return (ctx.database as SqliteDatabase).getChatMessageReactionRepository();
 }
 
 function getChatChannelSyncStateRepo(ctx: HandlerContext) {
@@ -93,7 +122,7 @@ export async function persistChannelMetadata(
  * to copy-paste this literal (gh#131 code review Finding #10).
  */
 export async function persistMessageToCache(
-  repo: ReturnType<typeof getChatChannelRepo>,
+  repo: ReturnType<typeof getChatMessageRepo>,
   message: ChannelMessage
 ): Promise<void> {
   await repo.upsertMessage({
@@ -401,8 +430,9 @@ function handleMarkChannelRead(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, channelId: EntityId): Promise<void> => {
     const db = ctx.database as SqliteDatabase;
     const chatChannelRepo = db.getChatChannelRepository();
+    const chatMessageRepo = db.getChatMessageRepository();
     const [latest, channel] = await Promise.all([
-      chatChannelRepo.getLatestMessageForChannel(channelId),
+      chatMessageRepo.getLatestMessageForChannel(channelId),
       chatChannelRepo.getChannel(channelId),
     ]);
     if (!latest || !channel) return;
@@ -461,7 +491,9 @@ function handleMarkThreadRead(ctx: HandlerContext) {
   return async (_event: IpcMainInvokeEvent, messageId: EntityId): Promise<void> => {
     const db = ctx.database as SqliteDatabase;
     const chatChannelRepo = db.getChatChannelRepository();
-    const replies = await chatChannelRepo.getRepliesForMessage(messageId);
+    const chatMessageRepo = db.getChatMessageRepository();
+    const chatReplyRepo = db.getChatMessageReplyRepository();
+    const replies = await chatReplyRepo.getRepliesForMessage(messageId);
     if (replies.length === 0) return;
     const latest = replies.reduce((a, b) => (b.created > a.created ? b : a));
     await db.getChatThreadReadStateRepository().markRead(messageId, latest.created, latest.id);
@@ -471,7 +503,7 @@ function handleMarkThreadRead(ctx: HandlerContext) {
     // (looked up via the root message's channel) so renderer-side listeners
     // can filter to their own SD (gh#131 code review Finding - Performance:
     // unscoped live-update listeners).
-    const rootMessage = await chatChannelRepo.getMessage(messageId);
+    const rootMessage = await chatMessageRepo.getMessage(messageId);
     const channel = rootMessage ? await chatChannelRepo.getChannel(rootMessage.channelId) : null;
     ctx.broadcastToAll('chatChannel:threadReadStateChanged', messageId, channel?.sdId ?? null);
   };
@@ -486,6 +518,9 @@ function handleGetMessages(ctx: HandlerContext) {
     const { database } = ctx;
     const db = database as SqliteDatabase;
     const chatChannelRepo = getChatChannelRepo(ctx);
+    const chatMessageRepo = getChatMessageRepo(ctx);
+    const chatReplyRepo = getChatMessageReplyRepo(ctx);
+    const chatReactionRepo = getChatMessageReactionRepo(ctx);
 
     const channel = await chatChannelRepo.getChannel(channelId);
     if (!channel) {
@@ -504,7 +539,7 @@ function handleGetMessages(ctx: HandlerContext) {
     // Fetch one extra row to learn hasMore without a second COUNT query, with
     // the cursor filter and LIMIT pushed into SQL (gh#131 code review
     // Finding #8) rather than fetching the whole channel history per call.
-    const fetched = await chatChannelRepo.getMessagesForChannel(channelId, {
+    const fetched = await chatMessageRepo.getMessagesForChannel(channelId, {
       after: sinceCursor ?? undefined,
       limit: limit + 1,
     });
@@ -515,8 +550,8 @@ function handleGetMessages(ctx: HandlerContext) {
 
     const messages = await Promise.all(
       page.map(async (m) => {
-        const replies = await chatChannelRepo.getRepliesForMessage(m.id);
-        const reactions = await chatChannelRepo.getReactionsForTarget('message', m.id);
+        const replies = await chatReplyRepo.getRepliesForMessage(m.id);
+        const reactions = await chatReactionRepo.getReactionsForTarget('message', m.id);
         const embeddedLinks: EmbeddedLink[] = m.embeddedLinksJson
           ? JSON.parse(m.embeddedLinksJson)
           : [];
@@ -543,6 +578,7 @@ function handlePostMessage(ctx: HandlerContext) {
     const { database, crdtManager } = ctx;
     const db = database as SqliteDatabase;
     const chatChannelRepo = getChatChannelRepo(ctx);
+    const chatMessageRepo = getChatMessageRepo(ctx);
 
     if (!input.content || input.content.trim().length === 0) {
       return { success: false, error: 'Message content is required' };
@@ -605,7 +641,7 @@ function handlePostMessage(ctx: HandlerContext) {
       }
 
       if (createdMessage) {
-        await persistMessageToCache(chatChannelRepo, createdMessage);
+        await persistMessageToCache(chatMessageRepo, createdMessage);
         if (createdMessage.embeddedLinks.length > 0) {
           // The composing instance already has full local data for anything
           // it just linked - never gate "Catching up" on the sender's own
@@ -644,6 +680,8 @@ function handleAddReply(ctx: HandlerContext) {
     input: ChatAuthorInput & { content: string; format?: string }
   ): Promise<{ success: boolean; replyId?: string; reply?: unknown; error?: string }> => {
     const chatChannelRepo = getChatChannelRepo(ctx);
+    const chatMessageRepo = getChatMessageRepo(ctx);
+    const chatReplyRepo = getChatMessageReplyRepo(ctx);
 
     if (!input.content || input.content.trim().length === 0) {
       return { success: false, error: 'Reply content is required' };
@@ -662,7 +700,7 @@ function handleAddReply(ctx: HandlerContext) {
         return { success: false, error: 'Channel not found' };
       }
 
-      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      const existingMessage = await chatMessageRepo.getMessage(messageId);
       if (!existingMessage || existingMessage.channelId !== channelId) {
         return { success: false, error: 'Message not found' };
       }
@@ -697,7 +735,7 @@ function handleAddReply(ctx: HandlerContext) {
       }
 
       if (createdReply) {
-        await chatChannelRepo.upsertReply({
+        await chatReplyRepo.upsertReply({
           id: createdReply.id,
           messageId: createdReply.messageId,
           authorId: createdReply.authorId,
@@ -727,9 +765,14 @@ function handleAddReaction(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     channelId: EntityId,
     messageId: EntityId,
-    input: { emoji: string; authorId: string; authorName: string }
+    // authorHandle isn't needed for reactions (gh#131 code review Finding -
+    // API Design, Low: this used to be an ad hoc inline type instead of
+    // reusing ChatAuthorInput).
+    input: Pick<ChatAuthorInput, 'authorId' | 'authorName'> & { emoji: string }
   ): Promise<{ success: boolean; reactionId?: string; reaction?: unknown; error?: string }> => {
     const chatChannelRepo = getChatChannelRepo(ctx);
+    const chatMessageRepo = getChatMessageRepo(ctx);
+    const chatReactionRepo = getChatMessageReactionRepo(ctx);
 
     if (!input.emoji || input.emoji.trim().length === 0) {
       return { success: false, error: 'emoji is required' };
@@ -744,7 +787,7 @@ function handleAddReaction(ctx: HandlerContext) {
         return { success: false, error: 'Channel not found' };
       }
 
-      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      const existingMessage = await chatMessageRepo.getMessage(messageId);
       if (!existingMessage || existingMessage.channelId !== channelId) {
         return { success: false, error: 'Message not found' };
       }
@@ -756,6 +799,12 @@ function handleAddReaction(ctx: HandlerContext) {
         channelId,
         channel.sdId,
         (channelDoc) => {
+          // targetType is always 'message' here: this handler has no reply-
+          // reaction entry point (gh#131 code review Finding - API Design,
+          // Medium). ChannelDoc.addReaction's own targetType stays
+          // 'message' | 'reply' because the CRDT primitive genuinely
+          // supports reply-targeted reactions (see channel-doc.test.ts) -
+          // there's just no IPC/CLI route that constructs one yet.
           const newReactionId = channelDoc.addReaction(messageId, {
             targetType: 'message',
             targetId: messageId,
@@ -776,7 +825,7 @@ function handleAddReaction(ctx: HandlerContext) {
       }
 
       if (createdReaction) {
-        await chatChannelRepo.upsertReaction({
+        await chatReactionRepo.upsertReaction({
           id: createdReaction.id,
           targetType: createdReaction.targetType,
           targetId: createdReaction.targetId,
@@ -815,6 +864,9 @@ async function mutateOwnMessage(
   const { database } = ctx;
   const db = database as SqliteDatabase;
   const chatChannelRepo = getChatChannelRepo(ctx);
+  const chatMessageRepo = getChatMessageRepo(ctx);
+  const chatReplyRepo = getChatMessageReplyRepo(ctx);
+  const chatReactionRepo = getChatMessageReactionRepo(ctx);
 
   try {
     const channel = await chatChannelRepo.getChannel(channelId);
@@ -822,7 +874,7 @@ async function mutateOwnMessage(
       return { success: false, error: 'Channel not found' };
     }
 
-    const existingMessage = await chatChannelRepo.getMessage(messageId);
+    const existingMessage = await chatMessageRepo.getMessage(messageId);
     if (!existingMessage || existingMessage.channelId !== channelId) {
       return { success: false, error: 'Message not found' };
     }
@@ -848,11 +900,11 @@ async function mutateOwnMessage(
     );
 
     if (updatedMessage) {
-      await persistMessageToCache(chatChannelRepo, updatedMessage);
+      await persistMessageToCache(chatMessageRepo, updatedMessage);
     }
 
-    const replies = await chatChannelRepo.getRepliesForMessage(messageId);
-    const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
+    const replies = await chatReplyRepo.getRepliesForMessage(messageId);
+    const reactions = await chatReactionRepo.getReactionsForTarget('message', messageId);
 
     ctx.broadcastToAll(eventName, channelId, messageId);
 
@@ -934,6 +986,9 @@ function handleRefreshPendingLink(ctx: HandlerContext) {
     const { database, crdtManager } = ctx;
     const db = database as SqliteDatabase;
     const chatChannelRepo = getChatChannelRepo(ctx);
+    const chatMessageRepo = getChatMessageRepo(ctx);
+    const chatReplyRepo = getChatMessageReplyRepo(ctx);
+    const chatReactionRepo = getChatMessageReactionRepo(ctx);
 
     try {
       const channel = await chatChannelRepo.getChannel(channelId);
@@ -941,7 +996,7 @@ function handleRefreshPendingLink(ctx: HandlerContext) {
         return { success: false, error: 'Channel not found' };
       }
 
-      const existingMessage = await chatChannelRepo.getMessage(messageId);
+      const existingMessage = await chatMessageRepo.getMessage(messageId);
       if (!existingMessage || existingMessage.channelId !== channelId) {
         return { success: false, error: 'Message not found' };
       }
@@ -951,8 +1006,8 @@ function handleRefreshPendingLink(ctx: HandlerContext) {
       const embeddedLinks: EmbeddedLink[] = existingMessage.embeddedLinksJson
         ? JSON.parse(existingMessage.embeddedLinksJson)
         : [];
-      const replies = await chatChannelRepo.getRepliesForMessage(messageId);
-      const reactions = await chatChannelRepo.getReactionsForTarget('message', messageId);
+      const replies = await chatReplyRepo.getRepliesForMessage(messageId);
+      const reactions = await chatReactionRepo.getReactionsForTarget('message', messageId);
       const message = await toMessageResponse(
         { ...existingMessage, embeddedLinks },
         db,
@@ -1110,6 +1165,7 @@ export async function permanentlyDeleteChannel(
 ): Promise<void> {
   const { crdtManager, database, getDeletionLogger, broadcastToAll } = ctx;
   const chatChannelRepo = getChatChannelRepo(ctx);
+  const chatReactionRepo = getChatMessageReactionRepo(ctx);
 
   const channel = await chatChannelRepo.getChannel(channelId);
   if (!channel) {
@@ -1170,7 +1226,7 @@ export async function permanentlyDeleteChannel(
   // chat_message_reactions has no FK to chat_messages/chat_message_replies, so it
   // must be cleaned up explicitly before deleteChannel() removes the rows the
   // subqueries depend on.
-  await chatChannelRepo.deleteReactionsForChannel(channelId);
+  await chatReactionRepo.deleteReactionsForChannel(channelId);
 
   // Hard-delete the channel (cascades to chat_messages, chat_message_replies via FK)
   await chatChannelRepo.deleteChannel(channelId);

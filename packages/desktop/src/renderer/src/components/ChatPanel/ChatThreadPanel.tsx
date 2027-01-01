@@ -130,6 +130,13 @@ export const ChatThreadPanel: React.FC<ChatThreadPanelProps> = ({
       </Box>
       <Box sx={{ p: 1.5, borderTop: 1, borderColor: 'divider' }}>
         <CommentEditor
+          // Moves focus into the thread as soon as it opens (gh#131 code
+          // review Finding - Accessibility, Informational: a keyboard/screen
+          // reader user opening a thread previously landed with focus stuck
+          // on whatever triggered it), mirroring CommentThreadParts.tsx's
+          // autoFocus on its own newly-opened reply input.
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- focus moves to the primary field when this panel opens (WCAG 2.4.3)
+          autoFocus
           ref={editorRef}
           onChange={setDraft}
           onSubmit={handleSubmit}

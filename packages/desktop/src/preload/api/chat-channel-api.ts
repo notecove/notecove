@@ -242,7 +242,7 @@ export const chatChannelApi = {
   addReaction: (
     channelId: EntityId,
     messageId: EntityId,
-    input: { emoji: string; authorId: string; authorName: string }
+    input: Pick<ChatAuthorInput, 'authorId' | 'authorName'> & { emoji: string }
   ): Promise<{
     success: boolean;
     reactionId?: string;

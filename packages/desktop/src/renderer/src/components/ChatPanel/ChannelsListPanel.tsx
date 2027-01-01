@@ -76,6 +76,8 @@ export const ChannelsListPanel: React.FC<ChannelsListPanelProps> = ({
         {hasUnreadThreads && (
           <Box
             data-testid="chat-threads-nav-unread-dot"
+            role="img"
+            aria-label="Unread threads"
             sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: 'error.main', flexShrink: 0 }}
           />
         )}

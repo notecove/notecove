@@ -5,7 +5,9 @@
  * sync test coverage is expected for each. Used by:
  *
  * - CI script (`tools/check-entity-sync-coverage.js`) to verify test files exist
- * - Unit tests to validate runtime arrays (knownItemTypes, KNOWN_ITEM_TYPES) stay in sync
+ * - Unit tests (entity-registry.test.ts) to validate activity-sync's
+ *   ACTIVITY_ITEM_TYPES and activity-logger's KNOWN_ITEM_TYPES stay in sync
+ *   with each other and with this registry
  * - ADR/testing/sync-test-guardrails.md as the reference for new entity type checklists
  *
  * When adding a new entity type, add it here FIRST, then follow the checklist

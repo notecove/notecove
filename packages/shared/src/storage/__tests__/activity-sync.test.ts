@@ -2,7 +2,13 @@
  * Activity Sync Tests
  */
 
-import { ActivitySync, ActivitySyncCallbacks, parseActivityFilename } from '../activity-sync.js';
+import {
+  ACTIVITY_ITEM_TYPES,
+  ActivitySync,
+  ActivitySyncCallbacks,
+  parseActivityFilename,
+  parseActivityLine,
+} from '../activity-sync.js';
 import { FileSystemAdapter } from '../types.js';
 import type { Logger } from '../../logging/types.js';
 
@@ -1297,4 +1303,20 @@ describe('parseActivityFilename', () => {
       expect(result?.timestamp).toBeNull(); // Not the new timestamped format
     });
   });
+});
+
+describe('parseActivityLine format detection', () => {
+  // Regression guard for gh#131 code review Finding - Code Smells / Change
+  // Resistance, High: the newest-format detection list used to be a second
+  // hand-maintained copy of ACTIVITY_ITEM_TYPES in this same file, and could
+  // silently drift from it. It's now derived from ACTIVITY_ITEM_TYPES, so
+  // this just reconfirms every known item type is still recognized.
+  it.each(ACTIVITY_ITEM_TYPES)(
+    'recognizes "%s" as newest-format itemtype|itemid|sequence',
+    (itemType) => {
+      const result = parseActivityLine(`${itemType}|some-id|7`);
+      expect(result).not.toBeNull();
+      expect(result?.itemType).toBe(itemType);
+    }
+  );
 });

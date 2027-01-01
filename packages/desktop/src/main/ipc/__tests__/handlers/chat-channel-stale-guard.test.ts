@@ -72,6 +72,9 @@ function buildCtx(opts: {
     profileId: AUTHOR_ID,
     database: {
       getChatChannelRepository: jest.fn().mockReturnValue(chatChannelRepo),
+      getChatMessageRepository: jest.fn().mockReturnValue(chatChannelRepo),
+      getChatMessageReplyRepository: jest.fn().mockReturnValue(chatChannelRepo),
+      getChatMessageReactionRepository: jest.fn().mockReturnValue(chatChannelRepo),
     },
     storageManager: {
       readDiskState: opts.readDiskState,

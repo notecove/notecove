@@ -245,6 +245,9 @@ function buildMockContext() {
 
   const database = {
     getChatChannelRepository: jest.fn().mockReturnValue(chatChannelRepo),
+    getChatMessageRepository: jest.fn().mockReturnValue(chatChannelRepo),
+    getChatMessageReplyRepository: jest.fn().mockReturnValue(chatChannelRepo),
+    getChatMessageReactionRepository: jest.fn().mockReturnValue(chatChannelRepo),
     getState: jest.fn().mockImplementation((key: string) => {
       if (key === 'username') return Promise.resolve('DB User');
       if (key === 'user_handle') return Promise.resolve('dbuser');

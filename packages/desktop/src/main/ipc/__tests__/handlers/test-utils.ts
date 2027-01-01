@@ -201,6 +201,9 @@ export interface MockDatabase {
   getPendingSdDeletionsRepository: jest.Mock;
   getNotificationRuleRepository: jest.Mock;
   getChatChannelRepository: jest.Mock;
+  getChatMessageRepository: jest.Mock;
+  getChatMessageReplyRepository: jest.Mock;
+  getChatMessageReactionRepository: jest.Mock;
   getChatChannelSyncStateRepository: jest.Mock;
   getChatMessageDeliveryCacheRepository: jest.Mock;
   getChatChannelReadStateRepository: jest.Mock;
@@ -471,6 +474,24 @@ export function createMockDatabase(): MockDatabase {
     string,
     { lastReadCreated: number; lastReadReplyId: string | null }
   >();
+  const chatChannelRepoMock = {
+    getChannel: jest.fn().mockResolvedValue(null),
+    getChannelsForSD: jest.fn().mockResolvedValue([]),
+    getDeletedChannels: jest.fn().mockResolvedValue([]),
+    upsertChannel: jest.fn().mockResolvedValue(undefined),
+    deleteChannel: jest.fn().mockResolvedValue(undefined),
+    deleteReactionsForChannel: jest.fn().mockResolvedValue(undefined),
+    upsertMessage: jest.fn().mockResolvedValue(undefined),
+    getMessage: jest.fn().mockResolvedValue(null),
+    getMessagesForChannel: jest.fn().mockResolvedValue([]),
+    getLatestMessageForChannel: jest.fn().mockResolvedValue(null),
+    getLatestMessageTimestamps: jest.fn().mockResolvedValue(new Map()),
+    upsertReply: jest.fn().mockResolvedValue(undefined),
+    getRepliesForMessage: jest.fn().mockResolvedValue([]),
+    upsertReaction: jest.fn().mockResolvedValue(undefined),
+    getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    getThreadRootMessagesForProfile: jest.fn().mockResolvedValue([]),
+  };
   const adapter = {
     exec: jest.fn().mockResolvedValue(undefined),
     get: jest.fn().mockResolvedValue(null),
@@ -629,24 +650,16 @@ export function createMockDatabase(): MockDatabase {
     adapter,
     saveSession: jest.fn().mockResolvedValue(undefined),
     getSessions: jest.fn().mockResolvedValue([]),
-    getChatChannelRepository: jest.fn().mockReturnValue({
-      getChannel: jest.fn().mockResolvedValue(null),
-      getChannelsForSD: jest.fn().mockResolvedValue([]),
-      getDeletedChannels: jest.fn().mockResolvedValue([]),
-      upsertChannel: jest.fn().mockResolvedValue(undefined),
-      deleteChannel: jest.fn().mockResolvedValue(undefined),
-      deleteReactionsForChannel: jest.fn().mockResolvedValue(undefined),
-      upsertMessage: jest.fn().mockResolvedValue(undefined),
-      getMessage: jest.fn().mockResolvedValue(null),
-      getMessagesForChannel: jest.fn().mockResolvedValue([]),
-      getLatestMessageForChannel: jest.fn().mockResolvedValue(null),
-      getLatestMessageTimestamps: jest.fn().mockResolvedValue(new Map()),
-      upsertReply: jest.fn().mockResolvedValue(undefined),
-      getRepliesForMessage: jest.fn().mockResolvedValue([]),
-      upsertReaction: jest.fn().mockResolvedValue(undefined),
-      getReactionsForTarget: jest.fn().mockResolvedValue([]),
-      getThreadRootMessagesForProfile: jest.fn().mockResolvedValue([]),
-    }),
+    // A single combined mock object backs all 4 split repository getters
+    // (getChatChannelRepository/getChatMessageRepository/
+    // getChatMessageReplyRepository/getChatMessageReactionRepository):
+    // production code now calls the entity-specific getter for each method,
+    // but these handler tests only care that calls reach a configured mock,
+    // not that the 4 repo classes are independently doubled.
+    getChatChannelRepository: jest.fn().mockReturnValue(chatChannelRepoMock),
+    getChatMessageRepository: jest.fn().mockReturnValue(chatChannelRepoMock),
+    getChatMessageReplyRepository: jest.fn().mockReturnValue(chatChannelRepoMock),
+    getChatMessageReactionRepository: jest.fn().mockReturnValue(chatChannelRepoMock),
     getChatChannelReadStateRepository: jest.fn().mockReturnValue({
       // Stateful, mirroring the delivery-cache mock below: markRead then
       // getReadState must observe the mark within the same test (gh#131

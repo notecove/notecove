@@ -1227,30 +1227,39 @@ function App(): React.ReactElement | null {
                             channelId={selectedChannelId}
                             messages={chatMessages}
                             loading={chatMessagesLoading}
-                            onPostMessage={postChatMessage}
-                            onEditMessage={editChatMessage}
-                            onDeleteMessage={deleteChatMessage}
-                            onAddReply={addChatReply}
-                            onRefreshPendingLink={refreshChatPendingLink}
-                            onNavigateToNote={handleNavigateToNote}
-                            onTaskClick={handleTaskSelect}
+                            actions={{
+                              onPostMessage: postChatMessage,
+                              onEditMessage: editChatMessage,
+                              onDeleteMessage: deleteChatMessage,
+                              onAddReply: addChatReply,
+                              onRefreshPendingLink: refreshChatPendingLink,
+                            }}
+                            navigation={{
+                              onNavigateToNote: handleNavigateToNote,
+                              onTaskClick: handleTaskSelect,
+                            }}
                             unreadDividerBoundary={chatUnreadDividerBoundary}
                             currentAuthorId={chatUserProfile?.profileId ?? null}
-                            canGoBack={canGoBack}
-                            canGoForward={canGoForward}
-                            onGoBack={goBack}
-                            onGoForward={goForward}
-                            showHistoryPanel={historyPanelOpen}
-                            onHistoryPanelClose={() => {
-                              setHistoryPanelOpen(false);
+                            panelNav={{
+                              canGoBack,
+                              canGoForward,
+                              onGoBack: goBack,
+                              onGoForward: goForward,
                             }}
-                            initialThreadMessageId={
-                              pendingThreadOpen?.channelId === selectedChannelId
-                                ? pendingThreadOpen.messageId
-                                : null
-                            }
-                            onThreadOpened={() => {
-                              setPendingThreadOpen(null);
+                            historyPanel={{
+                              show: historyPanelOpen,
+                              onClose: () => {
+                                setHistoryPanelOpen(false);
+                              },
+                            }}
+                            threadNav={{
+                              initialMessageId:
+                                pendingThreadOpen?.channelId === selectedChannelId
+                                  ? pendingThreadOpen.messageId
+                                  : null,
+                              onOpened: () => {
+                                setPendingThreadOpen(null);
+                              },
                             }}
                           />
                         ) : selectedTaskId ? (

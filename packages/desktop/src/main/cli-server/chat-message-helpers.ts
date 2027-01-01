@@ -286,7 +286,7 @@ export async function getUnreadChannelIds(
   database: SqliteDatabase,
   channelIds: string[]
 ): Promise<Set<string>> {
-  const latestByChannel = await database.getChatChannelRepository().getLatestMessageTimestamps();
+  const latestByChannel = await database.getChatMessageRepository().getLatestMessageTimestamps();
   // Single query for every channel's read state, not one query per channel
   // in the loop below (gh#131 code review Finding - Performance: N+1).
   const readStateByChannel = await database.getChatChannelReadStateRepository().getAllReadStates();
@@ -323,19 +323,22 @@ export async function getThreadsForProfile(
   profileId: string
 ): Promise<ChatThreadSummaryResponse[]> {
   const chatChannelRepo = database.getChatChannelRepository();
+  const chatMessageRepo = database.getChatMessageRepository();
+  const chatReplyRepo = database.getChatMessageReplyRepository();
+  const chatReactionRepo = database.getChatMessageReactionRepository();
   const readStateRepo = database.getChatThreadReadStateRepository();
   const channels = await chatChannelRepo.getChannelsForSD(sdId);
   const channelById = new Map(channels.map((c) => [c.id, c]));
 
-  const rootMessages = await chatChannelRepo.getThreadRootMessagesForProfile(sdId, profileId);
+  const rootMessages = await chatMessageRepo.getThreadRootMessagesForProfile(sdId, profileId);
 
   const threads = await Promise.all(
     rootMessages.map(async (m): Promise<ChatThreadSummaryResponse | null> => {
       const channel = channelById.get(m.channelId);
       if (!channel) return null;
 
-      const replies = await chatChannelRepo.getRepliesForMessage(m.id);
-      const reactions = await chatChannelRepo.getReactionsForTarget('message', m.id);
+      const replies = await chatReplyRepo.getRepliesForMessage(m.id);
+      const reactions = await chatReactionRepo.getReactionsForTarget('message', m.id);
       const embeddedLinks: EmbeddedLink[] = m.embeddedLinksJson
         ? JSON.parse(m.embeddedLinksJson)
         : [];

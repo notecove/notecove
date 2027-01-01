@@ -4,7 +4,13 @@
  */
 
 import { SYNCABLE_ENTITY_TYPES, type SyncableEntityType } from '../entity-registry.js';
-import { type ActivityItemType } from '../../storage/activity-sync.js';
+import { ACTIVITY_ITEM_TYPES, type ActivityItemType } from '../../storage/activity-sync.js';
+import { KNOWN_ITEM_TYPES } from '../../storage/activity-logger.js';
+
+/** media-note/media-task/media-channel are intentionally not independent
+ * syncable entities (see SYNCABLE_ENTITY_TYPES's NOTE comment) - they're the
+ * only ACTIVITY_ITEM_TYPES members expected to be absent from it. */
+const NON_SYNCABLE_ACTIVITY_ITEM_TYPES = ['media-note', 'media-task', 'media-channel'];
 
 describe('entity-registry', () => {
   describe('SYNCABLE_ENTITY_TYPES', () => {
@@ -57,6 +63,34 @@ describe('entity-registry', () => {
         'chat-channel-sync.spec.ts',
         'cross-machine-sloppy-chat-channel-sync.spec.ts',
       ]);
+    });
+  });
+
+  describe('runtime item-type arrays stay in sync', () => {
+    // These back up this file's module doc comment's claim that unit tests
+    // validate the activity log's runtime item-type arrays stay in sync with
+    // each other and with this registry (gh#131 code review Finding - Code
+    // Smells / Change Resistance, Medium: that claim used to be false, since
+    // no test here ever referenced either array).
+
+    it('activity-logger KNOWN_ITEM_TYPES matches activity-sync ACTIVITY_ITEM_TYPES exactly', () => {
+      expect([...KNOWN_ITEM_TYPES].sort()).toEqual([...ACTIVITY_ITEM_TYPES].sort());
+    });
+
+    it('every ACTIVITY_ITEM_TYPES value is either syncable or an intentionally-excluded media type', () => {
+      const syncableTypes = new Set(SYNCABLE_ENTITY_TYPES.map((e) => e.type));
+      for (const itemType of ACTIVITY_ITEM_TYPES) {
+        const isSyncable = syncableTypes.has(itemType);
+        const isIntentionallyExcluded = NON_SYNCABLE_ACTIVITY_ITEM_TYPES.includes(itemType);
+        expect(isSyncable || isIntentionallyExcluded).toBe(true);
+      }
+    });
+
+    it('every SYNCABLE_ENTITY_TYPES type is a known ACTIVITY_ITEM_TYPES value', () => {
+      const knownTypes: readonly string[] = ACTIVITY_ITEM_TYPES;
+      for (const entity of SYNCABLE_ENTITY_TYPES) {
+        expect(knownTypes).toContain(entity.type);
+      }
     });
   });
 });

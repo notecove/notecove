@@ -10,18 +10,24 @@
 import { createTestDatabase, cleanupTestDatabase, type TestDatabaseContext } from './test-utils';
 import { SCHEMA_VERSION, type DatabaseAdapter } from '@notecove/shared';
 import { ChatChannelRepository } from '../chat-channel-repository';
+import { ChatMessageRepository } from '../chat-message-repository';
+import { ChatMessageReplyRepository } from '../chat-message-reply-repository';
 import { ChatChannelSyncStateRepository } from '../chat-channel-sync-state-repository';
 
 describe('Migration v57 -> v58', () => {
   let ctx: TestDatabaseContext;
   let adapter: DatabaseAdapter;
   let repo: ChatChannelRepository;
+  let messageRepo: ChatMessageRepository;
+  let replyRepo: ChatMessageReplyRepository;
   let syncStateRepo: ChatChannelSyncStateRepository;
 
   beforeEach(async () => {
     ctx = await createTestDatabase();
     adapter = ctx.db.getAdapter();
     repo = new ChatChannelRepository(adapter);
+    messageRepo = new ChatMessageRepository(adapter);
+    replyRepo = new ChatMessageReplyRepository(adapter);
     syncStateRepo = new ChatChannelSyncStateRepository(adapter);
     await adapter.exec(
       `INSERT INTO storage_dirs (id, path, name, created, is_active) VALUES ('sd-1', '/tmp/sd-1', 'SD', 1000, 0)`
@@ -69,7 +75,7 @@ describe('Migration v57 -> v58', () => {
       created: 1,
       modified: 1,
     });
-    await repo.upsertMessage({
+    await messageRepo.upsertMessage({
       id: 'message-1',
       channelId: 'channel-1',
       authorId: 'user-1',
@@ -84,7 +90,7 @@ describe('Migration v57 -> v58', () => {
       deletedAt: null,
       embeddedLinksJson: null,
     });
-    await repo.upsertReply({
+    await replyRepo.upsertReply({
       id: 'reply-1',
       messageId: 'message-1',
       authorId: 'user-2',
@@ -98,8 +104,8 @@ describe('Migration v57 -> v58', () => {
 
     await repo.deleteChannel('channel-1');
 
-    expect(await repo.getMessage('message-1')).toBeNull();
-    expect(await repo.getReply('reply-1')).toBeNull();
+    expect(await messageRepo.getMessage('message-1')).toBeNull();
+    expect(await replyRepo.getReply('reply-1')).toBeNull();
   });
 
   it('rejects a reaction with a target_type outside message/reply', async () => {

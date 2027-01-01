@@ -1598,7 +1598,7 @@ declare global {
         addReaction: (
           channelId: string,
           messageId: string,
-          input: { emoji: string; authorId: string; authorName: string }
+          input: Pick<ChatAuthorInput, 'authorId' | 'authorName'> & { emoji: string }
         ) => Promise<{
           success: boolean;
           reactionId?: string;

@@ -125,6 +125,9 @@ describe('createActivitySyncCallbacks', () => {
       getNotes: jest.fn().mockResolvedValue([]),
       getTaskRepository: jest.fn().mockReturnValue(taskRepo),
       getChatChannelRepository: jest.fn().mockReturnValue(chatChannelRepo),
+      getChatMessageRepository: jest.fn().mockReturnValue(chatChannelRepo),
+      getChatMessageReplyRepository: jest.fn().mockReturnValue(chatChannelRepo),
+      getChatMessageReactionRepository: jest.fn().mockReturnValue(chatChannelRepo),
       getNotificationRuleRepository: jest
         .fn()
         .mockReturnValue({ listByProject: jest.fn().mockResolvedValue([]) }),
@@ -1203,6 +1206,8 @@ describe('createDeletionSyncCallbacks', () => {
       getChatChannelRepository: jest.fn().mockReturnValue({
         getChannel: jest.fn().mockResolvedValue(null),
         deleteChannel: jest.fn().mockResolvedValue(undefined),
+      }),
+      getChatMessageReactionRepository: jest.fn().mockReturnValue({
         deleteReactionsForChannel: jest.fn().mockResolvedValue(undefined),
       }),
       getChatChannelSyncStateRepository: jest.fn().mockReturnValue({
@@ -1668,7 +1673,9 @@ describe('createDeletionSyncCallbacks', () => {
         expect.stringContaining(nativePath('/sd/root/channels')),
         expect.objectContaining({ recursive: true, force: true })
       );
-      expect(chatChannelRepo.deleteReactionsForChannel).toHaveBeenCalledWith('channel-abc');
+      expect(
+        database.getChatMessageReactionRepository().deleteReactionsForChannel
+      ).toHaveBeenCalledWith('channel-abc');
       expect(chatChannelRepo.deleteChannel).toHaveBeenCalledWith('channel-abc');
       expect(
         database.getChatChannelSyncStateRepository().deleteChatChannelSyncState
