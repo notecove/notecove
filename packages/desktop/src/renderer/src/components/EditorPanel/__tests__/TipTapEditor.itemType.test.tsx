@@ -9,7 +9,7 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, fireEvent } from '@testing-library/react';
 import { ThemeProvider, createTheme } from '@mui/material';
 
 // ── mocks ──────────────────────────────────────────────────────────────────
@@ -44,14 +44,9 @@ jest.mock('../useEditorImages', () => ({
   useEditorImages: () => ({ handleImageButtonClick: jest.fn() }),
 }));
 
+const mockUseEditorComments = jest.fn();
 jest.mock('../useEditorComments', () => ({
-  useEditorComments: () => ({
-    openCommentCount: 0,
-    handleCommentButtonClick: jest.fn(),
-    overlapPopover: { open: false, threadIds: [], anchorEl: null },
-    handleOverlapPopoverClose: jest.fn(),
-    handleOverlapPopoverSelectThread: jest.fn(),
-  }),
+  useEditorComments: (...args: unknown[]) => mockUseEditorComments(...args),
 }));
 
 jest.mock('../useEditorContextMenu', () => ({
@@ -194,6 +189,16 @@ const DUMMY_FILE_ATTRS = {
 describe('TipTapEditor itemType prop', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // Matches the real useEditorComments() return shape (openCommentCount,
+    // overlapPopover, closeOverlapPopover, handleCommentButtonClick) so that a
+    // drift between this mock and the hook's real API is caught by tests
+    // instead of only surfacing at runtime in the real app.
+    mockUseEditorComments.mockReturnValue({
+      openCommentCount: 0,
+      handleCommentButtonClick: jest.fn(),
+      overlapPopover: { open: false, threadIds: [], anchorEl: null },
+      closeOverlapPopover: jest.fn(),
+    });
   });
 
   describe('when itemType="task"', () => {
@@ -261,6 +266,30 @@ describe('TipTapEditor itemType prop', () => {
       const callbacks = getLastCallbacks();
       const getItemType = callbacks['getItemType'] as () => string;
       expect(getItemType()).toBe('note');
+    });
+  });
+
+  describe('overlapping comments popover', () => {
+    it('selecting a thread invokes onCommentClick and closes the popover', () => {
+      const onCommentClick = jest.fn();
+      const closeOverlapPopover = jest.fn();
+      mockUseEditorComments.mockReturnValue({
+        openCommentCount: 2,
+        handleCommentButtonClick: jest.fn(),
+        overlapPopover: { open: true, threadIds: ['thread-1', 'thread-2'], anchorEl: null },
+        closeOverlapPopover,
+      });
+
+      const { getByText } = renderEditor({
+        noteId: 'note-001',
+        itemType: 'note',
+        onCommentClick,
+      });
+
+      fireEvent.click(getByText('Comment 1'));
+
+      expect(onCommentClick).toHaveBeenCalledWith('thread-1');
+      expect(closeOverlapPopover).toHaveBeenCalled();
     });
   });
 });
