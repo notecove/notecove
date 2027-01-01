@@ -12,6 +12,16 @@
  * - GET /cli/channels/:channelId/messages
  * - POST /cli/channels/:channelId/messages/:messageId/replies
  * - POST /cli/channels/:channelId/messages/:messageId/reactions
+ * - DELETE /cli/channels/:channelId/messages/:messageId/reactions/:reactionId
+ * - DELETE /cli/channels/:channelId/messages/:messageId
+ * - POST /cli/channels/:channelId/history/tags
+ * - DELETE /cli/channels/:channelId/history/tags/:tagId
+ * - POST /cli/channels/:channelId/restore
+ *
+ * The last four were added to close a gap found in a gh#131 ADR-compliance
+ * re-review (sync-test-guardrails/cli-endpoint-sync-coverage): the registry
+ * claimed cross-machine coverage for them but none existed anywhere in the
+ * repo.
  *
  * @see ADR/testing/cli-endpoint-sync-coverage.md
  */
@@ -124,6 +134,8 @@ test.describe.serial('CLI chat channel mutations replicate via CRDT', () => {
     );
     console.log('[Channel Test] POST reply result:', JSON.stringify(replyResult));
     expect(replyResult.statusCode).toBe(200);
+    const replyId = (replyResult.body as { replyId: string }).replyId;
+    expect(replyId).toBeTruthy();
 
     // CLI: add a reaction
     const reactionResult = await cliRequest(
@@ -134,19 +146,60 @@ test.describe.serial('CLI chat channel mutations replicate via CRDT', () => {
     );
     console.log('[Channel Test] POST reaction result:', JSON.stringify(reactionResult));
     expect(reactionResult.statusCode).toBe(200);
+    const reactionId = (reactionResult.body as { reactionId: string }).reactionId;
+    expect(reactionId).toBeTruthy();
 
-    // Verify the message now carries the reply and reaction
+    // CLI: add a reply-targeted reaction
+    const replyReactionResult = await cliRequest(
+      socketPath,
+      'POST',
+      `/cli/channels/${channelId}/messages/${messageId}/reactions`,
+      { emoji: '🎉', targetType: 'reply', targetId: replyId }
+    );
+    console.log('[Channel Test] POST reply-reaction result:', JSON.stringify(replyReactionResult));
+    expect(replyReactionResult.statusCode).toBe(200);
+    const replyReactionId = (replyReactionResult.body as { reactionId: string }).reactionId;
+    expect(replyReactionId).toBeTruthy();
+
+    // Verify the message now carries the reply and both reactions
     const messagesAfter = await cliRequest(
       socketPath,
       'GET',
       `/cli/channels/${channelId}/messages`
     );
     const messagesAfterBody = messagesAfter.body as {
-      messages: Array<{ id: string; replies: unknown[]; reactions: unknown[] }>;
+      messages: Array<{
+        id: string;
+        replies: unknown[];
+        reactions: Array<{ id: string; targetType: string; targetId: string }>;
+      }>;
     };
     const messageAfter = messagesAfterBody.messages.find((m) => m.id === messageId);
     expect(messageAfter?.replies.length).toBeGreaterThan(0);
-    expect(messageAfter?.reactions.length).toBeGreaterThan(0);
+    expect(messageAfter?.reactions.length).toBe(2);
+    expect(messageAfter?.reactions.find((r) => r.id === replyReactionId)?.targetType).toBe('reply');
+
+    // CLI: remove the message-level reaction
+    const removeReactionResult = await cliRequest(
+      socketPath,
+      'DELETE',
+      `/cli/channels/${channelId}/messages/${messageId}/reactions/${reactionId}`
+    );
+    console.log('[Channel Test] DELETE reaction result:', JSON.stringify(removeReactionResult));
+    expect(removeReactionResult.statusCode).toBe(200);
+
+    // Verify the reaction is gone but the reply-reaction remains
+    const messagesAfterRemoval = await cliRequest(
+      socketPath,
+      'GET',
+      `/cli/channels/${channelId}/messages`
+    );
+    const messagesAfterRemovalBody = messagesAfterRemoval.body as {
+      messages: Array<{ id: string; reactions: Array<{ id: string }> }>;
+    };
+    const messageAfterRemoval = messagesAfterRemovalBody.messages.find((m) => m.id === messageId);
+    expect(messageAfterRemoval?.reactions.find((r) => r.id === reactionId)).toBeFalsy();
+    expect(messageAfterRemoval?.reactions.find((r) => r.id === replyReactionId)).toBeTruthy();
 
     // Cross-machine: instance 2 should see the channel and message via CRDT/SD-watcher
     // replication (both instances share the same storage directory).
@@ -162,6 +215,19 @@ test.describe.serial('CLI chat channel mutations replicate via CRDT', () => {
       expect(result.statusCode).toBe(200);
       const body = result.body as { messages: Array<{ id: string }> };
       expect(body.messages.find((m) => m.id === messageId)).toBeTruthy();
+    }).toPass({ timeout: 30000 });
+
+    // Cross-machine: the reply-reaction survives and the removed reaction
+    // stays removed once replicated to instance 2.
+    await expect(async () => {
+      const result = await cliRequest(socketPath2, 'GET', `/cli/channels/${channelId}/messages`);
+      expect(result.statusCode).toBe(200);
+      const body = result.body as {
+        messages: Array<{ id: string; reactions: Array<{ id: string }> }>;
+      };
+      const message = body.messages.find((m) => m.id === messageId);
+      expect(message?.reactions.find((r) => r.id === replyReactionId)).toBeTruthy();
+      expect(message?.reactions.find((r) => r.id === reactionId)).toBeFalsy();
     }).toPass({ timeout: 30000 });
 
     console.log(
@@ -215,5 +281,121 @@ test.describe.serial('CLI chat channel mutations replicate via CRDT', () => {
     expect(page2Body.nextCursor).toBeNull();
 
     console.log('[Channel Test] GET messages pagination with opaque cursor: confirmed');
+  });
+
+  test('CLI delete-message, history tags, and restore replicate to second instance', async ({
+    launchInstance,
+  }) => {
+    const { sdId, socketPath, socketPath2 } = await setupInstances(launchInstance, 'lifecycle2');
+
+    const createResult = await cliRequest(socketPath, 'POST', '/cli/channels', {
+      sdId,
+      name: 'lifecycle-test',
+    });
+    expect(createResult.statusCode).toBe(200);
+    const channelId = (createResult.body as { channelId: string }).channelId;
+
+    // --- Soft-delete a message, verify it propagates as deleted:true ---
+    const messageResult = await cliRequest(
+      socketPath,
+      'POST',
+      `/cli/channels/${channelId}/messages`,
+      { content: 'Message to delete' }
+    );
+    expect(messageResult.statusCode).toBe(200);
+    const messageId = (messageResult.body as { messageId: string }).messageId;
+
+    const deleteMessageResult = await cliRequest(
+      socketPath,
+      'DELETE',
+      `/cli/channels/${channelId}/messages/${messageId}`
+    );
+    console.log('[Channel Test] DELETE message result:', JSON.stringify(deleteMessageResult));
+    expect(deleteMessageResult.statusCode).toBe(200);
+    expect((deleteMessageResult.body as { message: { deleted: boolean } }).message.deleted).toBe(
+      true
+    );
+
+    await expect(async () => {
+      const result = await cliRequest(socketPath2, 'GET', `/cli/channels/${channelId}/messages`);
+      expect(result.statusCode).toBe(200);
+      const body = result.body as { messages: Array<{ id: string; deleted: boolean }> };
+      expect(body.messages.find((m) => m.id === messageId)?.deleted).toBe(true);
+    }).toPass({ timeout: 30000 });
+    console.log('[Channel Test] message soft-delete synced to instance 2');
+
+    // --- Create a history tag, verify it propagates, then delete it ---
+    const createTagResult = await cliRequest(
+      socketPath,
+      'POST',
+      `/cli/channels/${channelId}/history/tags`,
+      { name: 'v1' }
+    );
+    console.log('[Channel Test] POST history tag result:', JSON.stringify(createTagResult));
+    expect(createTagResult.statusCode).toBe(201);
+    const tagId = (createTagResult.body as { id: string }).id;
+    expect(tagId).toBeTruthy();
+
+    await expect(async () => {
+      const result = await cliRequest(
+        socketPath2,
+        'GET',
+        `/cli/channels/${channelId}/history/tags`
+      );
+      expect(result.statusCode).toBe(200);
+      const tags = result.body as Array<{ id: string; name: string }>;
+      expect(tags.find((t) => t.id === tagId)?.name).toBe('v1');
+    }).toPass({ timeout: 30000 });
+    console.log('[Channel Test] history tag creation synced to instance 2');
+
+    const deleteTagResult = await cliRequest(
+      socketPath,
+      'DELETE',
+      `/cli/channels/${channelId}/history/tags/${tagId}`
+    );
+    expect(deleteTagResult.statusCode).toBe(200);
+
+    await expect(async () => {
+      const result = await cliRequest(
+        socketPath2,
+        'GET',
+        `/cli/channels/${channelId}/history/tags`
+      );
+      expect(result.statusCode).toBe(200);
+      const tags = result.body as Array<{ id: string }>;
+      expect(tags.find((t) => t.id === tagId)).toBeFalsy();
+    }).toPass({ timeout: 30000 });
+    console.log('[Channel Test] history tag deletion synced to instance 2');
+
+    // --- Soft-delete then restore the channel, verify both propagate ---
+    const deleteChannelResult = await cliRequest(
+      socketPath,
+      'DELETE',
+      `/cli/channels/${channelId}`
+    );
+    expect(deleteChannelResult.statusCode).toBe(200);
+
+    await expect(async () => {
+      const result = await cliRequest(socketPath2, 'GET', `/cli/channels/${channelId}`);
+      expect(result.statusCode).toBe(200);
+      expect((result.body as { deleted: boolean }).deleted).toBe(true);
+    }).toPass({ timeout: 30000 });
+    console.log('[Channel Test] channel soft-delete synced to instance 2');
+
+    const restoreResult = await cliRequest(
+      socketPath,
+      'POST',
+      `/cli/channels/${channelId}/restore`
+    );
+    console.log('[Channel Test] POST restore result:', JSON.stringify(restoreResult));
+    expect(restoreResult.statusCode).toBe(200);
+    expect((restoreResult.body as { channel: { deleted: boolean } }).channel.deleted).toBe(false);
+
+    await expect(async () => {
+      const result = await cliRequest(socketPath2, 'GET', `/cli/channels/${channelId}`);
+      expect(result.statusCode).toBe(200);
+      expect((result.body as { deleted: boolean }).deleted).toBe(false);
+    }).toPass({ timeout: 30000 });
+    console.log('[Channel Test] channel restore synced to instance 2');
   });
 });

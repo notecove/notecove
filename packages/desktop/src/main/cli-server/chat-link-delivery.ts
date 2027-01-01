@@ -1,33 +1,23 @@
 /**
- * Chat channel/message response shaping, send-time link stamping, and
- * receiver-side delivery gating (gh#131 Phases 2-3).
+ * Send-time embedded-link stamping and receiver-side delivery gating for
+ * chat messages (gh#131 Phases 2-3).
  *
  * Shared between the CLI-server REST routes (cli-server.ts) and the desktop
  * IPC handlers (ipc/handlers/chat-channel-handlers.ts) so both surfaces stamp
- * and gate chat messages identically — this logic used to live only as
- * closures inside createCLIServer() in cli-server.ts, which worked while
- * chat channels had only one consumer (the CLI surface), but the desktop
- * renderer needs the exact same stamping/gating behavior, not a second
- * hand-written copy of it.
+ * and gate chat messages identically (gh#131 code review Finding - Code
+ * Smells / Structural: this used to be one of 5 unrelated concerns grouped
+ * into a single chat-message-helpers.ts grab-bag file; split out here as its
+ * own module).
  */
 
 import type { HandlerContext } from '../ipc/handlers/types';
 import type { SqliteDatabase } from '../database';
-import type { ChatChannelCache } from '@notecove/shared';
 import {
   toSimpleVectorClock,
   evaluateMessageDeliveryStatus,
   type VectorClock,
 } from '@notecove/shared';
-import type { PendingLink } from '@notecove/shared/schemas';
-import {
-  chatMessageContentJsonFromInput,
-  type EmbeddedLink,
-  type ScannedLink,
-} from '@notecove/shared/chat';
-
-/** Default page size for keyset-paginated channel message listing, shared so the CLI REST route and the desktop IPC handler page identically. */
-export const DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT = 50;
+import { makeItemKey, type EmbeddedLink, type ScannedLink } from '@notecove/shared/chat';
 
 export async function resolveHistoryItem(
   database: HandlerContext['database'],
@@ -156,7 +146,7 @@ export async function resolveMessageDeliveryStatus(
   const receiverVectorClocks: Record<string, VectorClock> = {};
   for (const link of embeddedLinks) {
     const vc = await getCachedVectorClockForItem(database, channelSdId, link);
-    if (vc) receiverVectorClocks[`${link.itemType}:${link.itemId}`] = vc;
+    if (vc) receiverVectorClocks[makeItemKey(link.itemType, link.itemId)] = vc;
   }
 
   const status = evaluateMessageDeliveryStatus(embeddedLinks, receiverVectorClocks);
@@ -232,243 +222,4 @@ export async function refreshPendingLinkSyncState(
   } finally {
     await crdtManager.unloadNote(link.itemId);
   }
-}
-
-export interface ChannelResponseInput {
-  id: string;
-  sdId: string;
-  name: string;
-  participants: string[];
-  pinnedLinkId: string | null;
-  description: string | null;
-  deleted: boolean;
-  created: number;
-  modified: number;
-}
-
-export function toChannelResponse(input: ChannelResponseInput) {
-  return {
-    id: input.id,
-    sdId: input.sdId,
-    name: input.name,
-    participants: input.participants,
-    pinnedLinkId: input.pinnedLinkId,
-    description: input.description,
-    deleted: input.deleted,
-    created: input.created,
-    modified: input.modified,
-  };
-}
-
-export function channelCacheToResponse(cache: ChatChannelCache) {
-  return toChannelResponse({
-    id: cache.id,
-    sdId: cache.sdId,
-    name: cache.name,
-    participants: JSON.parse(cache.participantsJson) as string[],
-    pinnedLinkId: cache.pinnedLinkId,
-    description: cache.description,
-    deleted: cache.deleted,
-    created: cache.created,
-    modified: cache.modified,
-  });
-}
-
-/**
- * Which of the given channel ids have at least one message newer than this
- * device's local read-state for that channel (gh#131 unread indicators). A
- * channel with no messages at all is never unread. Desktop-IPC-only concern
- * (drives the sidebar's unread dot) but kept here, alongside the rest of the
- * channel/message response shaping, for the same testability this module's
- * other helpers get.
- */
-export async function getUnreadChannelIds(
-  database: SqliteDatabase,
-  channelIds: string[]
-): Promise<Set<string>> {
-  const latestByChannel = await database.getChatMessageRepository().getLatestMessageTimestamps();
-  // Single query for every channel's read state, not one query per channel
-  // in the loop below (gh#131 code review Finding - Performance: N+1).
-  const readStateByChannel = await database.getChatChannelReadStateRepository().getAllReadStates();
-
-  const unread = new Set<string>();
-  for (const channelId of channelIds) {
-    const latestCreated = latestByChannel.get(channelId);
-    if (latestCreated === undefined) continue;
-    const lastReadCreated = readStateByChannel.get(channelId)?.lastReadCreated ?? 0;
-    if (latestCreated > lastReadCreated) {
-      unread.add(channelId);
-    }
-  }
-  return unread;
-}
-
-export interface ChatThreadSummaryResponse {
-  channelId: string;
-  channelName: string;
-  message: Awaited<ReturnType<typeof toMessageResponse>>;
-  unread: boolean;
-  latestActivityCreated: number;
-}
-
-/**
- * Threads (messages with replies) across every channel in an SD that this
- * profile started or replied to, for the sidebar's "Threads" nav item
- * (gh#131 Threads nav item). Modeled on Slack's "Threads" view: unread
- * threads first, each group newest-activity-first.
- */
-export async function getThreadsForProfile(
-  database: SqliteDatabase,
-  sdId: string,
-  profileId: string
-): Promise<ChatThreadSummaryResponse[]> {
-  const chatChannelRepo = database.getChatChannelRepository();
-  const chatMessageRepo = database.getChatMessageRepository();
-  const chatReplyRepo = database.getChatMessageReplyRepository();
-  const chatReactionRepo = database.getChatMessageReactionRepository();
-  const readStateRepo = database.getChatThreadReadStateRepository();
-  const channels = await chatChannelRepo.getChannelsForSD(sdId);
-  const channelById = new Map(channels.map((c) => [c.id, c]));
-
-  const rootMessages = await chatMessageRepo.getThreadRootMessagesForProfile(sdId, profileId);
-
-  const threads = await Promise.all(
-    rootMessages.map(async (m): Promise<ChatThreadSummaryResponse | null> => {
-      const channel = channelById.get(m.channelId);
-      if (!channel) return null;
-
-      const replies = await chatReplyRepo.getRepliesForMessage(m.id);
-      const reactions = await chatReactionRepo.getReactionsForTarget('message', m.id);
-      const embeddedLinks: EmbeddedLink[] = m.embeddedLinksJson
-        ? JSON.parse(m.embeddedLinksJson)
-        : [];
-      const message = await toMessageResponse(
-        { ...m, embeddedLinks },
-        database,
-        channel.sdId,
-        replies,
-        reactions
-      );
-
-      const latestReply = replies.reduce<(typeof replies)[number] | null>(
-        (latest, r) => (latest === null || r.created > latest.created ? r : latest),
-        null
-      );
-      const latestIsReply = latestReply !== null && latestReply.created > m.created;
-      const latestActivityCreated = latestIsReply ? latestReply.created : m.created;
-      const latestActivityAuthorId = latestIsReply ? latestReply.authorId : m.authorId;
-      const { lastReadCreated } = await readStateRepo.getReadState(m.id);
-      // Never unread for a reply/root message this profile itself authored
-      // (gh#131 bug fix): replying in your own thread must not flip its own
-      // unread dot, even though the new reply's timestamp is newer than the
-      // read-state we last recorded before the reply was sent.
-      const unread =
-        latestActivityAuthorId !== profileId && latestActivityCreated > lastReadCreated;
-
-      return {
-        channelId: channel.id,
-        channelName: channel.name,
-        message,
-        unread,
-        latestActivityCreated,
-      };
-    })
-  );
-
-  return threads
-    .filter((t): t is ChatThreadSummaryResponse => t !== null)
-    .sort((a, b) => {
-      if (a.unread !== b.unread) return a.unread ? -1 : 1;
-      return b.latestActivityCreated - a.latestActivityCreated;
-    });
-}
-
-export interface MessageResponseInput {
-  id: string;
-  channelId: string;
-  authorId: string;
-  authorName: string;
-  authorHandle: string;
-  content: string;
-  contentJson?: string | null;
-  created: number;
-  modified: number;
-  editedAt?: number | null;
-  deleted: boolean;
-  deletedAt?: number | null;
-  embeddedLinks: EmbeddedLink[];
-}
-
-export async function toMessageResponse(
-  message: MessageResponseInput,
-  database: SqliteDatabase,
-  channelSdId: string,
-  replies: unknown[],
-  reactions: unknown[]
-) {
-  const { delivered, pending: pendingLinks } = await resolveMessageDeliveryStatus(
-    database,
-    channelSdId,
-    message.id,
-    message.embeddedLinks
-  );
-  const pending: PendingLink[] = await Promise.all(
-    pendingLinks.map(async (link) => ({
-      itemType: link.itemType,
-      itemId: link.itemId,
-      title: await resolvePendingLinkTitle(database, channelSdId, link),
-    }))
-  );
-  const response: Record<string, unknown> = {
-    id: message.id,
-    channelId: message.channelId,
-    authorId: message.authorId,
-    authorName: message.authorName,
-    authorHandle: message.authorHandle,
-    content: message.content,
-    contentJson: message.contentJson ?? null,
-    created: message.created,
-    modified: message.modified,
-    deleted: message.deleted,
-    deletedAt: message.deletedAt ?? null,
-    delivered,
-    pending,
-    replies,
-    reactions,
-  };
-  if (message.editedAt !== undefined && message.editedAt !== null) {
-    response['editedAt'] = message.editedAt;
-  }
-  return response;
-}
-
-export function parseChatMessageInput(
-  content: string,
-  format: string | undefined
-): { ok: true; contentJson: string } | { ok: false; error: string } {
-  if (format !== undefined && format !== 'markdown' && format !== 'prosemirror') {
-    return { ok: false, error: 'format must be "markdown" or "prosemirror"' };
-  }
-  try {
-    return { ok: true, contentJson: chatMessageContentJsonFromInput(content, format) };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
-}
-
-export function encodeChannelMessageCursor(message: { created: number; id: string }): string {
-  return `${message.created}:${message.id}`;
-}
-
-export function decodeChannelMessageCursor(cursor: string): { created: number; id: string } | null {
-  const idx = cursor.indexOf(':');
-  if (idx <= 0) {
-    return null;
-  }
-  const created = Number(cursor.slice(0, idx));
-  const id = cursor.slice(idx + 1);
-  if (!Number.isFinite(created) || id.length === 0) {
-    return null;
-  }
-  return { created, id };
 }

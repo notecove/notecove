@@ -13,6 +13,7 @@ import {
   Box,
   IconButton,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   Stack,
@@ -55,7 +56,10 @@ export const ChatThreadsList: React.FC<ChatThreadsListProps> = ({
         >
           <ArrowBackIcon fontSize="small" />
         </IconButton>
-        <Typography variant="body2" sx={{ ml: 1 }}>
+        {/* Rendered as a real h2 (ADR accessibility.md Rule 6: panel titles
+            are h2) - this is the middle pane's own title while the Threads
+            view is active (gh#131 ADR review). */}
+        <Typography variant="body2" component="h2" sx={{ ml: 1 }}>
           Threads
         </Typography>
       </Stack>
@@ -66,33 +70,37 @@ export const ChatThreadsList: React.FC<ChatThreadsListProps> = ({
       )}
       <List data-testid="chat-threads-list" dense disablePadding>
         {threads.map((thread) => (
-          <ListItemButton
-            key={thread.message.id}
-            data-testid={`chat-thread-item-${thread.message.id}`}
-            onClick={() => onThreadSelect(thread.channelId, thread.message.id)}
-          >
-            <ListItemText
-              sx={{ minWidth: 0 }}
-              primary={`# ${thread.channelName}`}
-              secondary={abbreviate(`${thread.message.authorName}: ${thread.message.content}`)}
-              slotProps={{ secondary: { noWrap: true } }}
-            />
-            {thread.unread && (
-              <Box
-                data-testid={`chat-thread-unread-dot-${thread.message.id}`}
-                role="img"
-                aria-label="Unread messages"
-                sx={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  bgcolor: 'error.main',
-                  flexShrink: 0,
-                  ml: 1,
-                }}
+          // A <ul> may only directly contain <li> elements (axe "list" rule,
+          // WCAG 1.3.1) - ListItemButton alone renders a <div>, so it's
+          // wrapped in a disablePadding ListItem (li) here (gh#131 ADR review).
+          <ListItem key={thread.message.id} disablePadding>
+            <ListItemButton
+              data-testid={`chat-thread-item-${thread.message.id}`}
+              onClick={() => onThreadSelect(thread.channelId, thread.message.id)}
+            >
+              <ListItemText
+                sx={{ minWidth: 0 }}
+                primary={`# ${thread.channelName}`}
+                secondary={abbreviate(`${thread.message.authorName}: ${thread.message.content}`)}
+                slotProps={{ secondary: { noWrap: true } }}
               />
-            )}
-          </ListItemButton>
+              {thread.unread && (
+                <Box
+                  data-testid={`chat-thread-unread-dot-${thread.message.id}`}
+                  role="img"
+                  aria-label="Unread messages"
+                  sx={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    bgcolor: 'error.main',
+                    flexShrink: 0,
+                    ml: 1,
+                  }}
+                />
+              )}
+            </ListItemButton>
+          </ListItem>
         ))}
       </List>
     </>

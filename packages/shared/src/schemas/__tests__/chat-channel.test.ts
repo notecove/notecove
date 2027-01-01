@@ -4,7 +4,6 @@ import {
   ChannelCreateResultSchema,
   ChannelMutationResultSchema,
   ChannelPurgeResultSchema,
-  EmbeddedLinkSchema,
 } from '../chat-channel.js';
 
 function validChannel(): unknown {
@@ -114,41 +113,5 @@ describe('ChannelPurgeResultSchema', () => {
 
   it('rejects an object with an extra undeclared key', () => {
     expect(() => ChannelPurgeResultSchema.parse({ success: true, channel: {} })).toThrow();
-  });
-});
-
-describe('EmbeddedLinkSchema', () => {
-  function validLink(): unknown {
-    return {
-      linkType: 'task',
-      itemId: 'task-1',
-      vectorClockAtSend: { 'instance-1': 3, 'instance-2': 5 },
-    };
-  }
-
-  it('parses a realistic fixture for each linkType', () => {
-    for (const linkType of ['task', 'note', 'folder']) {
-      const data = validLink() as Record<string, unknown>;
-      data.linkType = linkType;
-      expect(() => EmbeddedLinkSchema.parse(data)).not.toThrow();
-    }
-  });
-
-  it('rejects an invalid linkType', () => {
-    const data = validLink() as Record<string, unknown>;
-    data.linkType = 'project';
-    expect(() => EmbeddedLinkSchema.parse(data)).toThrow();
-  });
-
-  it('rejects a non-numeric vector clock value', () => {
-    const data = validLink() as Record<string, unknown>;
-    data.vectorClockAtSend = { 'instance-1': 'not-a-number' };
-    expect(() => EmbeddedLinkSchema.parse(data)).toThrow();
-  });
-
-  it('rejects an object with an extra undeclared key (strict-mode leak detection)', () => {
-    const data = validLink() as Record<string, unknown>;
-    data.extra = 'leak';
-    expect(() => EmbeddedLinkSchema.parse(data)).toThrow();
   });
 });

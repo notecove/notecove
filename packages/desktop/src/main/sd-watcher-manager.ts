@@ -770,7 +770,6 @@ export class SDWatcherManager {
         // References (per-item CRDTs, like notes/tasks)
         // The concrete desktop Database has getReferenceSyncStateRepository()
         // but the shared Database interface doesn't expose it
-        /* eslint-disable @typescript-eslint/no-explicit-any */
         const referenceStates =
           typeof dbAny.getReferenceSyncStateRepository === 'function'
             ? ((await dbAny.getReferenceSyncStateRepository().getReferenceSyncStatesBySd(sdId)) as {
@@ -778,7 +777,6 @@ export class SDWatcherManager {
                 vectorClock: string;
               }[])
             : [];
-        /* eslint-enable @typescript-eslint/no-explicit-any */
         for (const state of referenceStates) {
           if (state.vectorClock) {
             try {
@@ -793,7 +791,6 @@ export class SDWatcherManager {
         // Chat channels (per-item CRDTs, like notes/tasks)
         // The concrete desktop Database has getChatChannelSyncStateRepository()
         // but the shared Database interface doesn't expose it
-        /* eslint-disable @typescript-eslint/no-explicit-any */
         const chatChannelStates =
           typeof dbAny.getChatChannelSyncStateRepository === 'function'
             ? ((await dbAny
@@ -803,7 +800,6 @@ export class SDWatcherManager {
                 vectorClock: string;
               }[])
             : [];
-        /* eslint-enable @typescript-eslint/no-explicit-any */
         for (const state of chatChannelStates) {
           if (state.vectorClock) {
             try {

@@ -61,7 +61,10 @@ export const ChatChannelDeletedList: React.FC<ChatChannelDeletedListProps> = ({
         >
           <ArrowBackIcon fontSize="small" />
         </IconButton>
-        <Typography variant="body2" sx={{ ml: 1 }}>
+        {/* Rendered as a real h2 (ADR accessibility.md Rule 6: panel titles
+            are h2) - this is the middle pane's own title while the Recently
+            Deleted view is active (gh#131 ADR review). */}
+        <Typography variant="body2" component="h2" sx={{ ml: 1 }}>
           Recently Deleted
         </Typography>
       </Stack>

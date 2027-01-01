@@ -19,6 +19,7 @@ import { ChatMessageItem } from './ChatMessageItem';
 import { ChatThreadPanel } from './ChatThreadPanel';
 import { ChannelHistoryView } from './ChannelHistoryView';
 import { ChatChannelHeader } from './ChatChannelHeader';
+import { LiveAnnouncement } from '../LiveAnnouncement/LiveAnnouncement';
 import { useChatChannel } from '../../hooks/useChatChannel';
 import type { ChatMessageResponse, ChatMessagePendingLink } from '../../types/electron';
 
@@ -120,6 +121,15 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
   const handleMutationError = (err: unknown, fallback: string): void => {
     setErrorMessage(err instanceof Error ? err.message : fallback);
   };
+  // Screen-reader announcement for the "New messages" divider (ADR
+  // accessibility.md Rule 3 + LiveAnnouncement.tsx's own documented
+  // contract: a live region must already be in the DOM before its message
+  // changes). The divider's own visual Box is virtualized - it is mounted
+  // and unmounted as the user scrolls, so role="status"/aria-live on it
+  // directly is unreliable (gh#131 ADR review). This state starts empty on
+  // every mount and is set by the effect below, so the LiveAnnouncement
+  // below always exists in the DOM first and only its text changes.
+  const [unreadAnnouncement, setUnreadAnnouncement] = useState('');
   const { channel, updateChannel } = useChatChannel(channelId);
   const messageListRef = useRef<HTMLDivElement>(null);
   // Tracks which channel we've already done the open-scroll for, so a new
@@ -201,6 +211,10 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
   }, [channelId, messages]);
 
   useEffect(() => {
+    setUnreadAnnouncement(dividerMessageId != null ? 'New messages' : '');
+  }, [channelId, dividerMessageId]);
+
+  useEffect(() => {
     if (initialThreadMessageId == null) return;
     setActiveThreadMessageId(initialThreadMessageId);
     onThreadOpened?.();
@@ -279,8 +293,6 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
                     {message.id === dividerMessageId && (
                       <Box
                         data-testid="chat-unread-divider"
-                        role="status"
-                        aria-live="polite"
                         sx={{
                           display: 'flex',
                           alignItems: 'center',
@@ -367,6 +379,16 @@ export const ChatChannelView: React.FC<ChatChannelViewProps> = ({
         message={errorMessage}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       />
+      {/* Screen-reader-only announcements (ADR accessibility.md Rule 3):
+          the Snackbar above is a purely visual toast with no aria-live of
+          its own, so mutation failures get a matching announcement here
+          (gh#131 ADR review). */}
+      <LiveAnnouncement
+        data-testid="chat-error-announcement"
+        severity="error"
+        message={errorMessage ?? ''}
+      />
+      <LiveAnnouncement data-testid="chat-unread-announcement" message={unreadAnnouncement} />
     </Box>
   );
 };

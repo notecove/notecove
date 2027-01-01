@@ -53,10 +53,62 @@ describe('ChatMessageReactionRepository', () => {
   });
 
   it('getReactionsForTarget filters by target type and id', async () => {
-    await repo.getReactionsForTarget('reply', 'reply-1');
+    await repo.getReactionsForTarget({ targetType: 'reply', targetId: 'reply-1' });
     expect(adapter.all).toHaveBeenCalledWith(
       expect.stringContaining('WHERE target_type = ? AND target_id = ?'),
       ['reply', 'reply-1']
+    );
+  });
+
+  it('getReactionsForMessageAndReplies fetches the message reaction plus every reply reaction in one query', async () => {
+    adapter.all.mockResolvedValueOnce([
+      {
+        id: 'reaction-1',
+        target_type: 'message',
+        target_id: 'message-1',
+        emoji: '👍',
+        author_id: 'user-2',
+        author_name: 'Bob',
+        created: 1000,
+      },
+      {
+        id: 'reaction-2',
+        target_type: 'reply',
+        target_id: 'reply-1',
+        emoji: '🎉',
+        author_id: 'user-3',
+        author_name: 'Carol',
+        created: 2000,
+      },
+    ]);
+
+    const result = await repo.getReactionsForMessageAndReplies('message-1', ['reply-1', 'reply-2']);
+
+    expect(adapter.all).toHaveBeenCalledWith(expect.stringContaining("target_type = 'message'"), [
+      'message-1',
+      'reply-1',
+      'reply-2',
+    ]);
+    expect(result).toEqual([
+      makeReaction(),
+      makeReaction({
+        id: 'reaction-2',
+        targetType: 'reply',
+        targetId: 'reply-1',
+        emoji: '🎉',
+        authorId: 'user-3',
+        authorName: 'Carol',
+        created: 2000,
+      }),
+    ]);
+  });
+
+  it('getReactionsForMessageAndReplies falls back to a message-only lookup when there are no replies', async () => {
+    await repo.getReactionsForMessageAndReplies('message-1', []);
+
+    expect(adapter.all).toHaveBeenCalledWith(
+      expect.stringContaining('WHERE target_type = ? AND target_id = ?'),
+      ['message', 'message-1']
     );
   });
 
@@ -90,7 +142,7 @@ describe('ChatMessageReactionRepository', () => {
   });
 
   it('deleteReactionsForTarget deletes by target type and id', async () => {
-    await repo.deleteReactionsForTarget('message', 'message-1');
+    await repo.deleteReactionsForTarget({ targetType: 'message', targetId: 'message-1' });
     expect(adapter.exec).toHaveBeenCalledWith(
       'DELETE FROM chat_message_reactions WHERE target_type = ? AND target_id = ?',
       ['message', 'message-1']

@@ -139,28 +139,35 @@ export function ChatChannelHeader({
           sx={{ '& .MuiInputBase-input': { fontWeight: 600, fontSize: '1rem' } }}
         />
       ) : (
-        <Typography
-          data-testid="chat-channel-name"
-          onClick={() => {
-            setIsNameEditing(true);
-          }}
-          role="button"
-          tabIndex={0}
-          aria-label={`Edit channel name, currently ${localName || channel.name}`}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
+        // Rendered as a real h2 (ADR accessibility.md Rule 6: panel titles
+        // are h2) via the same variant="h6"->component="h2" mapping every
+        // other panel title uses. The click-to-edit affordance's role=button
+        // lives on the inner span, not the heading itself - role="button" on
+        // the h2 would override its exposed accessible role to "button",
+        // hiding it from the heading tree entirely (gh#131 ADR review).
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 600, minHeight: '1.5rem' }}>
+          <Box
+            component="span"
+            data-testid="chat-channel-name"
+            onClick={() => {
               setIsNameEditing(true);
-            }
-          }}
-          sx={{
-            fontWeight: 600,
-            cursor: 'text',
-            minHeight: '1.5rem',
-            '&:hover': { opacity: 0.8 },
-          }}
-        >
-          # {localName || channel.name}
+            }}
+            role="button"
+            tabIndex={0}
+            aria-label={`Edit channel name, currently ${localName || channel.name}`}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setIsNameEditing(true);
+              }
+            }}
+            sx={{
+              cursor: 'text',
+              '&:hover': { opacity: 0.8 },
+            }}
+          >
+            # {localName || channel.name}
+          </Box>
         </Typography>
       )}
 

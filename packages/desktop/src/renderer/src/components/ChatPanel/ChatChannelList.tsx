@@ -20,8 +20,8 @@ import {
   DialogTitle,
   IconButton,
   List,
+  ListItem,
   ListItemButton,
-  ListItemSecondaryAction,
   ListItemText,
   TextField,
   Typography,
@@ -102,7 +102,17 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
   return (
     <>
       <Box sx={{ display: 'flex', alignItems: 'center', pr: 0.5 }}>
-        <Typography variant="overline" sx={{ px: 1, pt: 0.5, flex: 1, color: 'text.secondary' }}>
+        {/* Rendered as a real h2 (ADR accessibility.md Rule 6: panel titles
+            are h2) - this is the middle pane's own title, swapped in for
+            NotesListPanelHeader's title the same way its sibling views are
+            (gh#131 ADR review). component="h2" keeps the existing overline
+            visual style while fixing the semantics, matching the explicit
+            override ChannelHistoryView.tsx already uses for the same reason. */}
+        <Typography
+          variant="overline"
+          component="h2"
+          sx={{ px: 1, pt: 0.5, flex: 1, color: 'text.secondary' }}
+        >
           Channels
         </Typography>
         {onCreateChannel && (
@@ -123,30 +133,18 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
       )}
       <List data-testid="chat-channel-list" dense disablePadding>
         {channels.map((channel) => (
-          <ListItemButton
+          // A <ul> may only directly contain <li> elements (axe "list" rule,
+          // WCAG 1.3.1), and an interactive control must not nest inside
+          // another (axe "nested-interactive" rule, WCAG 4.1.2) - the delete
+          // IconButton used to be a child of the row's own ListItemButton, so
+          // both move here: ListItem (li) is now the row's own direct List
+          // child, and the IconButton is its secondaryAction, a sibling of
+          // ListItemButton rather than a descendant (gh#131 ADR review).
+          <ListItem
             key={channel.id}
-            data-testid={`chat-channel-item-${channel.id}`}
-            selected={channel.id === selectedChannelId}
-            onClick={() => onChannelSelect(channel.id)}
-          >
-            <ListItemText primary={`# ${channel.name}`} />
-            {unreadChannelIds?.has(channel.id) && (
-              <Box
-                data-testid={`chat-channel-unread-dot-${channel.id}`}
-                role="img"
-                aria-label="Unread messages"
-                sx={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  bgcolor: 'error.main',
-                  flexShrink: 0,
-                  mr: onDeleteChannel ? 4 : 1,
-                }}
-              />
-            )}
-            {onDeleteChannel && (
-              <ListItemSecondaryAction>
+            disablePadding
+            secondaryAction={
+              onDeleteChannel && (
                 <IconButton
                   edge="end"
                   size="small"
@@ -159,9 +157,32 @@ export const ChatChannelList: React.FC<ChatChannelListProps> = ({
                 >
                   <DeleteOutlineIcon fontSize="small" />
                 </IconButton>
-              </ListItemSecondaryAction>
-            )}
-          </ListItemButton>
+              )
+            }
+          >
+            <ListItemButton
+              data-testid={`chat-channel-item-${channel.id}`}
+              selected={channel.id === selectedChannelId}
+              onClick={() => onChannelSelect(channel.id)}
+            >
+              <ListItemText primary={`# ${channel.name}`} />
+              {unreadChannelIds?.has(channel.id) && (
+                <Box
+                  data-testid={`chat-channel-unread-dot-${channel.id}`}
+                  role="img"
+                  aria-label="Unread messages"
+                  sx={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    bgcolor: 'error.main',
+                    flexShrink: 0,
+                    mr: onDeleteChannel ? 4 : 1,
+                  }}
+                />
+              )}
+            </ListItemButton>
+          </ListItem>
         ))}
       </List>
       {onShowRecentlyDeleted && (

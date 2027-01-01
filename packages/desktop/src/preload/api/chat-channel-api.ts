@@ -234,15 +234,20 @@ export const chatChannelApi = {
     }>,
 
   /**
-   * Add a reaction to a message
+   * Add a reaction to a message, or (with targetType: 'reply') to one of its replies
    * @param channelId Channel ID
-   * @param messageId Message ID being reacted to
-   * @param input Emoji and author identity (authorHandle not needed for reactions)
+   * @param messageId Message ID owning the reaction (and, for a reply reaction, the parent of targetId)
+   * @param input Emoji, author identity (authorHandle not needed for reactions), and optional
+   *   targetType/targetId (defaults to targeting the message itself)
    */
   addReaction: (
     channelId: EntityId,
     messageId: EntityId,
-    input: Pick<ChatAuthorInput, 'authorId' | 'authorName'> & { emoji: string }
+    input: Pick<ChatAuthorInput, 'authorId' | 'authorName'> & {
+      emoji: string;
+      targetType?: 'message' | 'reply';
+      targetId?: string;
+    }
   ): Promise<{
     success: boolean;
     reactionId?: string;
@@ -253,6 +258,22 @@ export const chatChannelApi = {
       success: boolean;
       reactionId?: string;
       reaction?: ChatMessageReactionResponse;
+      error?: string;
+    }>,
+
+  /**
+   * Remove a reaction from a message
+   * @param channelId Channel ID
+   * @param messageId Message ID the reaction belongs to
+   * @param reactionId Reaction ID to remove
+   */
+  removeReaction: (
+    channelId: EntityId,
+    messageId: EntityId,
+    reactionId: string
+  ): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('chatChannel:removeReaction', channelId, messageId, reactionId) as Promise<{
+      success: boolean;
       error?: string;
     }>,
 
@@ -503,6 +524,22 @@ export const chatChannelApi = {
     ipcRenderer.on('chatChannel:reactionAdded', listener);
     return () => {
       ipcRenderer.removeListener('chatChannel:reactionAdded', listener);
+    };
+  },
+  onReactionRemoved: (
+    callback: (channelId: EntityId, messageId: string, reactionId: string) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      channelId: EntityId,
+      messageId: string,
+      reactionId: string
+    ): void => {
+      callback(channelId, messageId, reactionId);
+    };
+    ipcRenderer.on('chatChannel:reactionRemoved', listener);
+    return () => {
+      ipcRenderer.removeListener('chatChannel:reactionRemoved', listener);
     };
   },
   onPermanentDeleted: (callback: (channelId: EntityId) => void): (() => void) => {

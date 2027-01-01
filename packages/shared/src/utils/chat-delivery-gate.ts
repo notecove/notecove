@@ -11,7 +11,7 @@
  */
 
 import { compareVectorClocks, type VectorClock } from './vector-clock.js';
-import type { EmbeddedLink } from '../chat/embedded-links.js';
+import { makeItemKey, type EmbeddedLink } from '../chat/embedded-links.js';
 
 export type ChatDeliveryGateResult = 'delivered' | 'gated';
 
@@ -37,15 +37,15 @@ export type MessageDeliveryStatus =
  *
  * @param embeddedLinks - the links stamped onto the message at send time
  * @param receiverVectorClocks - the receiver's current cached vector clock for
- *   each linked item, keyed by `${itemType}:${itemId}`; a missing entry is
- *   treated as an empty clock (nothing seen yet).
+ *   each linked item, keyed by `makeItemKey(itemType, itemId)`; a missing
+ *   entry is treated as an empty clock (nothing seen yet).
  */
 export function evaluateMessageDeliveryStatus(
   embeddedLinks: EmbeddedLink[],
   receiverVectorClocks: Record<string, VectorClock>
 ): MessageDeliveryStatus {
   const pending = embeddedLinks.filter((link) => {
-    const key = `${link.itemType}:${link.itemId}`;
+    const key = makeItemKey(link.itemType, link.itemId);
     const receiverVectorClock = receiverVectorClocks[key] ?? {};
     return evaluateChatDeliveryGate(receiverVectorClock, link.vectorClock) === 'gated';
   });

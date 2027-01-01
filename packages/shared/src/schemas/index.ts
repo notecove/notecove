@@ -36,9 +36,7 @@ export {
   ChannelCreateResultSchema,
   ChannelMutationResultSchema,
   ChannelPurgeResultSchema,
-  EmbeddedLinkSchema,
   type Channel,
-  type EmbeddedLink,
 } from './chat-channel.js';
 
 export {

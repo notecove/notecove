@@ -18,6 +18,7 @@ import { createTestProjectWithTask } from './utils/sd-helpers';
 import { scanPage, formatViolations, type AxeViolation } from './utils/axe-scan';
 import { clickMenu } from './utils/app-menu';
 import { createNoteWithUnfurledTaskLink } from './utils/task-link-unfurl-helpers';
+import { createAndOpenChatChannelWithMessage } from './utils/chat-channel-a11y-helpers';
 
 const THEMES = ['light', 'vs-code-dark', 'github-dark', 'warm-dark', 'high-contrast'] as const;
 type Theme = (typeof THEMES)[number];
@@ -156,6 +157,18 @@ test.describe('Accessibility audit (axe, WCAG 2.2 AA)', () => {
           await opened.close();
         });
       }
+
+      // The chat channel surface (gh#131 ADR review - accessibility) swaps out the note
+      // editor/list entirely while a channel is selected, so it can't share the main-window
+      // scan above without losing that scan's task-link-card coverage. Scan it as a separate
+      // step instead, after the main surfaces are done with the note editor.
+      const chatLabel = `chat-channel [${theme}]`;
+      await test.step(chatLabel, async () => {
+        await createAndOpenChatChannelWithMessage(page);
+        const violations = await scanPage(page);
+        record(chatLabel, violations);
+        if (violations.length > 0) failures.push(`${chatLabel}\n${formatViolations(violations)}`);
+      });
 
       if (process.env.A11Y_REPORT_FILE) {
         console.log(

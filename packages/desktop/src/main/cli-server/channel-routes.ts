@@ -16,16 +16,15 @@ import type {
   ChannelReaction,
 } from '@notecove/shared';
 import { generateBase32Id } from '@notecove/shared';
+import { resolveEmbeddedLinks } from './chat-link-delivery';
+import { toChannelResponse, channelCacheToResponse } from './chat-channel-response';
+import { toMessageResponse } from './chat-message-response';
 import {
-  resolveEmbeddedLinks,
-  toChannelResponse,
-  channelCacheToResponse,
-  toMessageResponse,
   parseChatMessageInput,
   encodeChannelMessageCursor,
   decodeChannelMessageCursor,
   DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT,
-} from './chat-message-helpers';
+} from './chat-message-parsing';
 import { toHistorySession, toHistoryTag } from './history-response';
 import {
   computeChannelHistoryDiff,
@@ -113,10 +112,11 @@ export function registerChannelRoutes(
 
     const messages = await Promise.all(
       sorted.map(async (m): Promise<ChannelTranscriptMessage> => {
-        const [replies, reactions] = await Promise.all([
-          chatReplyRepo.getRepliesForMessage(m.id),
-          chatReactionRepo.getReactionsForTarget('message', m.id),
-        ]);
+        const replies = await chatReplyRepo.getRepliesForMessage(m.id);
+        const reactions = await chatReactionRepo.getReactionsForMessageAndReplies(
+          m.id,
+          replies.map((r) => r.id)
+        );
         return {
           id: m.id,
           authorId: m.authorId,
@@ -501,7 +501,10 @@ export function registerChannelRoutes(
       const messages = await Promise.all(
         page.map(async (m) => {
           const replies = await chatReplyRepo.getRepliesForMessage(m.id);
-          const reactions = await chatReactionRepo.getReactionsForTarget('message', m.id);
+          const reactions = await chatReactionRepo.getReactionsForMessageAndReplies(
+            m.id,
+            replies.map((r) => r.id)
+          );
           const embeddedLinks: EmbeddedLink[] = m.embeddedLinksJson
             ? JSON.parse(m.embeddedLinksJson)
             : [];
@@ -946,7 +949,12 @@ export function registerChannelRoutes(
   );
   fastify.post<{
     Params: { channelId: string; messageId: string };
-    Body: { emoji: string; authorName?: string };
+    Body: {
+      emoji: string;
+      authorName?: string;
+      targetType?: 'message' | 'reply';
+      targetId?: string;
+    };
   }>('/cli/channels/:channelId/messages/:messageId/reactions', async (request, reply) => {
     const handlerContext = deps.getHandlerContext();
     if (!handlerContext) {
@@ -955,7 +963,12 @@ export function registerChannelRoutes(
     }
 
     const { channelId, messageId } = request.params;
-    const { emoji, authorName: bodyAuthorName } = request.body;
+    const {
+      emoji,
+      authorName: bodyAuthorName,
+      targetType: bodyTargetType,
+      targetId: bodyTargetId,
+    } = request.body;
 
     if (!emoji || typeof emoji !== 'string' || emoji.trim().length === 0) {
       reply.code(400).send({ error: 'emoji is required' });
@@ -967,6 +980,7 @@ export function registerChannelRoutes(
       const db = database as SqliteDatabase;
       const chatChannelRepo = db.getChatChannelRepository();
       const chatMessageRepo = db.getChatMessageRepository();
+      const chatReplyRepo = db.getChatMessageReplyRepository();
       const chatReactionRepo = db.getChatMessageReactionRepository();
 
       const channel = await chatChannelRepo.getChannel(channelId);
@@ -983,6 +997,17 @@ export function registerChannelRoutes(
         return;
       }
 
+      const targetType = bodyTargetType ?? 'message';
+      const targetId = bodyTargetId ?? messageId;
+
+      if (targetType === 'reply') {
+        const replies = await chatReplyRepo.getRepliesForMessage(messageId);
+        if (!replies.some((r) => r.id === targetId)) {
+          reply.code(404).send({ error: 'Reply not found' });
+          return;
+        }
+      }
+
       const username = bodyAuthorName ?? (await db.getState('username')) ?? 'CLI User';
 
       let reactionId: string | undefined;
@@ -996,8 +1021,8 @@ export function registerChannelRoutes(
         }
 
         reactionId = channelDoc.addReaction(messageId, {
-          targetType: 'message',
-          targetId: messageId,
+          targetType,
+          targetId,
           emoji,
           authorId: profileId,
           authorName: username,
@@ -1037,6 +1062,71 @@ export function registerChannelRoutes(
       return;
     }
   });
+
+  // Remove a reaction from a message in a chat channel
+  assertMutatingEndpointInRegistry(
+    'DELETE',
+    '/cli/channels/:channelId/messages/:messageId/reactions/:reactionId'
+  );
+  fastify.delete<{
+    Params: { channelId: string; messageId: string; reactionId: string };
+  }>(
+    '/cli/channels/:channelId/messages/:messageId/reactions/:reactionId',
+    async (request, reply) => {
+      const handlerContext = deps.getHandlerContext();
+      if (!handlerContext) {
+        reply.code(503).send({ error: 'Server not ready' });
+        return;
+      }
+
+      const { channelId, messageId, reactionId } = request.params;
+
+      try {
+        const { database, crdtManager } = handlerContext;
+        const db = database as SqliteDatabase;
+        const chatChannelRepo = db.getChatChannelRepository();
+        const chatMessageRepo = db.getChatMessageRepository();
+        const chatReactionRepo = db.getChatMessageReactionRepository();
+
+        const channel = await chatChannelRepo.getChannel(channelId);
+        if (!channel) {
+          reply.code(404).send({ error: 'Channel not found' });
+          return;
+        }
+
+        if (denyUnlessSdAuthorized(request, reply, channel.sdId)) return;
+
+        const existingMessage = await chatMessageRepo.getMessage(messageId);
+        if (!existingMessage || existingMessage.channelId !== channelId) {
+          reply.code(404).send({ error: 'Message not found' });
+          return;
+        }
+
+        // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
+        // disk-flush await) must complete before the SQL cache write.
+        await crdtManager.loadChannel(channelId, channel.sdId);
+        try {
+          const channelDoc = crdtManager.getChannelDoc(channelId);
+          if (!channelDoc) {
+            reply.code(500).send({ error: 'Failed to load channel document' });
+            return;
+          }
+
+          channelDoc.removeReaction(messageId, reactionId);
+        } finally {
+          await crdtManager.unloadChannel(channelId);
+        }
+
+        await chatReactionRepo.deleteReaction(reactionId);
+
+        return { success: true };
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        reply.code(500).send({ error: message });
+        return;
+      }
+    }
+  );
 
   // Soft-delete a chat channel
   assertMutatingEndpointInRegistry('DELETE', '/cli/channels/:channelId');
@@ -1260,7 +1350,10 @@ export function registerChannelRoutes(
       }
 
       const replies = await chatReplyRepo.getRepliesForMessage(messageId);
-      const reactions = await chatReactionRepo.getReactionsForTarget('message', messageId);
+      const reactions = await chatReactionRepo.getReactionsForMessageAndReplies(
+        messageId,
+        replies.map((r) => r.id)
+      );
 
       return {
         success: true,
@@ -1337,7 +1430,10 @@ export function registerChannelRoutes(
       }
 
       const replies = await chatReplyRepo.getRepliesForMessage(messageId);
-      const reactions = await chatReactionRepo.getReactionsForTarget('message', messageId);
+      const reactions = await chatReactionRepo.getReactionsForMessageAndReplies(
+        messageId,
+        replies.map((r) => r.id)
+      );
 
       return {
         success: true,

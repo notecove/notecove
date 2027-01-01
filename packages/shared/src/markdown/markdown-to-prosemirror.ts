@@ -949,8 +949,11 @@ export class MarkDepthTracker {
 
   open(mark: ProseMirrorMark): void {
     const existing = this.state.get(mark.type);
-    const depth = (existing?.depth ?? 0) + 1;
-    this.state.set(mark.type, { depth, mark: depth === 1 ? mark : existing!.mark });
+    if (existing) {
+      this.state.set(mark.type, { depth: existing.depth + 1, mark: existing.mark });
+    } else {
+      this.state.set(mark.type, { depth: 1, mark });
+    }
   }
 
   /**
@@ -963,11 +966,12 @@ export class MarkDepthTracker {
    */
   close(type: string): void {
     const existing = this.state.get(type);
-    const depth = Math.max((existing?.depth ?? 0) - 1, 0);
-    if (depth === 0) {
+    if (!existing) return;
+    const depth = existing.depth - 1;
+    if (depth <= 0) {
       this.state.delete(type);
     } else {
-      this.state.set(type, { depth, mark: existing!.mark });
+      this.state.set(type, { depth, mark: existing.mark });
     }
   }
 

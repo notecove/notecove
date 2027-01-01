@@ -10,6 +10,7 @@
 import { test, expect, type Page } from './fixtures';
 import { waitForAppReady, waitForEditorReady } from './utils/e2e-wait-helpers';
 import { clickMenu } from './utils/app-menu';
+import { createAndOpenChatChannelWithMessage } from './utils/chat-channel-a11y-helpers';
 
 const openMain = async (page: Page): Promise<void> => {
   await waitForAppReady(page);
@@ -56,6 +57,34 @@ test.describe('Screen reader semantics: main window', () => {
     await openMain(page);
     // Sync status and the notes list announcement exist before anything changes
     expect(await page.locator('[role="status"]').count()).toBeGreaterThanOrEqual(2);
+  });
+});
+
+test.describe('Screen reader semantics: chat channels (gh#131 ADR review)', () => {
+  test('chat panel titles are level-2 headings and their live regions are mounted', async ({
+    page,
+  }) => {
+    await openMain(page);
+    await createAndOpenChatChannelWithMessage(page);
+
+    // "Channels" (ChatChannelList) and the selected channel's name (ChatChannelHeader) are
+    // both visible at once - each is its own panel's title, so both must be h2.
+    const levels = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"]'))
+        .filter((h) => !h.closest('[aria-label="Note editor"]'))
+        .map((h) => ({
+          text: (h.textContent ?? '').trim().slice(0, 30),
+          level: h.getAttribute('aria-level') ?? h.tagName.slice(1),
+        }))
+    );
+    const wrong = levels.filter((h) => h.level !== '2');
+    expect(wrong, 'chat panel titles should be level 2').toEqual([]);
+    expect(levels.map((h) => h.text)).toContain('Channels');
+
+    // The error-announcement and unread-divider-announcement live regions
+    // (LiveAnnouncement) are always mounted, even with nothing to announce yet.
+    await expect(page.getByTestId('chat-error-announcement')).toBeAttached();
+    await expect(page.getByTestId('chat-unread-announcement')).toBeAttached();
   });
 });
 

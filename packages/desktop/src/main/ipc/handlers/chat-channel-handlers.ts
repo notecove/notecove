@@ -7,7 +7,8 @@
  *
  * The mutating handlers (post/reply/react) mirror the CLI-server REST routes
  * in cli-server.ts almost exactly, sharing their response shaping and
- * link-stamping logic via chat-message-helpers.ts. Author identity: authorId
+ * link-stamping logic via the chat-*.ts helper modules in cli-server/.
+ * Author identity: authorId
  * always comes from ctx.profileId (never the caller-supplied value) in both
  * surfaces, matching the CLI-server route's pattern — a renderer bug or
  * compromise must not be able to forge messages under another profile's
@@ -46,7 +47,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import type { ChannelDoc } from '@shared/crdt';
 import type { HandlerContext } from './types';
 import { resolveLiveDocForEdit } from './stale-doc-guard.js';
-import type { EntityId, ChannelMetadata, ChannelMessage } from '@notecove/shared';
+import type { EntityId, ChannelMetadata, ChannelMessage, ChatAuthor } from '@notecove/shared';
 import { getShardedPath, generateBase32Id } from '@notecove/shared';
 import type { SqliteDatabase } from '../../database';
 import {
@@ -57,18 +58,21 @@ import {
 } from '@notecove/shared/chat';
 import {
   resolveEmbeddedLinks,
-  channelCacheToResponse,
-  toChannelResponse,
-  toMessageResponse,
+  refreshPendingLinkSyncState,
+} from '../../cli-server/chat-link-delivery';
+import { channelCacheToResponse, toChannelResponse } from '../../cli-server/chat-channel-response';
+import { toMessageResponse } from '../../cli-server/chat-message-response';
+import {
   parseChatMessageInput,
   encodeChannelMessageCursor,
   decodeChannelMessageCursor,
-  refreshPendingLinkSyncState,
+  DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT,
+} from '../../cli-server/chat-message-parsing';
+import {
   getUnreadChannelIds,
   getThreadsForProfile,
   type ChatThreadSummaryResponse,
-  DEFAULT_CHANNEL_MESSAGE_PAGE_LIMIT,
-} from '../../cli-server/chat-message-helpers';
+} from '../../cli-server/chat-unread-threads';
 
 function getChatChannelRepo(ctx: HandlerContext) {
   return (ctx.database as SqliteDatabase).getChatChannelRepository();
@@ -287,6 +291,7 @@ export function registerChatChannelHandlers(ctx: HandlerContext): void {
   ipcMain.handle('chatChannel:postMessage', handlePostMessage(ctx));
   ipcMain.handle('chatChannel:addReply', handleAddReply(ctx));
   ipcMain.handle('chatChannel:addReaction', handleAddReaction(ctx));
+  ipcMain.handle('chatChannel:removeReaction', handleRemoveReaction(ctx));
   ipcMain.handle('chatChannel:editMessage', handleEditMessage(ctx));
   ipcMain.handle('chatChannel:deleteMessage', handleDeleteMessage(ctx));
   ipcMain.handle('chatChannel:refreshPendingLink', handleRefreshPendingLink(ctx));
@@ -315,6 +320,7 @@ export function unregisterChatChannelHandlers(): void {
   ipcMain.removeHandler('chatChannel:postMessage');
   ipcMain.removeHandler('chatChannel:addReply');
   ipcMain.removeHandler('chatChannel:addReaction');
+  ipcMain.removeHandler('chatChannel:removeReaction');
   ipcMain.removeHandler('chatChannel:editMessage');
   ipcMain.removeHandler('chatChannel:deleteMessage');
   ipcMain.removeHandler('chatChannel:refreshPendingLink');
@@ -551,7 +557,10 @@ function handleGetMessages(ctx: HandlerContext) {
     const messages = await Promise.all(
       page.map(async (m) => {
         const replies = await chatReplyRepo.getRepliesForMessage(m.id);
-        const reactions = await chatReactionRepo.getReactionsForTarget('message', m.id);
+        const reactions = await chatReactionRepo.getReactionsForMessageAndReplies(
+          m.id,
+          replies.map((r) => r.id)
+        );
         const embeddedLinks: EmbeddedLink[] = m.embeddedLinksJson
           ? JSON.parse(m.embeddedLinksJson)
           : [];
@@ -563,17 +572,11 @@ function handleGetMessages(ctx: HandlerContext) {
   };
 }
 
-interface ChatAuthorInput {
-  authorId: string;
-  authorName: string;
-  authorHandle: string;
-}
-
 function handlePostMessage(ctx: HandlerContext) {
   return async (
     _event: IpcMainInvokeEvent,
     channelId: EntityId,
-    input: ChatAuthorInput & { content: string; format?: string }
+    input: ChatAuthor & { content: string; format?: string }
   ): Promise<{ success: boolean; messageId?: string; message?: unknown; error?: string }> => {
     const { database, crdtManager } = ctx;
     const db = database as SqliteDatabase;
@@ -677,7 +680,7 @@ function handleAddReply(ctx: HandlerContext) {
     _event: IpcMainInvokeEvent,
     channelId: EntityId,
     messageId: EntityId,
-    input: ChatAuthorInput & { content: string; format?: string }
+    input: ChatAuthor & { content: string; format?: string }
   ): Promise<{ success: boolean; replyId?: string; reply?: unknown; error?: string }> => {
     const chatChannelRepo = getChatChannelRepo(ctx);
     const chatMessageRepo = getChatMessageRepo(ctx);
@@ -767,8 +770,17 @@ function handleAddReaction(ctx: HandlerContext) {
     messageId: EntityId,
     // authorHandle isn't needed for reactions (gh#131 code review Finding -
     // API Design, Low: this used to be an ad hoc inline type instead of
-    // reusing ChatAuthorInput).
-    input: Pick<ChatAuthorInput, 'authorId' | 'authorName'> & { emoji: string }
+    // reusing ChatAuthor).
+    // targetType/targetId are optional and default to the message itself, so
+    // existing callers reacting to a message need no changes; passing
+    // targetType: 'reply' with the reply's id reacts to a reply instead
+    // (gh#131 code review Finding - API Design, Medium: ChannelReaction
+    // modeled reply-targeted reactions but no entry point could create one).
+    input: Pick<ChatAuthor, 'authorId' | 'authorName'> & {
+      emoji: string;
+      targetType?: 'message' | 'reply';
+      targetId?: string;
+    }
   ): Promise<{ success: boolean; reactionId?: string; reaction?: unknown; error?: string }> => {
     const chatChannelRepo = getChatChannelRepo(ctx);
     const chatMessageRepo = getChatMessageRepo(ctx);
@@ -792,6 +804,17 @@ function handleAddReaction(ctx: HandlerContext) {
         return { success: false, error: 'Message not found' };
       }
 
+      const targetType = input.targetType ?? 'message';
+      const targetId = input.targetId ?? messageId;
+
+      if (targetType === 'reply') {
+        const chatReplyRepo = getChatMessageReplyRepo(ctx);
+        const replies = await chatReplyRepo.getRepliesForMessage(messageId);
+        if (!replies.some((r) => r.id === targetId)) {
+          return { success: false, error: 'Reply not found' };
+        }
+      }
+
       // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
       // disk-flush await) must complete before the SQL cache write/broadcast.
       const { reactionId, createdReaction } = await withChannelDoc(
@@ -799,15 +822,9 @@ function handleAddReaction(ctx: HandlerContext) {
         channelId,
         channel.sdId,
         (channelDoc) => {
-          // targetType is always 'message' here: this handler has no reply-
-          // reaction entry point (gh#131 code review Finding - API Design,
-          // Medium). ChannelDoc.addReaction's own targetType stays
-          // 'message' | 'reply' because the CRDT primitive genuinely
-          // supports reply-targeted reactions (see channel-doc.test.ts) -
-          // there's just no IPC/CLI route that constructs one yet.
           const newReactionId = channelDoc.addReaction(messageId, {
-            targetType: 'message',
-            targetId: messageId,
+            targetType,
+            targetId,
             emoji: input.emoji,
             authorId,
             authorName: input.authorName,
@@ -839,6 +856,45 @@ function handleAddReaction(ctx: HandlerContext) {
       ctx.broadcastToAll('chatChannel:reactionAdded', channelId, messageId, reactionId);
 
       return { success: true, reactionId, reaction: createdReaction ?? null };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}
+
+function handleRemoveReaction(ctx: HandlerContext) {
+  return async (
+    _event: IpcMainInvokeEvent,
+    channelId: EntityId,
+    messageId: EntityId,
+    reactionId: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    const chatChannelRepo = getChatChannelRepo(ctx);
+    const chatMessageRepo = getChatMessageRepo(ctx);
+    const chatReactionRepo = getChatMessageReactionRepo(ctx);
+
+    try {
+      const channel = await chatChannelRepo.getChannel(channelId);
+      if (!channel) {
+        return { success: false, error: 'Channel not found' };
+      }
+
+      const existingMessage = await chatMessageRepo.getMessage(messageId);
+      if (!existingMessage || existingMessage.channelId !== channelId) {
+        return { success: false, error: 'Message not found' };
+      }
+
+      // CRDT before SQL (ADR/integration/ipc-protocol.md): unload (and its
+      // disk-flush await) must complete before the SQL cache write/broadcast.
+      await withChannelDoc(ctx, channelId, channel.sdId, (channelDoc) => {
+        channelDoc.removeReaction(messageId, reactionId);
+      });
+
+      await chatReactionRepo.deleteReaction(reactionId);
+
+      ctx.broadcastToAll('chatChannel:reactionRemoved', channelId, messageId, reactionId);
+
+      return { success: true };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -904,7 +960,10 @@ async function mutateOwnMessage(
     }
 
     const replies = await chatReplyRepo.getRepliesForMessage(messageId);
-    const reactions = await chatReactionRepo.getReactionsForTarget('message', messageId);
+    const reactions = await chatReactionRepo.getReactionsForMessageAndReplies(
+      messageId,
+      replies.map((r) => r.id)
+    );
 
     ctx.broadcastToAll(eventName, channelId, messageId);
 
@@ -1007,7 +1066,10 @@ function handleRefreshPendingLink(ctx: HandlerContext) {
         ? JSON.parse(existingMessage.embeddedLinksJson)
         : [];
       const replies = await chatReplyRepo.getRepliesForMessage(messageId);
-      const reactions = await chatReactionRepo.getReactionsForTarget('message', messageId);
+      const reactions = await chatReactionRepo.getReactionsForMessageAndReplies(
+        messageId,
+        replies.map((r) => r.id)
+      );
       const message = await toMessageResponse(
         { ...existingMessage, embeddedLinks },
         db,

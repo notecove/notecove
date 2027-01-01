@@ -65,6 +65,7 @@ function buildCtx(opts: {
     }),
     getRepliesForMessage: jest.fn().mockResolvedValue([]),
     getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    getReactionsForMessageAndReplies: jest.fn().mockResolvedValue([]),
     upsertMessage: jest.fn().mockResolvedValue(undefined),
     upsertChannel: jest.fn().mockResolvedValue(undefined),
   };

@@ -1,7 +1,8 @@
 /**
  * Chat Channel Data Types (gh#131 Phase 4)
  *
- * Mirrors the response shapes built by chat-message-helpers.ts for both the
+ * Mirrors the response shapes built by chat-channel-response.ts and
+ * chat-message-response.ts for both the
  * CLI-server REST routes and the desktop chatChannel:* IPC handlers.
  */
 

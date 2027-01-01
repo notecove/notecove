@@ -953,6 +953,139 @@ describe('Chat Channel IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toMatch(/required/i);
     });
+
+    it('adds a reply-targeted reaction when targetType/targetId name a reply', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      repo.getMessage.mockResolvedValue({ id: 'message-1', channelId: 'channel-1' });
+      repo.getRepliesForMessage.mockResolvedValue([{ id: 'reply-1', messageId: 'message-1' }]);
+      mockChannelDoc.addReaction!.mockReturnValue('reaction-2');
+      const createdReaction = {
+        id: 'reaction-2',
+        targetType: 'reply',
+        targetId: 'reply-1',
+        emoji: '🎉',
+        authorId: 'test-profile-id',
+        authorName: 'Bob',
+        created: 3000,
+      };
+      mockChannelDoc.getReactions!.mockReturnValue([createdReaction]);
+
+      const result = await invokeHandler<{ success: boolean; reactionId?: string }>(
+        'chatChannel:addReaction',
+        mockEvent,
+        'channel-1',
+        'message-1',
+        {
+          emoji: '🎉',
+          authorId: 'user-2',
+          authorName: 'Bob',
+          targetType: 'reply',
+          targetId: 'reply-1',
+        }
+      );
+
+      expect(mockChannelDoc.addReaction).toHaveBeenCalledWith(
+        'message-1',
+        expect.objectContaining({ targetType: 'reply', targetId: 'reply-1', emoji: '🎉' })
+      );
+      expect(result.success).toBe(true);
+      expect(result.reactionId).toBe('reaction-2');
+    });
+  });
+
+  describe('chatChannel:removeReaction', () => {
+    it('loads the channel doc, removes the reaction, deletes it from cache, and broadcasts', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      repo.getMessage.mockResolvedValue({ id: 'message-1', channelId: 'channel-1' });
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:removeReaction',
+        mockEvent,
+        'channel-1',
+        'message-1',
+        'reaction-1'
+      );
+
+      expect(mockChannelDoc.removeReaction).toHaveBeenCalledWith('message-1', 'reaction-1');
+      expect(repo.deleteReaction).toHaveBeenCalledWith('reaction-1');
+      expect(mocks.crdtManager.unloadChannel).toHaveBeenCalledWith('channel-1');
+      expect(result.success).toBe(true);
+      expect(broadcastCalls).toContainEqual([
+        'chatChannel:reactionRemoved',
+        'channel-1',
+        'message-1',
+        'reaction-1',
+      ]);
+      // CRDT-before-SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = mocks.crdtManager.unloadChannel.mock.invocationCallOrder[0]!;
+      const deleteOrder = repo.deleteReaction.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(deleteOrder);
+    });
+
+    it('returns a failure result when the channel is not found', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue(null);
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:removeReaction',
+        mockEvent,
+        'channel-1',
+        'message-1',
+        'reaction-1'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not found/i);
+    });
+
+    it('returns a failure result when the message is not found', async () => {
+      const repo = mocks.database.getChatChannelRepository();
+      repo.getChannel.mockResolvedValue({
+        id: 'channel-1',
+        sdId: 'sd-1',
+        name: 'General',
+        participantsJson: '[]',
+        pinnedLinkId: null,
+        deleted: false,
+        purged: false,
+        created: 1000,
+        modified: 1000,
+      });
+      repo.getMessage.mockResolvedValue(null);
+
+      const result = await invokeHandler<{ success: boolean; error?: string }>(
+        'chatChannel:removeReaction',
+        mockEvent,
+        'channel-1',
+        'missing-message',
+        'reaction-1'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/not found/i);
+    });
   });
 
   describe('chatChannel:refreshPendingLink', () => {

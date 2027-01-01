@@ -5,6 +5,7 @@ exports[`CLI mutating endpoint registry snapshot of all registered endpoints 1`]
   "DELETE /cli/channels/:channelId",
   "DELETE /cli/channels/:channelId/history/tags/:tagId",
   "DELETE /cli/channels/:channelId/messages/:messageId",
+  "DELETE /cli/channels/:channelId/messages/:messageId/reactions/:reactionId",
   "DELETE /cli/folders/:id",
   "DELETE /cli/notes/:noteId",
   "DELETE /cli/notes/:noteId/history/tags/:tagId",

@@ -106,7 +106,7 @@ import {
   type SettingsOperationResult,
 } from './project-settings-operations';
 import { commentContentJsonFromInput, commentPlainText } from '@notecove/shared/comments';
-import { resolveHistoryItem } from './chat-message-helpers';
+import { resolveHistoryItem } from './chat-link-delivery';
 import { registerChannelRoutes } from './channel-routes.js';
 import {
   projectCommentThread,

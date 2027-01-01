@@ -175,8 +175,12 @@ describe('ChatChannelView', () => {
     fireEvent.click(screen.getByTestId('chat-message-composer-submit'));
 
     await waitFor(() => {
-      expect(screen.getByText('Channel not found')).toBeInTheDocument();
+      // Both the visual Snackbar and the screen-reader-only live region
+      // (gh#131 ADR review - accessibility) render the error text, so two
+      // matches are expected here.
+      expect(screen.getAllByText('Channel not found')).toHaveLength(2);
     });
+    expect(screen.getByTestId('chat-error-announcement')).toHaveAttribute('role', 'alert');
   });
 
   it('disables the submit button when the composer is empty', async () => {
@@ -933,7 +937,7 @@ describe('ChatChannelView', () => {
       fireEvent.click(screen.getByTestId('chat-thread-reply-submit'));
 
       await waitFor(() => {
-        expect(screen.getByText('Message not found')).toBeInTheDocument();
+        expect(screen.getAllByText('Message not found')).toHaveLength(2);
       });
     });
 

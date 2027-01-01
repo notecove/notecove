@@ -87,6 +87,7 @@ describe('createActivitySyncCallbacks', () => {
       upsertMessage: jest.fn().mockResolvedValue(undefined),
       upsertReply: jest.fn().mockResolvedValue(undefined),
       upsertReaction: jest.fn().mockResolvedValue(undefined),
+      deleteReaction: jest.fn().mockResolvedValue(undefined),
       // Default to an empty cache so every message/reply/reaction looks
       // uncached (-> always upserted), matching the pre-watermark behavior
       // for tests that don't care about the watermark/batching fix itself.
@@ -992,6 +993,26 @@ describe('createActivitySyncCallbacks', () => {
       await callbacks.reloadItem!('chat-channel', channelId, sdId);
 
       expect(chatChannelRepo.upsertReaction).not.toHaveBeenCalled();
+    });
+
+    it('deletes a cached reaction that is no longer in the live CRDT (removeReaction synced from another instance, gh#131 ADR review - sync-test-guardrails)', async () => {
+      const { context, crdtManager, chatChannelRepo } = createMockContext();
+      const channelId = 'test-channel-id-12345678';
+      const sdId = 'test-sd';
+      const message = buildMessage();
+      // The CRDT no longer has reaction-1 (removed via removeReaction
+      // elsewhere), but it's still in this instance's cache.
+      const channelDoc = createMockChannelDoc({ messages: [message], reactionsByMessage: {} });
+      crdtManager.loadChannel.mockImplementation(async () => {
+        crdtManager.getChannelDoc.mockReturnValue(channelDoc);
+      });
+      chatChannelRepo.getMessagesForChannel.mockResolvedValue([{ id: 'msg-1', modified: 10 }]);
+      chatChannelRepo.getAllReactionsForChannel.mockResolvedValue([{ id: 'reaction-1' }]);
+
+      const callbacks = createActivitySyncCallbacks(context);
+      await callbacks.reloadItem!('chat-channel', channelId, sdId);
+
+      expect(chatChannelRepo.deleteReaction).toHaveBeenCalledWith('reaction-1');
     });
 
     it('batches whatever upserts do run inside a single database transaction', async () => {

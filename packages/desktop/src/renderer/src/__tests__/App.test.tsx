@@ -450,6 +450,7 @@ const mockElectronAPI = {
     postMessage: jest.fn().mockResolvedValue(undefined),
     addReply: jest.fn().mockResolvedValue(undefined),
     addReaction: jest.fn().mockResolvedValue(undefined),
+    removeReaction: jest.fn().mockResolvedValue({ success: true }),
     editMessage: jest.fn().mockResolvedValue(undefined),
     deleteMessage: jest.fn().mockResolvedValue(undefined),
     refreshPendingLink: jest.fn().mockResolvedValue({ success: true }),
@@ -463,6 +464,9 @@ const mockElectronAPI = {
       /* unsubscribe */
     }),
     onReactionAdded: jest.fn(() => () => {
+      /* unsubscribe */
+    }),
+    onReactionRemoved: jest.fn(() => () => {
       /* unsubscribe */
     }),
     onDeleted: jest.fn(() => () => {

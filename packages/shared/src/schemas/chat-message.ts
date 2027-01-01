@@ -10,13 +10,29 @@
  */
 import { z } from 'zod';
 
+/**
+ * Author identity fields shared by Message/Reply/Reaction (gh#131 code
+ * review Finding - Code Smells / Data, High: these fields were previously
+ * hand-duplicated across all three schemas' object literals). Reactions
+ * only carry the authorId/authorName subset - authorHandle isn't needed
+ * for a reaction's display.
+ */
+const chatAuthorSummaryShape = {
+  authorId: z.string(),
+  authorName: z.string(),
+};
+
+const chatAuthorShape = {
+  ...chatAuthorSummaryShape,
+  authorHandle: z.string(),
+};
+
 export const ReactionSchema = z.strictObject({
   id: z.string(),
   targetType: z.enum(['message', 'reply']),
   targetId: z.string(),
   emoji: z.string(),
-  authorId: z.string(),
-  authorName: z.string(),
+  ...chatAuthorSummaryShape,
   created: z.number(),
 });
 
@@ -31,9 +47,7 @@ export const ReactionResultSchema = z.strictObject({
 export const ReplySchema = z.strictObject({
   id: z.string(),
   messageId: z.string(),
-  authorId: z.string(),
-  authorName: z.string(),
-  authorHandle: z.string(),
+  ...chatAuthorShape,
   content: z.string(),
   contentJson: z.string().nullable().optional(),
   created: z.number(),
@@ -65,9 +79,7 @@ export type PendingLink = z.infer<typeof PendingLinkSchema>;
 export const MessageSchema = z.strictObject({
   id: z.string(),
   channelId: z.string(),
-  authorId: z.string(),
-  authorName: z.string(),
-  authorHandle: z.string(),
+  ...chatAuthorShape,
   content: z.string(),
   contentJson: z.string().nullable().optional(),
   created: z.number(),

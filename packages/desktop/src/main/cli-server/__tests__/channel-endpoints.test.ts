@@ -159,6 +159,13 @@ function buildMockContext() {
     getReactions: jest
       .fn()
       .mockImplementation((messageId: string) => reactionsByMessage.get(messageId) ?? []),
+    removeReaction: jest.fn().mockImplementation((messageId: string, reactionId: string) => {
+      const list = reactionsByMessage.get(messageId) ?? [];
+      reactionsByMessage.set(
+        messageId,
+        list.filter((r) => r['id'] !== reactionId)
+      );
+    }),
     deleteChannel: jest.fn().mockImplementation(() => {
       capturedMetadata = { ...capturedMetadata, deleted: true, modified: Date.now() };
     }),
@@ -216,6 +223,8 @@ function buildMockContext() {
     getRepliesForMessage: jest.fn().mockResolvedValue([]),
     upsertReaction: jest.fn().mockResolvedValue(undefined),
     getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    getReactionsForMessageAndReplies: jest.fn().mockResolvedValue([]),
+    deleteReaction: jest.fn().mockResolvedValue(undefined),
   };
 
   // Delivery-gating dependencies (gh#131 Phase 3): resolveEmbeddedLinks resolves a
@@ -873,6 +882,91 @@ describe('chat channel CLI routes', () => {
         {}
       );
       expect(res.statusCode).toBe(400);
+    });
+
+    it('adds a reply-targeted reaction when targetType/targetId name a reply', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getRepliesForMessage.mockResolvedValue([{ id: 'reply-1' }]);
+      setCLIServerContext(ctx);
+
+      const res = await post(
+        server,
+        `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}/reactions`,
+        { emoji: '🎉', targetType: 'reply', targetId: 'reply-1' }
+      );
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.reaction).toMatchObject({
+        targetType: 'reply',
+        targetId: 'reply-1',
+        emoji: '🎉',
+      });
+    });
+
+    it('returns 404 when targetType is reply but the reply does not exist', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getRepliesForMessage.mockResolvedValue([]);
+      setCLIServerContext(ctx);
+
+      const res = await post(
+        server,
+        `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}/reactions`,
+        { emoji: '🎉', targetType: 'reply', targetId: 'does-not-exist' }
+      );
+      expect(res.statusCode).toBe(404);
+    });
+  });
+
+  describe('DELETE /cli/channels/:channelId/messages/:messageId/reactions/:reactionId', () => {
+    it('removes a reaction from an existing message', async () => {
+      const { ctx, channelDoc, chatChannelRepo, crdtManager } = buildMockContext();
+      setCLIServerContext(ctx);
+
+      const addRes = await post(
+        server,
+        `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}/reactions`,
+        { emoji: '👍' }
+      );
+      const reactionId = addRes.json().reactionId as string;
+
+      const res = await del(
+        server,
+        `/cli/channels/${CHANNEL_ID}/messages/${MESSAGE_ID}/reactions/${reactionId}`
+      );
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ success: true });
+      expect(channelDoc.removeReaction).toHaveBeenCalledWith(MESSAGE_ID, reactionId);
+      expect(chatChannelRepo.deleteReaction).toHaveBeenCalledWith(reactionId);
+      // CRDT before SQL (ADR/integration/ipc-protocol.md).
+      const unloadOrder = crdtManager.unloadChannel.mock.invocationCallOrder.at(-1)!;
+      const deleteOrder = chatChannelRepo.deleteReaction.mock.invocationCallOrder[0]!;
+      expect(unloadOrder).toBeLessThan(deleteOrder);
+    });
+
+    it('returns 404 for an unknown message', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getMessage.mockResolvedValue(null);
+      setCLIServerContext(ctx);
+
+      const res = await del(
+        server,
+        `/cli/channels/${CHANNEL_ID}/messages/does-not-exist/reactions/reaction-1`
+      );
+      expect(res.statusCode).toBe(404);
+    });
+
+    it('returns 404 for an unknown channel', async () => {
+      const { ctx, chatChannelRepo } = buildMockContext();
+      chatChannelRepo.getChannel.mockResolvedValue(null);
+      setCLIServerContext(ctx);
+
+      const res = await del(
+        server,
+        `/cli/channels/does-not-exist/messages/${MESSAGE_ID}/reactions/reaction-1`
+      );
+      expect(res.statusCode).toBe(404);
     });
   });
 

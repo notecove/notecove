@@ -37,16 +37,3 @@ export const ChannelMutationResultSchema = z.strictObject({
 export const ChannelPurgeResultSchema = z.strictObject({
   success: z.boolean(),
 });
-
-/**
- * An item (task/note/folder) embedded as a link in a chat message, captured
- * with the sender's vector clock at send time so gating can tell whether
- * the recipient's local copy has caught up (Phase 3: delivery gating).
- */
-export const EmbeddedLinkSchema = z.strictObject({
-  linkType: z.enum(['task', 'note', 'folder']),
-  itemId: z.string(),
-  vectorClockAtSend: z.record(z.string(), z.number()),
-});
-
-export type EmbeddedLink = z.infer<typeof EmbeddedLinkSchema>;

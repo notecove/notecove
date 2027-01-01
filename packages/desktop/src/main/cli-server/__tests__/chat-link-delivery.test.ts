@@ -1,4 +1,4 @@
-import { resolveEmbeddedLinks, resolvePendingLinkTitle } from '../chat-message-helpers';
+import { resolveEmbeddedLinks, resolvePendingLinkTitle } from '../chat-link-delivery';
 import type { ScannedLink } from '@notecove/shared/chat';
 import type { HandlerContext } from '../../ipc/handlers/types';
 

@@ -46,6 +46,7 @@ export {
   type CreateReferenceInput,
   type UpdateReferenceInput,
   ChannelDoc,
+  type ChatAuthor,
   type ChannelMetadata,
   type CreateChannelInput,
   type UpdateChannelInput,
@@ -56,6 +57,7 @@ export {
   type CreateChannelReplyInput,
   type ChannelReaction,
   type CreateChannelReactionInput,
+  type ReactionTarget,
 } from './crdt/index.js';
 export * from './storage/index.js';
 export * from './sync/index.js';

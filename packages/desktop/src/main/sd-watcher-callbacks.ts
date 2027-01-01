@@ -137,13 +137,15 @@ async function syncChatChannelToDb(
 
   // Skip re-upserting messages/replies whose cached copy is already at an
   // equal-or-newer `modified` timestamp, and reactions already cached by id
-  // (reactions are immutable once created in practice - removeReaction has
-  // no production caller, per the gh#131 code review). Without this, every
-  // single ActivitySync tick for a channel re-upserted its ENTIRE
-  // message/reply/reaction history unconditionally, growing toward O(n^2)
-  // cumulative cost as a channel's history grew (gh#131 code review Finding
-  // - Performance). The three lookups below are each a single query, not an
-  // N+1 per message, via getAllRepliesForChannel/getAllReactionsForChannel.
+  // (a reaction's own fields are immutable once created - only its
+  // existence can change, via removeReaction, which is handled below by
+  // diffing cached ids against the live CRDT ids). Without the modified/id
+  // skip, every single ActivitySync tick for a channel re-upserted its
+  // ENTIRE message/reply/reaction history unconditionally, growing toward
+  // O(n^2) cumulative cost as a channel's history grew (gh#131 code review
+  // Finding - Performance). The three lookups below are each a single
+  // query, not an N+1 per message, via
+  // getAllRepliesForChannel/getAllReactionsForChannel.
   const [cachedMessages, cachedReplies, cachedReactions] = await Promise.all([
     chatMessageRepo.getMessagesForChannel(metadata.id),
     chatReplyRepo.getAllRepliesForChannel(metadata.id),
@@ -156,6 +158,7 @@ async function syncChatChannelToDb(
   const pendingMessages: Parameters<typeof chatMessageRepo.upsertMessage>[0][] = [];
   const pendingReplies: Parameters<typeof chatReplyRepo.upsertReply>[0][] = [];
   const pendingReactions: Parameters<typeof chatReactionRepo.upsertReaction>[0][] = [];
+  const liveReactionIds = new Set<string>();
 
   for (const message of channelDoc.getMessages()) {
     if ((cachedMessageModified.get(message.id) ?? -Infinity) < message.modified) {
@@ -193,6 +196,7 @@ async function syncChatChannelToDb(
     }
 
     for (const reaction of channelDoc.getReactions(message.id)) {
+      liveReactionIds.add(reaction.id);
       if (!cachedReactionIds.has(reaction.id)) {
         pendingReactions.push({
           id: reaction.id,
@@ -207,10 +211,21 @@ async function syncChatChannelToDb(
     }
   }
 
+  // A reaction cached here but no longer in the live CRDT was removed via
+  // removeReaction on another instance - without this, a cross-machine
+  // DELETE .../reactions/:reactionId never reached this instance's SQL
+  // cache, so GET /messages kept returning it forever (gh#131 ADR review -
+  // sync-test-guardrails: removeReaction had no production caller when the
+  // comment above was written, so this case couldn't occur; it does now).
+  const staleReactionIds = cachedReactions
+    .map((r) => r.id)
+    .filter((id) => !liveReactionIds.has(id));
+
   if (
     pendingMessages.length === 0 &&
     pendingReplies.length === 0 &&
-    pendingReactions.length === 0
+    pendingReactions.length === 0 &&
+    staleReactionIds.length === 0
   ) {
     return;
   }
@@ -227,6 +242,9 @@ async function syncChatChannelToDb(
     }
     for (const reaction of pendingReactions) {
       await chatReactionRepo.upsertReaction(reaction);
+    }
+    for (const reactionId of staleReactionIds) {
+      await chatReactionRepo.deleteReaction(reactionId);
     }
   });
 }

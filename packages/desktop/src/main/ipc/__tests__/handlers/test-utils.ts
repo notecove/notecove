@@ -65,6 +65,7 @@ export interface MockChannelDoc {
   addReply?: jest.Mock;
   getReplies?: jest.Mock;
   addReaction?: jest.Mock;
+  removeReaction?: jest.Mock;
   getReactions?: jest.Mock;
   editMessage?: jest.Mock;
   deleteMessage?: jest.Mock;
@@ -179,6 +180,7 @@ export interface MockDatabase {
   deleteReactionsForTarget?: jest.Mock;
   getRepliesForThread?: jest.Mock;
   getReactionsForTarget?: jest.Mock;
+  getReactionsForMessageAndReplies?: jest.Mock;
   getHeadingsForNote?: jest.Mock;
   getProfilePresenceCache?: jest.Mock;
   upsertAttachment?: jest.Mock;
@@ -340,6 +342,7 @@ export function createMockChannelDoc(overrides?: Partial<MockChannelDoc>): MockC
     addReply: jest.fn().mockReturnValue('mock-reply-id'),
     getReplies: jest.fn().mockReturnValue([]),
     addReaction: jest.fn().mockReturnValue('mock-reaction-id'),
+    removeReaction: jest.fn(),
     getReactions: jest.fn().mockReturnValue([]),
     editMessage: jest.fn(),
     deleteMessage: jest.fn(),
@@ -489,7 +492,9 @@ export function createMockDatabase(): MockDatabase {
     upsertReply: jest.fn().mockResolvedValue(undefined),
     getRepliesForMessage: jest.fn().mockResolvedValue([]),
     upsertReaction: jest.fn().mockResolvedValue(undefined),
+    deleteReaction: jest.fn().mockResolvedValue(undefined),
     getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    getReactionsForMessageAndReplies: jest.fn().mockResolvedValue([]),
     getThreadRootMessagesForProfile: jest.fn().mockResolvedValue([]),
   };
   const adapter = {
@@ -581,6 +586,7 @@ export function createMockDatabase(): MockDatabase {
     deleteReactionsForTarget: jest.fn().mockResolvedValue(undefined),
     getRepliesForThread: jest.fn().mockResolvedValue([]),
     getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    getReactionsForMessageAndReplies: jest.fn().mockResolvedValue([]),
     getHeadingsForNote: jest.fn().mockResolvedValue([]),
     getProfilePresenceCache: jest.fn().mockResolvedValue([]),
     upsertAttachment: jest.fn().mockResolvedValue(undefined),

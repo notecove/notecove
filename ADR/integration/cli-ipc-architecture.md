@@ -102,7 +102,7 @@ CLI note edits (`PATCH /cli/notes/:noteId` with content, append or diff) are rea
 
 - A live doc that is merely **ahead** of disk (unflushed edits) is not stale.
 - If the disk state cannot be read, staleness cannot be proven and the edit proceeds (with a warning in the log).
-- The guard covers every endpoint that rewrites an item's content from the live doc: note content edits (`PATCH /cli/notes/:noteId`), task content updates (`PUT /cli/tasks/:taskId/content`) and history restore (`POST /cli/notes/:noteId/history/restore`, notes and tasks). Comment and tag endpoints are additive CRDT operations that merge rather than overwrite, so they are not guarded.
+- The guard covers every endpoint that rewrites an item's content from the live doc: note content edits (`PATCH /cli/notes/:noteId`), task content updates (`PUT /cli/tasks/:taskId/content`), history restore (`POST /cli/notes/:noteId/history/restore`, notes and tasks), and chat channel message edits (both the CLI REST route and the desktop `chatChannel:editMessage` IPC handler, via the same shared `resolveLiveDocForEdit`). Comment and tag endpoints are additive CRDT operations that merge rather than overwrite, so they are not guarded.
 - The 409 `context` tells the caller to retry shortly (sync may still be catching up) and, if it persists, to restart Notecove to reload the item from disk.
 
 Every `crdtManager.loadNote` in the CLI server must release the doc in a `finally`; a leaked refCount pins a doc and hides state from later loads.

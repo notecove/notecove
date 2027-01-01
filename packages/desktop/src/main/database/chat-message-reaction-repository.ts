@@ -6,7 +6,12 @@
  * ChatMessageReplyRepository for the channel/message/reply siblings.
  */
 
-import type { DatabaseAdapter, ChatMessageReactionCache, EntityId } from '@notecove/shared';
+import type {
+  DatabaseAdapter,
+  ChatMessageReactionCache,
+  EntityId,
+  ReactionTarget,
+} from '@notecove/shared';
 
 export class ChatMessageReactionRepository {
   constructor(private readonly adapter: DatabaseAdapter) {}
@@ -44,13 +49,41 @@ export class ChatMessageReactionRepository {
     return row ? this.mapReactionRow(row) : null;
   }
 
-  async getReactionsForTarget(
-    targetType: 'message' | 'reply',
-    targetId: EntityId
-  ): Promise<ChatMessageReactionCache[]> {
+  async getReactionsForTarget(target: ReactionTarget): Promise<ChatMessageReactionCache[]> {
+    const { targetType, targetId } = target;
     const rows = await this.adapter.all<ReactionRow>(
       'SELECT * FROM chat_message_reactions WHERE target_type = ? AND target_id = ? ORDER BY created ASC',
       [targetType, targetId]
+    );
+
+    return rows.map((row) => this.mapReactionRow(row));
+  }
+
+  /**
+   * A message's own reactions plus every reaction on its replies, flattened
+   * into one array (each entry still carries its own targetType/targetId),
+   * in one query. Every message/transcript response builder fetches reply
+   * objects via getRepliesForMessage() right next to this call, so the
+   * reply ids are always on hand to pass in (gh#131 ADR review -
+   * sync-test-guardrails: reply-targeted reactions could be created via
+   * POST .../reactions with targetType: 'reply', but every read path only
+   * ever queried target_type = 'message', so they never appeared in any
+   * response - a write with no matching read).
+   */
+  async getReactionsForMessageAndReplies(
+    messageId: EntityId,
+    replyIds: EntityId[]
+  ): Promise<ChatMessageReactionCache[]> {
+    if (replyIds.length === 0) {
+      return this.getReactionsForTarget({ targetType: 'message', targetId: messageId });
+    }
+    const placeholders = replyIds.map(() => '?').join(', ');
+    const rows = await this.adapter.all<ReactionRow>(
+      `SELECT * FROM chat_message_reactions
+       WHERE (target_type = 'message' AND target_id = ?)
+          OR (target_type = 'reply' AND target_id IN (${placeholders}))
+       ORDER BY created ASC`,
+      [messageId, ...replyIds]
     );
 
     return rows.map((row) => this.mapReactionRow(row));
@@ -85,10 +118,8 @@ export class ChatMessageReactionRepository {
     await this.adapter.exec('DELETE FROM chat_message_reactions WHERE id = ?', [reactionId]);
   }
 
-  async deleteReactionsForTarget(
-    targetType: 'message' | 'reply',
-    targetId: EntityId
-  ): Promise<void> {
+  async deleteReactionsForTarget(target: ReactionTarget): Promise<void> {
+    const { targetType, targetId } = target;
     await this.adapter.exec(
       'DELETE FROM chat_message_reactions WHERE target_type = ? AND target_id = ?',
       [targetType, targetId]

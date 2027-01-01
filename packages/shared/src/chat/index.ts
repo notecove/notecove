@@ -18,6 +18,7 @@ export {
 
 export {
   scanEmbeddedLinks,
+  makeItemKey,
   type EmbeddedLinkItemType,
   type ScannedLink,
   type EmbeddedLink,

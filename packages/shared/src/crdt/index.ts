@@ -46,6 +46,7 @@ export {
 } from './reference-doc.js';
 export {
   ChannelDoc,
+  type ChatAuthor,
   type ChannelMetadata,
   type CreateChannelInput,
   type UpdateChannelInput,
@@ -56,4 +57,5 @@ export {
   type CreateChannelReplyInput,
   type ChannelReaction,
   type CreateChannelReactionInput,
+  type ReactionTarget,
 } from './channel-doc.js';

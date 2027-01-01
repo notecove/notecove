@@ -6,6 +6,7 @@
 
 import type { EntityId } from '../types.js';
 import { SYNCABLE_ENTITY_TYPES } from '../types/entity-registry.js';
+import type { ReactionTarget } from '../crdt/channel-doc.js';
 
 /**
  * Comma-separated, single-quoted list of allowed item_type values for the
@@ -708,10 +709,8 @@ export interface ChatMessageReplyCache {
  * Chat message reaction cache entry
  * @see gh#131
  */
-export interface ChatMessageReactionCache {
+export interface ChatMessageReactionCache extends ReactionTarget {
   id: EntityId;
-  targetType: 'message' | 'reply';
-  targetId: EntityId;
   emoji: string;
   authorId: string;
   authorName: string;

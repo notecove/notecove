@@ -1598,13 +1598,22 @@ declare global {
         addReaction: (
           channelId: string,
           messageId: string,
-          input: Pick<ChatAuthorInput, 'authorId' | 'authorName'> & { emoji: string }
+          input: Pick<ChatAuthorInput, 'authorId' | 'authorName'> & {
+            emoji: string;
+            targetType?: 'message' | 'reply';
+            targetId?: string;
+          }
         ) => Promise<{
           success: boolean;
           reactionId?: string;
           reaction?: ChatMessageReactionResponse;
           error?: string;
         }>;
+        removeReaction: (
+          channelId: string,
+          messageId: string,
+          reactionId: string
+        ) => Promise<{ success: boolean; error?: string }>;
         editMessage: (
           channelId: string,
           messageId: string,
@@ -1657,6 +1666,9 @@ declare global {
           callback: (channelId: string, messageId: string, replyId: string, sdId: string) => void
         ) => () => void;
         onReactionAdded: (
+          callback: (channelId: string, messageId: string, reactionId: string) => void
+        ) => () => void;
+        onReactionRemoved: (
           callback: (channelId: string, messageId: string, reactionId: string) => void
         ) => () => void;
         onPermanentDeleted: (callback: (channelId: string) => void) => () => void;

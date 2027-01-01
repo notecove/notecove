@@ -41,12 +41,23 @@ export type UpdateChannelInput = Partial<
   Pick<ChannelMetadata, 'name' | 'participants' | 'pinnedLinkId' | 'description'>
 >;
 
-export interface ChannelMessage {
-  id: EntityId;
-  channelId: EntityId;
+/**
+ * Author identity fields that travel together on every message/reply/
+ * reaction (gh#131 code review Finding - Code Smells / Data, High: these
+ * three fields were previously hand-duplicated across ChannelMessage,
+ * ChannelReply and ChannelReaction instead of sharing one value object).
+ * Reactions only carry the authorId/authorName subset - authorHandle isn't
+ * needed for a reaction's display.
+ */
+export interface ChatAuthor {
   authorId: string;
   authorName: string;
   authorHandle: string;
+}
+
+export interface ChannelMessage extends ChatAuthor {
+  id: EntityId;
+  channelId: EntityId;
   content: string;
   contentJson?: string;
   created: number;
@@ -74,12 +85,9 @@ export interface EditMessageInput {
   contentJson?: string;
 }
 
-export interface ChannelReply {
+export interface ChannelReply extends ChatAuthor {
   id: EntityId;
   messageId: EntityId;
-  authorId: string;
-  authorName: string;
-  authorHandle: string;
   content: string;
   contentJson?: string;
   created: number;
@@ -88,13 +96,20 @@ export interface ChannelReply {
 
 export type CreateChannelReplyInput = Omit<ChannelReply, 'id'>;
 
-export interface ChannelReaction {
-  id: EntityId;
+/**
+ * What a reaction is attached to (gh#131 code review Finding - Code Smells /
+ * Data, Medium: targetType/targetId were previously passed around loosely as
+ * a pair instead of a discriminated type).
+ */
+export interface ReactionTarget {
   targetType: 'message' | 'reply';
   targetId: EntityId;
+}
+
+export interface ChannelReaction
+  extends Pick<ChatAuthor, 'authorId' | 'authorName'>, ReactionTarget {
+  id: EntityId;
   emoji: string;
-  authorId: string;
-  authorName: string;
   created: number;
 }
 

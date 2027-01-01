@@ -67,6 +67,7 @@ function buildMockContext() {
     getMessagesForChannel: jest.fn().mockResolvedValue([makeMessageCache()]),
     getRepliesForMessage: jest.fn().mockResolvedValue([]),
     getReactionsForTarget: jest.fn().mockResolvedValue([]),
+    getReactionsForMessageAndReplies: jest.fn().mockResolvedValue([]),
   };
 
   const database = {

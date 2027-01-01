@@ -36,6 +36,17 @@ export interface EmbeddedLink {
   label: string | null;
 }
 
+/**
+ * Canonical (itemType, itemId) string key for an embedded link, used to
+ * dedupe scanned links and to key per-item vector-clock lookups/caches
+ * (gh#131 code review Finding - Code Smells / Data, Medium: this ad hoc
+ * `${itemType}:${itemId}` template was previously hand-duplicated in
+ * chat-delivery-gate.ts and chat-message-helpers.ts as well as here).
+ */
+export function makeItemKey(itemType: EmbeddedLinkItemType, itemId: string): string {
+  return `${itemType}:${itemId}`;
+}
+
 /** Maps itemId -> its send-time link label, first occurrence wins, for one link pattern. */
 function scanLabels(plainText: string, pattern: RegExp): Map<string, string> {
   const labels = new Map<string, string>();
@@ -66,7 +77,7 @@ export function scanEmbeddedLinks(plainText: string): ScannedLink[] {
   ]);
 
   const add = (itemType: EmbeddedLinkItemType, itemId: string, label: string | null): void => {
-    const key = `${itemType}:${itemId}`;
+    const key = makeItemKey(itemType, itemId);
     if (seen.has(key)) return;
     seen.add(key);
     result.push({ itemType, itemId, label });
