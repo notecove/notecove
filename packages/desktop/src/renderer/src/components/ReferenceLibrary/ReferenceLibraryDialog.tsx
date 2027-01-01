@@ -118,7 +118,14 @@ const DedupConfirmDialog: React.FC<DedupConfirmDialogProps> = ({
             .join(', ');
           return (
             <React.Fragment key={ref.id}>
-              {i > 0 && <Divider component="li" />}
+              {/* Divider's `role="separator"` overrides its <li> tag's implicit
+                  listitem semantics (axe "list" rule, WCAG 1.3.1), so it's
+                  wrapped in a plain <li> (via Box) instead. */}
+              {i > 0 && (
+                <Box component="li" sx={{ listStyle: 'none' }}>
+                  <Divider />
+                </Box>
+              )}
               <ListItem sx={{ py: 0.75, px: 0, alignItems: 'flex-start' }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography
@@ -490,54 +497,67 @@ export const ReferenceLibraryDialog: React.FC<ReferenceLibraryDialogProps> = ({
                     const isDup = dupCitekeys.has(ref.citekey);
                     return (
                       <React.Fragment key={ref.id}>
-                        {i > 0 && <Divider component="li" />}
-                        <ListItemButton
-                          onClick={() => setSelected(ref)}
-                          sx={{ py: 1, px: 2, alignItems: 'flex-start' }}
-                        >
-                          <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography
-                              variant="body2"
-                              sx={{
-                                fontWeight: 500,
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              {ref.title || `@${ref.citekey}`}
-                            </Typography>
-                            {meta && (
+                        {/* A <ul> may only directly contain <li> elements (axe
+                            "list" rule, WCAG 1.3.1). ListItemButton alone renders
+                            a <div>, so it's wrapped in a disablePadding ListItem
+                            (li) below. Divider's `role="separator"` also overrides
+                            its <li> tag's implicit listitem semantics, which axe
+                            treats the same as a non-li direct child — so it's
+                            wrapped in a plain <li> (via Box) too. */}
+                        {i > 0 && (
+                          <Box component="li" sx={{ listStyle: 'none' }}>
+                            <Divider />
+                          </Box>
+                        )}
+                        <ListItem disablePadding>
+                          <ListItemButton
+                            onClick={() => setSelected(ref)}
+                            sx={{ py: 1, px: 2, alignItems: 'flex-start' }}
+                          >
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
                               <Typography
-                                variant="caption"
+                                variant="body2"
                                 sx={{
-                                  color: 'text.secondary',
-                                  display: 'block',
+                                  fontWeight: 500,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
                                 }}
                               >
-                                {meta}
+                                {ref.title || `@${ref.citekey}`}
                               </Typography>
-                            )}
-                          </Box>
-                          <Box sx={{ display: 'flex', gap: 0.5, ml: 1, flexShrink: 0 }}>
-                            {isDup && (
+                              {meta && (
+                                <Typography
+                                  variant="caption"
+                                  sx={{
+                                    color: 'text.secondary',
+                                    display: 'block',
+                                  }}
+                                >
+                                  {meta}
+                                </Typography>
+                              )}
+                            </Box>
+                            <Box sx={{ display: 'flex', gap: 0.5, ml: 1, flexShrink: 0 }}>
+                              {isDup && (
+                                <Chip
+                                  label="dup"
+                                  size="small"
+                                  color="warning"
+                                  variant="outlined"
+                                  icon={<WarningIcon />}
+                                  sx={{ fontSize: '0.65rem', height: 20 }}
+                                />
+                              )}
                               <Chip
-                                label="dup"
+                                label={`@${ref.citekey}`}
                                 size="small"
-                                color="warning"
                                 variant="outlined"
-                                icon={<WarningIcon />}
-                                sx={{ fontSize: '0.65rem', height: 20 }}
+                                sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }}
                               />
-                            )}
-                            <Chip
-                              label={`@${ref.citekey}`}
-                              size="small"
-                              variant="outlined"
-                              sx={{ fontFamily: 'monospace', fontSize: '0.7rem' }}
-                            />
-                          </Box>
-                        </ListItemButton>
+                            </Box>
+                          </ListItemButton>
+                        </ListItem>
                       </React.Fragment>
                     );
                   })}

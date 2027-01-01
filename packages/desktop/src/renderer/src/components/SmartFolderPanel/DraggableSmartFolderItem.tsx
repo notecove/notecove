@@ -104,57 +104,72 @@ export const DraggableSmartFolderItem: React.FC<DraggableSmartFolderItemProps> =
   }, [preview]);
 
   return (
-    <ListItemButton
+    // A <ul> may only directly contain <li> elements (axe "list" rule, WCAG 1.3.1),
+    // and the options button is a sibling of the row button rather than nested inside
+    // it: nested interactive controls are not accessible (WCAG 4.1.2).
+    <Box
+      component="li"
       ref={itemRef}
-      data-testid="smart-folder-sidebar-item"
-      selected={isSelected}
-      onClick={onClick}
       sx={{
-        pl: 2.5,
-        py: 0.5,
+        display: 'flex',
+        listStyle: 'none',
+        alignItems: 'center',
         opacity: isDragging ? 0.4 : 1,
       }}
     >
-      <Box
-        ref={dragHandleRef}
+      <ListItemButton
+        data-testid="smart-folder-sidebar-item"
+        selected={isSelected}
+        onClick={onClick}
         sx={{
-          display: 'flex',
-          alignItems: 'center',
-          mr: 0.5,
-          cursor: 'grab',
-          color: 'text.disabled',
-          '&:hover': { color: 'text.secondary' },
+          pl: 2.5,
+          py: 0.5,
+          flex: 1,
+          minWidth: 0,
         }}
       >
-        <DragIndicatorIcon sx={{ fontSize: 16 }} />
-      </Box>
-      <ListItemIcon sx={{ minWidth: 28 }}>
-        <IconComponent sx={{ fontSize: 16, color: 'primary.main' }} />
-      </ListItemIcon>
-      <ListItemText
-        primary={folder.name}
-        slotProps={{
-          primary: {
-            variant: 'body2',
-            sx: {
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
+        <Box
+          ref={dragHandleRef}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            mr: 0.5,
+            cursor: 'grab',
+            color: 'text.disabled',
+            '&:hover': { color: 'text.secondary' },
+          }}
+        >
+          <DragIndicatorIcon sx={{ fontSize: 16 }} />
+        </Box>
+        <ListItemIcon sx={{ minWidth: 28 }}>
+          <IconComponent sx={{ fontSize: 16, color: 'primary.main' }} />
+        </ListItemIcon>
+        <ListItemText
+          primary={folder.name}
+          slotProps={{
+            primary: {
+              variant: 'body2',
+              sx: {
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              },
             },
-          },
-        }}
-      />
+          }}
+        />
+      </ListItemButton>
       <IconButton
         size="small"
+        aria-label={`Options for ${folder.name}`}
         onClick={(e) => {
           e.stopPropagation();
           onMenuOpen(e);
         }}
         title="More options"
-        sx={{ p: 0.25, opacity: 0.6, '&:hover': { opacity: 1 } }}
+        sx={{ p: 0.25, mr: 1, opacity: 0.6, '&:hover': { opacity: 1 } }}
       >
         <MoreVertIcon sx={{ fontSize: 16 }} />
       </IconButton>
-    </ListItemButton>
+    </Box>
   );
 };

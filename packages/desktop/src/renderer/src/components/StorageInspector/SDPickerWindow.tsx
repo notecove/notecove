@@ -9,6 +9,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Box,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   ListItemIcon,
@@ -117,38 +118,42 @@ export const SDPickerWindow: React.FC = () => {
         ) : (
           <List sx={{ pt: 0 }}>
             {sds.map((sd) => (
-              <ListItemButton
-                key={sd.id}
-                selected={selectedId === sd.id}
-                onClick={() => {
-                  setSelectedId(sd.id);
-                }}
-                sx={{
-                  borderRadius: 1,
-                  mx: 1,
-                  mb: 0.5,
-                  '&.Mui-selected': {
-                    backgroundColor: 'action.selected',
-                  },
-                }}
-              >
-                <ListItemIcon>
-                  <FolderIcon />
-                </ListItemIcon>
-                <ListItemText
-                  primary={sd.name}
-                  secondary={sd.path}
-                  slotProps={{
-                    secondary: {
-                      sx: {
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      },
+              // A <ul> may only directly contain <li> elements (axe "list" rule,
+              // WCAG 1.3.1) — ListItemButton alone renders a <div>, so it's
+              // wrapped in a disablePadding ListItem (li) here.
+              <ListItem key={sd.id} disablePadding>
+                <ListItemButton
+                  selected={selectedId === sd.id}
+                  onClick={() => {
+                    setSelectedId(sd.id);
+                  }}
+                  sx={{
+                    borderRadius: 1,
+                    mx: 1,
+                    mb: 0.5,
+                    '&.Mui-selected': {
+                      backgroundColor: 'action.selected',
                     },
                   }}
-                />
-              </ListItemButton>
+                >
+                  <ListItemIcon>
+                    <FolderIcon />
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={sd.name}
+                    secondary={sd.path}
+                    slotProps={{
+                      secondary: {
+                        sx: {
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        },
+                      },
+                    }}
+                  />
+                </ListItemButton>
+              </ListItem>
             ))}
           </List>
         )}

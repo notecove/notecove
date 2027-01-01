@@ -389,7 +389,9 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
       {/* Item Types */}
       <Box>
         <FormLabel component="legend">
-          <Typography variant="subtitle2">Item Types</Typography>
+          <Typography variant="subtitle2" component="span">
+            Item Types
+          </Typography>
         </FormLabel>
         <FormGroup row>
           <FormControlLabel
@@ -428,7 +430,9 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
       {/* Date Filters */}
       <Box>
         <FormLabel component="legend">
-          <Typography variant="subtitle2">Date Filters</Typography>
+          <Typography variant="subtitle2" component="span">
+            Date Filters
+          </Typography>
         </FormLabel>
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5, mt: 1 }}>
           <TextField
@@ -469,7 +473,9 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
       {/* Folder Scope */}
       <Box>
         <FormLabel component="legend">
-          <Typography variant="subtitle2">Folder Scope</Typography>
+          <Typography variant="subtitle2" component="span">
+            Folder Scope
+          </Typography>
         </FormLabel>
         <RadioGroup
           value={folderScopeMode}
@@ -509,7 +515,11 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
               size="small"
             />
           }
-          label={<Typography variant="subtitle2">Filter by tags</Typography>}
+          label={
+            <Typography variant="subtitle2" component="span">
+              Filter by tags
+            </Typography>
+          }
         />
         <Collapse in={tagsExpanded} unmountOnExit>
           <Box
@@ -583,7 +593,9 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
       {/* Combine Mode */}
       <Box>
         <FormLabel component="legend">
-          <Typography variant="subtitle2">Combine Conditions</Typography>
+          <Typography variant="subtitle2" component="span">
+            Combine Conditions
+          </Typography>
         </FormLabel>
         <RadioGroup
           value={value.combineMode}
@@ -598,7 +610,9 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
       {showTaskFilters && (
         <Box>
           <FormLabel component="legend">
-            <Typography variant="subtitle2">Task Filters</Typography>
+            <Typography variant="subtitle2" component="span">
+              Task Filters
+            </Typography>
           </FormLabel>
 
           {/* Terminal State */}
@@ -659,7 +673,9 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
           {projects.length > 0 && (
             <Box sx={{ mt: 2 }}>
               <FormLabel component="legend">
-                <Typography variant="subtitle2">Projects</Typography>
+                <Typography variant="subtitle2" component="span">
+                  Projects
+                </Typography>
               </FormLabel>
               <FormGroup sx={{ mt: 0.5 }}>
                 {projects.map((project) => (
@@ -682,7 +698,9 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
           {currentProjectIds.some((id) => (projectStates[id] ?? []).length > 0) && (
             <Box sx={{ mt: 2 }}>
               <FormLabel component="legend">
-                <Typography variant="subtitle2">States</Typography>
+                <Typography variant="subtitle2" component="span">
+                  States
+                </Typography>
               </FormLabel>
               {currentProjectIds.map((projectId) => {
                 const states = projectStates[projectId] ?? [];
@@ -723,7 +741,9 @@ export const FilterBuilder: React.FC<FilterBuilderProps> = ({
           {currentProjectIds.some((id) => (projectTypes[id] ?? []).length > 0) && (
             <Box sx={{ mt: 2 }}>
               <FormLabel component="legend">
-                <Typography variant="subtitle2">Types</Typography>
+                <Typography variant="subtitle2" component="span">
+                  Types
+                </Typography>
               </FormLabel>
               {currentProjectIds.map((projectId) => {
                 const types = projectTypes[projectId] ?? [];

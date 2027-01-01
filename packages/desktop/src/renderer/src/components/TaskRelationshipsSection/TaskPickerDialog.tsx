@@ -12,6 +12,7 @@ import {
   DialogContent,
   TextField,
   List,
+  ListItem,
   ListItemButton,
   Box,
   Typography,
@@ -141,51 +142,56 @@ function TaskPickerItem({ task, onClick }: { task: TaskCache; onClick: () => voi
   const slug = task.slug;
 
   return (
-    <ListItemButton
-      onClick={onClick}
-      sx={{
-        borderRadius: 1,
-        mb: 0.5,
-        '&:last-child': { mb: 0 },
-      }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' }}>
-        {/* State indicator */}
-        <Box
-          sx={{
-            width: 10,
-            height: 10,
-            borderRadius: '50%',
-            bgcolor: task.stateColor,
-            flexShrink: 0,
-          }}
-        />
+    // A <ul> may only directly contain <li> elements (axe "list" rule,
+    // WCAG 1.3.1) — ListItemButton alone renders a <div>, so it's
+    // wrapped in a disablePadding ListItem (li) here.
+    <ListItem disablePadding>
+      <ListItemButton
+        onClick={onClick}
+        sx={{
+          borderRadius: 1,
+          mb: 0.5,
+          '&:last-child': { mb: 0 },
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' }}>
+          {/* State indicator */}
+          <Box
+            sx={{
+              width: 10,
+              height: 10,
+              borderRadius: '50%',
+              bgcolor: task.stateColor,
+              flexShrink: 0,
+            }}
+          />
 
-        {/* Task info */}
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography
-            variant="body2"
-            sx={{
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              textDecoration: task.isTerminal ? 'line-through' : 'none',
-              color: task.isTerminal ? 'text.disabled' : 'text.primary',
-            }}
-          >
-            <EmojiText text={task.title || 'Untitled Task'} />
-          </Typography>
-          <Typography
-            variant="caption"
-            sx={{
-              color: 'text.secondary',
-              fontFamily: 'monospace',
-            }}
-          >
-            {slug.short} {task.stateName && `- ${task.stateName}`}
-          </Typography>
+          {/* Task info */}
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                textDecoration: task.isTerminal ? 'line-through' : 'none',
+                color: task.isTerminal ? 'text.disabled' : 'text.primary',
+              }}
+            >
+              <EmojiText text={task.title || 'Untitled Task'} />
+            </Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'text.secondary',
+                fontFamily: 'monospace',
+              }}
+            >
+              {slug.short} {task.stateName && `- ${task.stateName}`}
+            </Typography>
+          </Box>
         </Box>
-      </Box>
-    </ListItemButton>
+      </ListItemButton>
+    </ListItem>
   );
 }

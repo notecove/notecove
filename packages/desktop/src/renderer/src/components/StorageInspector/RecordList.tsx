@@ -10,6 +10,7 @@ import {
   Box,
   Typography,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   Chip,
@@ -166,66 +167,79 @@ export const RecordList: React.FC<RecordListProps> = ({
       {/* Record list */}
       <List dense disablePadding>
         {records.map((record) => (
-          <ListItemButton
-            key={record.index}
-            selected={selectedIndex === record.index}
-            onClick={() => onRecordSelect?.(record)}
-            sx={{
-              py: 0.5,
-              '&:hover': {
-                bgcolor: 'rgba(74, 144, 217, 0.1)',
-              },
-              '&.Mui-selected': {
-                bgcolor: 'rgba(74, 144, 217, 0.2)',
+          // A <ul> may only directly contain <li> elements (axe "list" rule,
+          // WCAG 1.3.1) — ListItemButton alone renders a <div>, so it's
+          // wrapped in a disablePadding ListItem (li) here.
+          <ListItem key={record.index} disablePadding>
+            <ListItemButton
+              selected={selectedIndex === record.index}
+              onClick={() => onRecordSelect?.(record)}
+              sx={{
+                py: 0.5,
                 '&:hover': {
-                  bgcolor: 'rgba(74, 144, 217, 0.3)',
+                  bgcolor: 'rgba(74, 144, 217, 0.1)',
                 },
-              },
-            }}
-          >
-            <ListItemText
-              primary={
-                <Box
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 1,
-                    fontFamily: 'monospace',
-                    fontSize: '12px',
-                  }}
-                >
-                  <Chip
-                    label={`#${record.index}`}
-                    size="small"
+                '&.Mui-selected': {
+                  bgcolor: 'rgba(74, 144, 217, 0.2)',
+                  '&:hover': {
+                    bgcolor: 'rgba(74, 144, 217, 0.3)',
+                  },
+                },
+              }}
+            >
+              <ListItemText
+                primary={
+                  <Box
                     sx={{
-                      height: 20,
-                      fontSize: '10px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 1,
                       fontFamily: 'monospace',
-                      bgcolor: 'grey.800',
+                      fontSize: '12px',
                     }}
-                  />
-                  <Typography variant="caption" sx={{ color: '#50C878', fontFamily: 'monospace' }}>
-                    {formatTimestamp(record.timestamp)}
+                  >
+                    <Chip
+                      label={`#${record.index}`}
+                      size="small"
+                      sx={{
+                        height: 20,
+                        fontSize: '10px',
+                        fontFamily: 'monospace',
+                        bgcolor: 'grey.800',
+                      }}
+                    />
+                    <Typography
+                      variant="caption"
+                      sx={{ color: '#50C878', fontFamily: 'monospace' }}
+                    >
+                      {formatTimestamp(record.timestamp)}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{ color: '#00CED1', fontFamily: 'monospace' }}
+                    >
+                      seq:{record.sequence}
+                    </Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{ color: 'grey.500', fontFamily: 'monospace' }}
+                    >
+                      {formatBytes(record.dataSize)}
+                    </Typography>
+                  </Box>
+                }
+                secondary={
+                  <Typography
+                    variant="caption"
+                    sx={{ color: 'grey.600', fontFamily: 'monospace', fontSize: '10px' }}
+                  >
+                    offset: 0x{record.startOffset.toString(16).padStart(6, '0')} - 0x
+                    {record.endOffset.toString(16).padStart(6, '0')}
                   </Typography>
-                  <Typography variant="caption" sx={{ color: '#00CED1', fontFamily: 'monospace' }}>
-                    seq:{record.sequence}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: 'grey.500', fontFamily: 'monospace' }}>
-                    {formatBytes(record.dataSize)}
-                  </Typography>
-                </Box>
-              }
-              secondary={
-                <Typography
-                  variant="caption"
-                  sx={{ color: 'grey.600', fontFamily: 'monospace', fontSize: '10px' }}
-                >
-                  offset: 0x{record.startOffset.toString(16).padStart(6, '0')} - 0x
-                  {record.endOffset.toString(16).padStart(6, '0')}
-                </Typography>
-              }
-            />
-          </ListItemButton>
+                }
+              />
+            </ListItemButton>
+          </ListItem>
         ))}
       </List>
     </Paper>

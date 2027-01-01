@@ -30,6 +30,7 @@ import {
   Popper,
   Paper,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   ClickAwayListener,
@@ -1922,7 +1923,7 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
             zIndex: 5,
           }}
         >
-          <CircularProgress size={40} />
+          <CircularProgress size={40} aria-label="Loading note" />
         </Box>
       </Fade>
       <Box
@@ -2057,23 +2058,27 @@ export const TipTapEditor = forwardRef<TipTapEditorHandle, TipTapEditorProps>(fu
               <Divider />
               <List dense sx={{ py: 0.5 }}>
                 {overlapPopover.threadIds.map((threadId, index) => (
-                  <ListItemButton
-                    key={threadId}
-                    onClick={() => {
-                      onCommentClick?.(threadId);
-                      closeOverlapPopover();
-                    }}
-                    sx={{ py: 0.5 }}
-                  >
-                    <ListItemText
-                      primary={`Comment ${index + 1}`}
-                      secondary={`Thread: ${threadId.slice(0, 8)}...`}
-                      slotProps={{
-                        primary: { variant: 'body2' },
-                        secondary: { variant: 'caption' },
+                  // A <ul> may only directly contain <li> elements (axe "list" rule,
+                  // WCAG 1.3.1) — ListItemButton alone renders a <div>, so it's
+                  // wrapped in a disablePadding ListItem (li) here.
+                  <ListItem key={threadId} disablePadding>
+                    <ListItemButton
+                      onClick={() => {
+                        onCommentClick?.(threadId);
+                        closeOverlapPopover();
                       }}
-                    />
-                  </ListItemButton>
+                      sx={{ py: 0.5 }}
+                    >
+                      <ListItemText
+                        primary={`Comment ${index + 1}`}
+                        secondary={`Thread: ${threadId.slice(0, 8)}...`}
+                        slotProps={{
+                          primary: { variant: 'body2' },
+                          secondary: { variant: 'caption' },
+                        }}
+                      />
+                    </ListItemButton>
+                  </ListItem>
                 ))}
               </List>
             </Paper>

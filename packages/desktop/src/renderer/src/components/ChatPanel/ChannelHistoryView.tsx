@@ -28,6 +28,7 @@ import {
   Typography,
   IconButton,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   Slider,
@@ -217,7 +218,12 @@ export const ChannelHistoryView: React.FC<ChannelHistoryViewProps> = ({ channelI
         <Typography variant="h6" component="h2" id="channel-history-view-title" sx={{ flex: 1 }}>
           Channel History
         </Typography>
-        <IconButton data-testid="channel-history-close-btn" onClick={onClose} size="small">
+        <IconButton
+          data-testid="channel-history-close-btn"
+          onClick={onClose}
+          size="small"
+          aria-label="Close"
+        >
           <CloseIcon />
         </IconButton>
       </Box>
@@ -228,17 +234,21 @@ export const ChannelHistoryView: React.FC<ChannelHistoryViewProps> = ({ channelI
         >
           <List dense>
             {sessions.map((session) => (
-              <ListItemButton
-                key={session.id}
-                data-testid="channel-history-session-item"
-                selected={session.id === selectedSessionId}
-                onClick={() => handleSelectSession(session)}
-              >
-                <ListItemText
-                  primary={new Date(session.startTime).toLocaleString()}
-                  secondary={`${session.updateCount} update${session.updateCount === 1 ? '' : 's'}`}
-                />
-              </ListItemButton>
+              // A <ul> may only directly contain <li> elements (axe "list"
+              // rule, WCAG 1.3.1) — ListItemButton alone renders a <div>,
+              // so it's wrapped in a disablePadding ListItem (li) here.
+              <ListItem key={session.id} disablePadding>
+                <ListItemButton
+                  data-testid="channel-history-session-item"
+                  selected={session.id === selectedSessionId}
+                  onClick={() => handleSelectSession(session)}
+                >
+                  <ListItemText
+                    primary={new Date(session.startTime).toLocaleString()}
+                    secondary={`${session.updateCount} update${session.updateCount === 1 ? '' : 's'}`}
+                  />
+                </ListItemButton>
+              </ListItem>
             ))}
           </List>
         </Box>

@@ -69,14 +69,17 @@ export const SortBuilder: React.FC<SortBuilderProps> = ({ value, onChange }) => 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       {/* Primary Sort */}
-      <Typography variant="subtitle2" sx={{ mb: -1 }}>
+      <Typography variant="subtitle2" component="span" sx={{ mb: -1 }}>
         Primary Sort
       </Typography>
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
         <FormControl size="small" sx={{ flex: 1 }}>
-          <InputLabel id="sort-field-label">Sort by</InputLabel>
+          {/* `labelId` only wires aria-labelledby on MUI's custom (non-native) Select; a
+              `native` Select renders a real <select>, which needs the ordinary HTML
+              label/id pairing instead (axe "select-name", WCAG 4.1.2). */}
+          <InputLabel htmlFor="sort-field-select">Sort by</InputLabel>
           <Select
-            labelId="sort-field-label"
+            id="sort-field-select"
             label="Sort by"
             value={value.field}
             onChange={(e) => handleFieldChange(e.target.value)}
@@ -105,14 +108,14 @@ export const SortBuilder: React.FC<SortBuilderProps> = ({ value, onChange }) => 
       {/* Secondary Sort (hidden when primary is manual) */}
       {value.field !== 'manual' && (
         <>
-          <Typography variant="subtitle2" sx={{ mb: -1 }}>
+          <Typography variant="subtitle2" component="span" sx={{ mb: -1 }}>
             Secondary Sort
           </Typography>
           <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
             <FormControl size="small" sx={{ flex: 1 }}>
-              <InputLabel id="sort-secondary-label">Then by</InputLabel>
+              <InputLabel htmlFor="sort-secondary-select">Then by</InputLabel>
               <Select
-                labelId="sort-secondary-label"
+                id="sort-secondary-select"
                 label="Then by"
                 value={value.secondaryField || 'none'}
                 onChange={(e) => handleSecondaryFieldChange(e.target.value)}

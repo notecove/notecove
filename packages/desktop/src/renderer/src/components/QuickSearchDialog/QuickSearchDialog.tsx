@@ -5,14 +5,16 @@
  * Shows recently opened and recently modified items when the search field is empty.
  */
 
-import { useState, useEffect, useCallback, useRef, type JSX } from 'react';
+import { Fragment, useState, useEffect, useCallback, useRef, type JSX } from 'react';
 import {
   Dialog,
   TextField,
   List,
+  ListItem,
   ListItemButton,
   ListItemText,
   ListItemIcon,
+  ListSubheader,
   Typography,
   Box,
   Chip,
@@ -281,6 +283,10 @@ export function QuickSearchDialog({
       fullWidth
       slotProps={{
         paper: {
+          // `aria-label` on <Dialog> itself lands on the Modal root, not the
+          // role="dialog" Paper element, so it must go through slotProps.paper
+          // to actually give the dialog an accessible name (aria-dialog-name).
+          'aria-label': 'Quick search',
           sx: {
             position: 'fixed',
             top: '15%',
@@ -330,14 +336,17 @@ export function QuickSearchDialog({
             const section = sections.find((s) => s.startIndex === index);
 
             return (
-              <Box key={`${item.type}-${item.id}`}>
+              // A <ul> may only directly contain <li> elements (axe "list" rule,
+              // WCAG 1.3.1): ListSubheader and ListItem both render as <li> by
+              // default, so the Fragment holding them introduces no extra wrapper.
+              <Fragment key={`${item.type}-${item.id}`}>
                 {section && (
-                  <Typography
-                    variant="caption"
+                  <ListSubheader
+                    disableSticky
                     sx={{
                       px: 2,
                       py: 0.5,
-                      display: 'block',
+                      lineHeight: 'normal',
                       color: 'text.secondary',
                       fontWeight: 600,
                       textTransform: 'uppercase',
@@ -345,45 +354,47 @@ export function QuickSearchDialog({
                     }}
                   >
                     {section.label}
-                  </Typography>
+                  </ListSubheader>
                 )}
-                <ListItemButton
-                  selected={index === selectedIndex}
-                  onClick={() => handleSelect(item.id, item.type)}
-                  sx={{ py: 0.5, px: 2 }}
-                >
-                  <ListItemIcon sx={{ minWidth: 32 }}>
-                    {item.type === 'note' ? (
-                      <DescriptionOutlinedIcon fontSize="small" />
-                    ) : (
-                      <TaskAltIcon fontSize="small" />
-                    )}
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={item.title || 'Untitled'}
-                    slotProps={{
-                      primary: {
-                        noWrap: true,
-                        sx: { fontSize: '0.875rem' },
-                      },
-                    }}
-                  />
-                  {item.type === 'task' && item.result && item.result.type === 'task' && (
-                    <Chip
-                      label={item.result.projectSlugPrefix}
-                      size="small"
-                      sx={{
-                        ml: 1,
-                        height: 20,
-                        fontSize: '0.7rem',
-                        backgroundColor: item.result.stateColor + '20',
-                        color: item.result.stateColor,
-                        fontWeight: 600,
+                <ListItem disablePadding>
+                  <ListItemButton
+                    selected={index === selectedIndex}
+                    onClick={() => handleSelect(item.id, item.type)}
+                    sx={{ py: 0.5, px: 2 }}
+                  >
+                    <ListItemIcon sx={{ minWidth: 32 }}>
+                      {item.type === 'note' ? (
+                        <DescriptionOutlinedIcon fontSize="small" />
+                      ) : (
+                        <TaskAltIcon fontSize="small" />
+                      )}
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={item.title || 'Untitled'}
+                      slotProps={{
+                        primary: {
+                          noWrap: true,
+                          sx: { fontSize: '0.875rem' },
+                        },
                       }}
                     />
-                  )}
-                </ListItemButton>
-              </Box>
+                    {item.type === 'task' && item.result && item.result.type === 'task' && (
+                      <Chip
+                        label={item.result.projectSlugPrefix}
+                        size="small"
+                        sx={{
+                          ml: 1,
+                          height: 20,
+                          fontSize: '0.7rem',
+                          backgroundColor: item.result.stateColor + '20',
+                          color: item.result.stateColor,
+                          fontWeight: 600,
+                        }}
+                      />
+                    )}
+                  </ListItemButton>
+                </ListItem>
+              </Fragment>
             );
           })}
         </List>

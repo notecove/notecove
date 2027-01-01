@@ -25,6 +25,7 @@ import {
   CircularProgress,
   Alert,
   List,
+  ListItem,
   ListItemButton,
   ListItemIcon,
   ListItemText,
@@ -365,7 +366,7 @@ export function AdvancedSearchDialog({
 
               {/* Sort Builder */}
               <Box sx={{ mt: 1 }}>
-                <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                <Typography variant="subtitle2" component="span" sx={{ mb: 1 }}>
                   Sort
                 </Typography>
                 <SortBuilder value={sort} onChange={setSort} />
@@ -382,7 +383,7 @@ export function AdvancedSearchDialog({
                         : `${resultCount} ${resultCount === 1 ? 'result' : 'results'}`
                   }
                 />
-                <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                <Typography variant="subtitle2" component="span" sx={{ mb: 1 }}>
                   Results{resultCount !== null ? ` (${resultCount} items)` : ''}
                 </Typography>
 
@@ -413,44 +414,45 @@ export function AdvancedSearchDialog({
                     }}
                   >
                     {results.map((item) => (
-                      <ListItemButton
-                        key={`${item.item_type}-${item.id}`}
-                        onClick={() => handleResultClick(item)}
-                        sx={{ py: 0.5 }}
-                      >
-                        <ListItemIcon sx={{ minWidth: 32 }}>
-                          {item.item_type === 'task' ? (
-                            <TaskAltIcon fontSize="small" />
-                          ) : (
-                            <DescriptionOutlinedIcon fontSize="small" />
-                          )}
-                        </ListItemIcon>
-                        <ListItemText
-                          primary={item.title || 'Untitled'}
-                          slotProps={{
-                            primary: {
-                              noWrap: true,
-                              sx: { fontSize: '0.875rem' },
-                            },
-                          }}
-                        />
-                        {item.item_type === 'task' && item.slug_prefix && (
-                          <Chip
-                            label={item.slug_prefix}
-                            size="small"
-                            sx={{
-                              ml: 1,
-                              height: 20,
-                              fontSize: '0.7rem',
-                              backgroundColor: item.state_color
-                                ? item.state_color + '20'
-                                : undefined,
-                              color: item.state_color,
-                              fontWeight: 600,
+                      // A <ul> may only directly contain <li> elements (axe "list" rule,
+                      // WCAG 1.3.1) — ListItemButton alone renders a <div>, so it's wrapped
+                      // in a disablePadding ListItem (li) here.
+                      <ListItem key={`${item.item_type}-${item.id}`} disablePadding>
+                        <ListItemButton onClick={() => handleResultClick(item)} sx={{ py: 0.5 }}>
+                          <ListItemIcon sx={{ minWidth: 32 }}>
+                            {item.item_type === 'task' ? (
+                              <TaskAltIcon fontSize="small" />
+                            ) : (
+                              <DescriptionOutlinedIcon fontSize="small" />
+                            )}
+                          </ListItemIcon>
+                          <ListItemText
+                            primary={item.title || 'Untitled'}
+                            slotProps={{
+                              primary: {
+                                noWrap: true,
+                                sx: { fontSize: '0.875rem' },
+                              },
                             }}
                           />
-                        )}
-                      </ListItemButton>
+                          {item.item_type === 'task' && item.slug_prefix && (
+                            <Chip
+                              label={item.slug_prefix}
+                              size="small"
+                              sx={{
+                                ml: 1,
+                                height: 20,
+                                fontSize: '0.7rem',
+                                backgroundColor: item.state_color
+                                  ? item.state_color + '20'
+                                  : undefined,
+                                color: item.state_color,
+                                fontWeight: 600,
+                              }}
+                            />
+                          )}
+                        </ListItemButton>
+                      </ListItem>
                     ))}
                   </List>
                 )}
